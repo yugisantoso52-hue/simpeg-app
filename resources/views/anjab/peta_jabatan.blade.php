@@ -92,18 +92,49 @@
     </x-slot>
 
     @php
-        $getAnjab = function($namaKey) use ($anjabMap) {
-            $key = strtolower(trim($namaKey));
-            $anjab = $anjabMap[$key] ?? null;
-            if (!$anjab) {
+        $anjabByKodeSafe = $anjabByKode ?? collect();
+
+        $getAnjab = function($namaKey, ?string $kodeAnjab = null) use ($anjabMap, $anjabByKodeSafe) {
+            $anjab = null;
+
+            // 1. Prioritas utama: pencocokan eksak berdasarkan kode_anjab resmi (menghindari tabrakan substring)
+            if (!empty($kodeAnjab)) {
+                $anjab = $anjabByKodeSafe[strtoupper(trim($kodeAnjab))] ?? null;
+            }
+
+            $key = strtolower(trim((string) $namaKey));
+
+            // 2. Pencocokan eksak nama jabatan lowercase
+            if (!$anjab && $key !== '') {
+                $anjab = $anjabMap[$key] ?? null;
+            }
+
+            // 3. Fallback substring aman dengan eksklusi ketat angka Romawi & jabatan struktural
+            if (!$anjab && $key !== '') {
+                $isPureDekan   = $key === 'dekan';
+                $isWadek1Key   = (bool) preg_match('/\b(i|1)\b/', $key) && str_contains($key, 'wakil dekan') && !str_contains($key, 'ii') && !str_contains($key, 'iii');
+                $isWadek2Key   = (str_contains($key, 'wakil dekan ii') || (str_contains($key, 'wakil dekan') && str_contains($key, 'keuangan'))) && !str_contains($key, 'iii');
+                $isWadek3Key   = str_contains($key, 'wakil dekan iii') || (str_contains($key, 'wakil dekan') && str_contains($key, 'kemahasiswaan'));
+                $isKajurInduk  = str_contains($key, 'ketua jurusan') && !str_contains($key, 'preklinik') && !str_contains($key, 'klinik');
+                $isSekjurInduk = str_contains($key, 'sekretaris jurusan') && !str_contains($key, 'preklinik') && !str_contains($key, 'klinik');
+                $isPureDosen   = $key === 'dosen';
+
                 foreach ($anjabMap as $k => $item) {
+                    if ($isPureDekan && (str_contains($k, 'wakil') || str_contains($k, 'wadek'))) continue;
+                    if ($isWadek1Key && (str_contains($k, 'wakil dekan ii') || str_contains($k, 'wakil dekan iii') || str_contains($k, 'keuangan') || str_contains($k, 'kemahasiswaan'))) continue;
+                    if ($isWadek2Key && (str_contains($k, 'wakil dekan iii') || str_contains($k, 'akademik') || str_contains($k, 'kemahasiswaan'))) continue;
+                    if ($isWadek3Key && (str_contains($k, 'akademik') || str_contains($k, 'keuangan'))) continue;
+                    if (($isKajurInduk || $isSekjurInduk) && (str_contains($k, 'preklinik') || str_contains($k, 'klinik'))) continue;
+                    if ($isPureDosen && (str_contains($k, 'koordinator') || str_contains($k, 'prodi') || str_contains($k, 'kaprodi'))) continue;
+
                     if (str_contains($k, $key) || str_contains($key, $k)) {
                         $anjab = $item;
                         break;
                     }
                 }
             }
-            if (!$anjab) {
+
+            if (!$anjab && $key !== '') {
                 if (str_contains($key, 'keuangan') || str_contains($key, 'keu')) {
                     foreach ($anjabMap as $k => $item) {
                         if (str_contains($k, 'keu') && str_contains($k, 'pokja')) { $anjab = $item; break; }
@@ -118,21 +149,31 @@
                     }
                 }
             }
+
+            $isCalculated = $anjab ? (bool) $anjab->is_abk_calculated : false;
             $bezetting = $anjab ? (int) $anjab->bezetting : 0;
-            $kebutuhan = $anjab ? (int) $anjab->formasi_pembulatan : 1;
-            $selisih = $bezetting - $kebutuhan;
-            $status = $selisih < 0 ? ('🔴 Kurang ' . abs($selisih)) : ($selisih > 0 ? ('🟡 Lebih +' . $selisih) : '🟢 Ideal');
+            $kebutuhan = $anjab ? (int) $anjab->formasi_pembulatan : 0;
+            $selisih = $isCalculated ? ($bezetting - $kebutuhan) : 0;
+            $status = !$anjab
+                ? 'Belum Ada Anjab'
+                : (!$isCalculated
+                    ? 'Belum Dihitung ABK'
+                    : ($selisih < 0 ? ('🔴 Kurang ' . abs($selisih)) : ($selisih > 0 ? ('🟡 Lebih +' . $selisih) : '🟢 Ideal')));
+
             return (object) [
+                'id'             => $anjab?->id,
+                'jabatan_id'     => $anjab?->jabatan_id,
+                'kode_anjab'     => $anjab?->kode_anjab,
+                'is_calculated'  => $isCalculated,
                 'kebutuhan'      => $kebutuhan,
                 'bezetting'      => $bezetting,
                 'selisih'        => $selisih,
                 'status'         => $status,
-                'status_raw'     => $anjab ? $anjab->status_formasi : 'Ideal',
-                'status_color'   => $anjab ? $anjab->status_color : 'emerald',
+                'status_raw'     => $anjab ? $anjab->status_formasi : 'Belum Ada Anjab',
+                'status_color'   => $anjab ? $anjab->status_color : 'slate',
                 'ikhtisar'       => $anjab->ikhtisar_jabatan ?? 'Melaksanakan tugas pokok dan fungsi sesuai mandat organisasi.',
                 'anjab_url'      => $anjab ? route('anjab.show', $anjab->id) : '#',
                 'abk_url'        => $anjab ? route('abk.edit', $anjab->id) : route('abk.index'),
-                'id'             => $anjab?->id,
             ];
         };
 
@@ -150,11 +191,13 @@
             $pegawaiList = $found ? $found->penugasan->map(function($p) {
                 $peg = $p->pegawai;
                 if (!$peg) return null;
+                $namaGelar = trim(($peg->gelar_depan ? $peg->gelar_depan . ' ' : '') . $peg->nama . ($peg->gelar_belakang ? ', ' . $peg->gelar_belakang : ''));
                 return [
                     'id' => $peg->id,
                     'nama' => $peg->nama,
                     'gelar_depan' => $peg->gelar_depan,
                     'gelar_belakang' => $peg->gelar_belakang,
+                    'nama_lengkap' => $namaGelar ?: $peg->nama,
                     'nip' => $peg->nip,
                     'foto' => $peg->foto,
                     'peran' => $p->peran ?: 'Anggota',
@@ -174,7 +217,7 @@
             ];
         };
 
-        $getPejabatFormasi = function(array $jabatanKeywords, array $kelompokKeywords, int $targetKebutuhan = 1) use ($kelompokPenugasan) {
+        $getPejabatFormasi = function(array $jabatanKeywords, array $kelompokKeywords, int $targetKebutuhan = 1, array $excludeKeywords = []) use ($kelompokPenugasan) {
             $fromKelompok = collect();
             foreach ($kelompokPenugasan as $kel) {
                 $kName = strtolower(trim($kel->nama));
@@ -190,7 +233,7 @@
                         $p = $pen->pegawai;
                         if ($p && ($p->status_pegawai === 'Aktif' || empty($p->status_pegawai))) {
                             $namaGelar = trim(($p->gelar_depan ? $p->gelar_depan . ' ' : '') . $p->nama . ($p->gelar_belakang ? ', ' . $p->gelar_belakang : ''));
-                            $rJab = method_exists($p, 'riwayatJabatan') ? $p->riwayatJabatan()->where('status', 'aktif')->latest('tmt_jabatan')->first() : null;
+                            $rJab = method_exists($p, 'riwayatJabatan') ? $p->riwayatJabatan()->whereRaw("LOWER(status) = 'aktif'")->latest('tmt_jabatan')->first() : null;
                             $fromKelompok->push([
                                 'id'             => $p->id,
                                 'nama'           => $p->nama,
@@ -210,28 +253,35 @@
             }
 
             $fromJabatan = \App\Models\Pegawai::where('status_pegawai', 'Aktif')
-                ->where(function($q) use ($jabatanKeywords) {
-                    $q->whereHas('jabatan', function($sq) use ($jabatanKeywords) {
+                ->where(function($q) use ($jabatanKeywords, $excludeKeywords) {
+                    $q->whereHas('jabatan', function($sq) use ($jabatanKeywords, $excludeKeywords) {
                         $sq->where(function($ssq) use ($jabatanKeywords) {
                             foreach ($jabatanKeywords as $kw) {
                                 $ssq->orWhere('nama_jabatan', 'like', "%{$kw}%");
                             }
                         });
-                    })->orWhereHas('riwayatJabatan', function($sq) use ($jabatanKeywords) {
-                        $sq->where('status', 'aktif')
-                           ->whereHas('jabatan', function($ssq) use ($jabatanKeywords) {
+                        foreach ($excludeKeywords as $exc) {
+                            $sq->where('nama_jabatan', 'not like', "%{$exc}%");
+                        }
+                    })->orWhereHas('riwayatJabatan', function($sq) use ($jabatanKeywords, $excludeKeywords) {
+                        $sq->whereRaw("LOWER(status) = 'aktif'")
+                           ->whereHas('jabatan', function($ssq) use ($jabatanKeywords, $excludeKeywords) {
                                $ssq->where(function($sssq) use ($jabatanKeywords) {
                                    foreach ($jabatanKeywords as $kw) {
                                        $sssq->orWhere('nama_jabatan', 'like', "%{$kw}%");
                                    }
                                });
+                               foreach ($excludeKeywords as $exc) {
+                                   $ssq->where('nama_jabatan', 'not like', "%{$exc}%");
+                               }
                            });
                     });
                 })
+                ->orderBy('nama')
                 ->get(['id', 'nama', 'gelar_depan', 'gelar_belakang', 'nip', 'foto'])
                 ->map(function($p) {
                     $namaGelar = trim(($p->gelar_depan ? $p->gelar_depan . ' ' : '') . $p->nama . ($p->gelar_belakang ? ', ' . $p->gelar_belakang : ''));
-                    $rJab = method_exists($p, 'riwayatJabatan') ? $p->riwayatJabatan()->where('status', 'aktif')->latest('tmt_jabatan')->first() : null;
+                    $rJab = method_exists($p, 'riwayatJabatan') ? $p->riwayatJabatan()->whereRaw("LOWER(status) = 'aktif'")->latest('tmt_jabatan')->first() : null;
                     return [
                         'id'             => $p->id,
                         'nama'           => $p->nama,
@@ -275,7 +325,7 @@
                     ], $p);
                 }
                 $namaGelar = trim(($p->gelar_depan ? $p->gelar_depan . ' ' : '') . $p->nama . ($p->gelar_belakang ? ', ' . $p->gelar_belakang : ''));
-                $rJab = method_exists($p, 'riwayatJabatan') ? $p->riwayatJabatan()->where('status', 'aktif')->latest('tmt_jabatan')->first() : null;
+                $rJab = method_exists($p, 'riwayatJabatan') ? $p->riwayatJabatan()->whereRaw("LOWER(status) = 'aktif'")->latest('tmt_jabatan')->first() : null;
                 return [
                     'id'             => $p->id,
                     'nama'           => $p->nama,
@@ -289,7 +339,96 @@
                     'tmt_jabatan'    => $rJab?->tmt_jabatan ? $rJab->tmt_jabatan->format('d/m/Y') : null,
                     'keterangan'     => null,
                 ];
-            })->values();
+            })->unique('id')->values();
+        };
+
+        $getPejabatByAnjabOrKeywords = function ($anjabObj, array $includeKeywords, array $excludeKeywords = [], string $peranDefault = 'Pejabat', array $kelompokKeywords = []) use ($formatPegawaiWithSk, $kelompokPenugasan) {
+            $jabatanId = is_object($anjabObj) ? ($anjabObj->jabatan_id ?? null) : null;
+
+            $fromKelompok = collect();
+            if (!empty($kelompokKeywords)) {
+                foreach ($kelompokPenugasan as $kel) {
+                    $kName = strtolower(trim($kel->nama));
+                    $match = false;
+                    foreach ($kelompokKeywords as $kw) {
+                        if (str_contains($kName, strtolower(trim($kw)))) {
+                            $match = true;
+                            break;
+                        }
+                    }
+                    if ($match) {
+                        foreach ($kel->penugasan as $pen) {
+                            $p = $pen->pegawai;
+                            if ($p && ($p->status_pegawai === 'Aktif' || empty($p->status_pegawai))) {
+                                $namaGelar = trim(($p->gelar_depan ? $p->gelar_depan . ' ' : '') . $p->nama . ($p->gelar_belakang ? ', ' . $p->gelar_belakang : ''));
+                                $rJab = method_exists($p, 'riwayatJabatan') ? $p->riwayatJabatan()->whereRaw("LOWER(status) = 'aktif'")->latest('tmt_jabatan')->first() : null;
+                                $fromKelompok->push([
+                                    'id'             => $p->id,
+                                    'nama'           => $p->nama,
+                                    'gelar_depan'    => $p->gelar_depan,
+                                    'gelar_belakang' => $p->gelar_belakang,
+                                    'nama_lengkap'   => $namaGelar ?: $p->nama,
+                                    'nip'            => $p->nip,
+                                    'foto'           => $p->foto,
+                                    'peran'          => $pen->peran ?: $peranDefault,
+                                    'nomor_sk'       => $rJab?->nomor_sk,
+                                    'tmt_jabatan'    => $rJab?->tmt_jabatan ? $rJab->tmt_jabatan->format('d/m/Y') : null,
+                                    'keterangan'     => $pen->keterangan,
+                                ]);
+                            }
+                        }
+                    }
+                }
+            }
+
+            $pegawais = \App\Models\Pegawai::where('status_pegawai', 'Aktif')
+                ->where(function ($main) use ($jabatanId, $includeKeywords, $excludeKeywords) {
+                    if ($jabatanId) {
+                        $main->orWhere('jabatan_id', $jabatanId);
+                    }
+                    if (!empty($includeKeywords)) {
+                        $main->orWhereHas('jabatan', function ($q) use ($includeKeywords, $excludeKeywords) {
+                            $q->where(function ($sq) use ($includeKeywords) {
+                                foreach ($includeKeywords as $kw) {
+                                    $sq->orWhere('nama_jabatan', 'like', "%{$kw}%");
+                                }
+                            });
+                            foreach ($excludeKeywords as $exc) {
+                                $q->where('nama_jabatan', 'not like', "%{$exc}%");
+                            }
+                        })->orWhereHas('riwayatJabatan', function ($rq) use ($includeKeywords, $excludeKeywords) {
+                            $rq->whereRaw("LOWER(status) = 'aktif'")
+                               ->whereHas('jabatan', function ($q) use ($includeKeywords, $excludeKeywords) {
+                                   $q->where(function ($sq) use ($includeKeywords) {
+                                       foreach ($includeKeywords as $kw) {
+                                           $sq->orWhere('nama_jabatan', 'like', "%{$kw}%");
+                                       }
+                                   });
+                                   foreach ($excludeKeywords as $exc) {
+                                       $q->where('nama_jabatan', 'not like', "%{$exc}%");
+                                   }
+                               });
+                        });
+                    }
+                })
+                ->orderBy('nama')
+                ->get(['id', 'nama', 'gelar_depan', 'gelar_belakang', 'nip', 'foto']);
+
+            $formattedJab = $formatPegawaiWithSk($pegawais, $peranDefault);
+            $pegawaiList = $fromKelompok->concat($formattedJab)->unique('id')->values();
+            $bezetting = $pegawaiList->count();
+            $kebutuhan = max(1, (int) ($anjabObj->kebutuhan ?? 1));
+            $selisih = $bezetting - $kebutuhan;
+            $status = $selisih < 0 ? ('🔴 Kurang ' . abs($selisih)) : ($selisih > 0 ? ('🟡 Lebih +' . $selisih) : '🟢 Ideal');
+
+            return (object) [
+                'bezetting'    => $bezetting,
+                'kebutuhan'    => $kebutuhan,
+                'selisih'      => $selisih,
+                'status'       => $status,
+                'pegawaiList'  => $pegawaiList,
+                'pejabatUtama' => $pegawaiList->first(),
+            ];
         };
     @endphp
 
@@ -313,6 +452,42 @@
         }
     }">
         <div class="w-full max-w-[1920px] mx-auto space-y-6 px-3 sm:px-6 lg:px-8 xl:px-10">
+
+            {{-- Strip Ringkasan Sinkronisasi Organisasi, ABK, SKJ & Data Kepegawaian --}}
+            <div class="grid grid-cols-2 lg:grid-cols-4 gap-3">
+                <div class="bg-white rounded-xl border border-blue-200/80 p-3.5 shadow-2xs flex items-center justify-between">
+                    <div>
+                        <span class="text-[10px] font-bold uppercase tracking-wider text-slate-500 block">Unit Kerja SOTK</span>
+                        <span class="text-xl font-black text-slate-900">{{ $totalUnitKerja ?? 0 }}</span>
+                        <span class="text-[11px] text-slate-500">Unit Aktif</span>
+                    </div>
+                    <span class="w-9 h-9 rounded-lg bg-sky-50 text-sky-700 border border-sky-200 flex items-center justify-center text-base">🏛️</span>
+                </div>
+                <div class="bg-white rounded-xl border border-indigo-200/80 p-3.5 shadow-2xs flex items-center justify-between">
+                    <div>
+                        <span class="text-[10px] font-bold uppercase tracking-wider text-slate-500 block">Master Jabatan &amp; SKJ</span>
+                        <span class="text-xl font-black text-indigo-900">{{ $totalJabatan ?? 0 }}</span>
+                        <span class="text-[11px] text-indigo-700 font-semibold">({{ $totalSkj ?? 0 }} SKJ)</span>
+                    </div>
+                    <span class="w-9 h-9 rounded-lg bg-indigo-50 text-indigo-700 border border-indigo-200 flex items-center justify-center text-base">🛡️</span>
+                </div>
+                <div class="bg-white rounded-xl border border-emerald-200/80 p-3.5 shadow-2xs flex items-center justify-between">
+                    <div>
+                        <span class="text-[10px] font-bold uppercase tracking-wider text-slate-500 block">Dokumen Anjab &amp; ABK</span>
+                        <span class="text-xl font-black text-emerald-900">{{ $totalDokumenAnjab ?? 0 }}</span>
+                        <span class="text-[11px] text-rose-600 font-semibold">Defisit: {{ $totalDefisitAbk ?? 0 }} Formasi</span>
+                    </div>
+                    <span class="w-9 h-9 rounded-lg bg-emerald-50 text-emerald-700 border border-emerald-200 flex items-center justify-center text-base">📑</span>
+                </div>
+                <div class="bg-white rounded-xl border border-amber-200/80 p-3.5 shadow-2xs flex items-center justify-between">
+                    <div>
+                        <span class="text-[10px] font-bold uppercase tracking-wider text-slate-500 block">Bezetting ABK / Kebutuhan</span>
+                        <span class="text-xl font-black text-slate-900">{{ $totalBezettingAbk ?? 0 }} <span class="text-sm font-bold text-slate-400">/ {{ $totalKebutuhan ?? 0 }}</span></span>
+                        <span class="text-[11px] text-blue-700 font-semibold block">ASN Aktif Kepegawaian: {{ $totalPegawaiAktif ?? 0 }} Org</span>
+                    </div>
+                    <span class="w-9 h-9 rounded-lg bg-amber-50 text-amber-700 border border-amber-200 flex items-center justify-center text-base">👥</span>
+                </div>
+            </div>
 
 
 
@@ -376,6 +551,8 @@
 
                         {{-- Sayap Kiri: SATUAN PENJAMINAN MUTU (SPMF) dengan GPM S1, S2, NERS --}}
                         @php
+                            $spmfAnjab = $getAnjab('Kepala SPMF / GPM', 'ANJAB-SPM-001');
+                            $gpmS1Anjab = $getAnjab('Ketua GPM S1 Keperawatan', 'ANJAB-GPM-001');
                             $gpmS1 = $getPejabatFormasi(['GPM S1', 'GPM%S1', 'GPM S1 Keperawatan'], ['GPM S1'], 1);
                             $gpmS2 = $getPejabatFormasi(['GPM S2', 'GPM%S2', 'GPM S2 Keperawatan'], ['GPM S2'], 1);
                             $gpmNers = $getPejabatFormasi(['GPM Profesi Ners', 'GPM NERS', 'GPM%Ners', 'GPM%Profesi Ners'], ['GPM NERS', 'GPM-NERS', 'GPM Profesi Ners'], 1);
@@ -398,7 +575,9 @@
                                          {{ $spmfTotalKebutuhan }},
                                          '{{ $spmfStatus }}',
                                          {{ $spmfListAll }},
-                                         'Menyelenggarakan penjaminan mutu akademik secara konsisten dan berkelanjutan di tingkat program studi S1, S2, dan Profesi Ners.'
+                                         '{{ addslashes($spmfAnjab->ikhtisar) }}',
+                                         '{{ $spmfAnjab->anjab_url }}',
+                                         '{{ $spmfAnjab->abk_url }}'
                                      )">
                                     SATUAN PENJAMINAN MUTU (SPMF)
                                 </div>
@@ -413,7 +592,9 @@
                                              1,
                                              '{{ $gpmS1->status }}',
                                              {{ $gpmS1->pegawaiList }},
-                                             'Melaksanakan penjaminan mutu proses pembelajaran, kurikulum, dan evaluasi capaian pembelajaran lulusan Prodi S1.'
+                                             '{{ addslashes($gpmS1Anjab->ikhtisar) }}',
+                                             '{{ $gpmS1Anjab->anjab_url }}',
+                                             '{{ $gpmS1Anjab->abk_url }}'
                                          )">
                                         <div class="flex items-center justify-between">
                                             <span class="font-black text-[11px]" style="color: #0369a1 !important;">GPM S1</span>
@@ -509,12 +690,14 @@
 
                         {{-- Pusat Puncak: KOTAK DEKAN --}}
                         @php
-                            $dekanAnjab = $getAnjab('Dekan');
-                            $dekanPejabat = \App\Models\Pegawai::whereHas('jabatan', fn($q) => $q->whereRaw('LOWER(nama_jabatan) = ?', ['dekan']))->first();
-                            $rawDekanList = \App\Models\Pegawai::whereHas('jabatan', fn($q) => $q->whereRaw('LOWER(nama_jabatan) = ?', ['dekan']))->get();
-                            $dekanList = $formatPegawaiWithSk($rawDekanList, 'Dekan');
-                            $dekanBezetting = $dekanPejabat ? 1 : ($dekanAnjab->bezetting > 0 ? 1 : 0);
-                            $dekanStatus = $dekanBezetting >= 1 ? 'Ideal' : 'Kurang 1';
+                            $dekanAnjab = $getAnjab('Dekan', 'ANJAB-DKN-001');
+                            $dekanFormasi = $getPejabatByAnjabOrKeywords($dekanAnjab, ['Dekan'], ['Wakil', 'Wadek'], 'Dekan');
+                            $dekanPejabat = $dekanFormasi->pejabatUtama;
+                            $dekanList = $dekanFormasi->pegawaiList;
+                            $dekanBezetting = max($dekanFormasi->bezetting, $dekanAnjab->bezetting);
+                            $dekanKebutuhan = max(1, $dekanAnjab->kebutuhan);
+                            $dekanSelisih = $dekanBezetting - $dekanKebutuhan;
+                            $dekanStatus = $dekanSelisih < 0 ? ('🔴 Kurang ' . abs($dekanSelisih)) : ($dekanSelisih > 0 ? ('🟡 Lebih +' . $dekanSelisih) : '🟢 Ideal');
                         @endphp
                         <div class="w-80 shrink-0">
                             <div class="p-4 rounded-2xl shadow-xl hover:scale-105 transition cursor-pointer"
@@ -523,7 +706,7 @@
                                      'DEKAN',
                                      'Pimpinan Tertinggi Fakultas Keperawatan UNRI (Grade 15)',
                                      {{ $dekanBezetting }},
-                                     1,
+                                     {{ $dekanKebutuhan }},
                                      '{{ $dekanStatus }}',
                                      {{ $dekanList }},
                                      '{{ addslashes($dekanAnjab->ikhtisar) }}',
@@ -538,8 +721,8 @@
                                     DEKAN
                                 </div>
                                 @if($dekanPejabat)
-                                    <div class="text-[11px] text-amber-300 font-bold text-center truncate mt-0.5" title="{{ $dekanPejabat->nama_lengkap }}">
-                                        👤 {{ $dekanPejabat->nama_lengkap }}
+                                    <div class="text-[11px] text-amber-300 font-bold text-center truncate mt-0.5" title="{{ $dekanPejabat['nama_lengkap'] }}">
+                                        👤 {{ $dekanPejabat['nama_lengkap'] }}
                                     </div>
                                 @else
                                     <div class="text-[10px] text-amber-200/80 italic text-center mt-0.5">
@@ -550,7 +733,7 @@
                                     Fakultas Keperawatan UNRI
                                 </div>
                                 <div class="mt-3 pt-2 flex items-center justify-between text-xs" style="border-top: 1px solid rgba(255,255,255,0.2) !important; color: #e0e7ff !important;">
-                                    <span>Bezetting: <strong style="color: #ffffff !important;">{{ $dekanBezetting }}</strong> / Butuh: <strong style="color: #ffffff !important;">1</strong></span>
+                                    <span>Bezetting: <strong style="color: #ffffff !important;">{{ $dekanBezetting }}</strong> / Butuh: <strong style="color: #ffffff !important;">{{ $dekanKebutuhan }}</strong></span>
                                     <span class="px-2 py-0.5 rounded-full text-[10px] font-bold" style="background-color: {{ $dekanBezetting < 1 ? '#f59e0b' : '#10b981' }} !important; color: {{ $dekanBezetting < 1 ? '#78350f' : '#ffffff' }} !important;">
                                         {{ $dekanBezetting >= 1 ? 'Terisi' : 'Butuh SK' }}
                                     </span>
@@ -714,27 +897,28 @@
 
                                 {{-- Kartu WD I --}}
                                 @php
-                                    $wd1Anjab = $getAnjab('Wakil Dekan I (Bid. Akademik)');
-                                    $wd1Pejabat = \App\Models\Pegawai::whereHas('jabatan', fn($q) => 
-                                        $q->where(fn($sq) => $sq->where('nama_jabatan', 'like', '%Wakil Dekan I%')
-                                                                ->orWhere('nama_jabatan', 'like', '%Wakil Dekan Bidang Akademik%')
-                                                                ->orWhere('nama_jabatan', 'like', '%Wakil Dekan Akedemik%'))
-                                    )->first();
-                                                                        $rawWd1List = \App\Models\Pegawai::whereHas('jabatan', fn($q) => 
-                                        $q->where(fn($sq) => $sq->where('nama_jabatan', 'like', '%Wakil Dekan I%')
-                                                                ->orWhere('nama_jabatan', 'like', '%Wakil Dekan Bidang Akademik%')
-                                                                ->orWhere('nama_jabatan', 'like', '%Wakil Dekan Akedemik%'))
-                                    )->get();
-                                    $wd1List = $formatPegawaiWithSk($rawWd1List, 'Wakil Dekan I');
+                                    $wd1Anjab = $getAnjab('Wakil Dekan I (Bid. Akademik)', 'ANJAB-WD1-001');
+                                    $wd1Formasi = $getPejabatByAnjabOrKeywords(
+                                        $wd1Anjab,
+                                        ['Wakil Dekan I', 'Wakil Dekan Bidang Akademik', 'Wakil Dekan Akedemik', 'Bid. Akademik'],
+                                        ['Wakil Dekan II', 'Wakil Dekan III', 'WD II', 'WD III', 'Keuangan', 'Kemahasiswaan'],
+                                        'Wakil Dekan I'
+                                    );
+                                    $wd1Pejabat = $wd1Formasi->pejabatUtama;
+                                    $wd1List = $wd1Formasi->pegawaiList;
+                                    $wd1Bezetting = max($wd1Formasi->bezetting, $wd1Anjab->bezetting);
+                                    $wd1Kebutuhan = max(1, $wd1Anjab->kebutuhan);
+                                    $wd1Selisih = $wd1Bezetting - $wd1Kebutuhan;
+                                    $wd1Status = $wd1Selisih < 0 ? ('🔴 Kurang ' . abs($wd1Selisih)) : ($wd1Selisih > 0 ? ('🟡 Lebih +' . $wd1Selisih) : '🟢 Ideal');
                                 @endphp
                                 <div class="w-full p-4 rounded-xl shadow-lg hover:scale-[1.02] transition cursor-pointer"
                                      style="background: linear-gradient(135deg, #1e3a8a 0%, #1e40af 100%) !important; color: #ffffff !important; border: 2px solid #60a5fa !important; box-shadow: 0 4px 10px rgba(30, 58, 138, 0.3) !important;"
                                      @click="openDetail(
                                          'WAKIL DEKAN BIDANG AKADEMIK (WD I)',
                                          'Unsur Pimpinan Bidang Pendidikan, Kurikulum & Penjaminan Mutu (Grade 13)',
-                                         {{ $wd1Anjab->bezetting }},
-                                         {{ $wd1Anjab->kebutuhan }},
-                                         '{{ $wd1Anjab->status }}',
+                                         {{ $wd1Bezetting }},
+                                         {{ $wd1Kebutuhan }},
+                                         '{{ $wd1Status }}',
                                          {{ $wd1List }},
                                          '{{ addslashes($wd1Anjab->ikhtisar) }}',
                                          '{{ $wd1Anjab->anjab_url }}',
@@ -748,8 +932,8 @@
                                         WAKIL DEKAN BIDANG AKADEMIK
                                     </div>
                                     @if($wd1Pejabat)
-                                        <div class="text-[10.5px] text-sky-200 font-bold text-center truncate mt-1" title="{{ $wd1Pejabat->nama_lengkap }}">
-                                            👤 {{ $wd1Pejabat->nama_lengkap }}
+                                        <div class="text-[10.5px] text-sky-200 font-bold text-center truncate mt-1" title="{{ $wd1Pejabat['nama_lengkap'] }}">
+                                            👤 {{ $wd1Pejabat['nama_lengkap'] }}
                                         </div>
                                     @else
                                         <div class="text-[9.5px] text-sky-200/80 italic text-center mt-0.5">
@@ -757,9 +941,9 @@
                                         </div>
                                     @endif
                                     <div class="mt-3 pt-2 flex justify-between items-center text-[11px]" style="border-top: 1px solid rgba(255,255,255,0.3) !important; color: #e0e7ff !important;">
-                                        <span>Bezetting: <strong style="color: #ffffff !important;">{{ $wd1Anjab->bezetting }}</strong> / Butuh: <strong style="color: #ffffff !important;">{{ $wd1Anjab->kebutuhan }}</strong></span>
-                                        <span class="px-2 py-0.5 rounded-full text-[10px] font-bold" style="background-color: {{ $wd1Anjab->bezetting < 1 ? '#f59e0b' : '#10b981' }} !important; color: {{ $wd1Anjab->bezetting < 1 ? '#78350f' : '#ffffff' }} !important;">
-                                            {{ $wd1Anjab->bezetting >= 1 ? 'Terisi' : 'Butuh SK' }}
+                                        <span>Bezetting: <strong style="color: #ffffff !important;">{{ $wd1Bezetting }}</strong> / Butuh: <strong style="color: #ffffff !important;">{{ $wd1Kebutuhan }}</strong></span>
+                                        <span class="px-2 py-0.5 rounded-full text-[10px] font-bold" style="background-color: {{ $wd1Bezetting < 1 ? '#f59e0b' : '#10b981' }} !important; color: {{ $wd1Bezetting < 1 ? '#78350f' : '#ffffff' }} !important;">
+                                            {{ $wd1Bezetting >= 1 ? 'Terisi' : 'Butuh SK' }}
                                         </span>
                                     </div>
                                 </div>
@@ -769,39 +953,35 @@
 
                                 {{-- KOTAK TERPADU: PIMPINAN JURUSAN (KETUA & SEKRETARIS JURUSAN DISATUKAN) --}}
                                 @php
-                                    $kajurAnjab = $getAnjab('Ketua Jurusan (Kajur)');
-                                    $sekjurAnjab = $getAnjab('Sekretaris Jurusan');
+                                    $kajurAnjab = $getAnjab('Ketua Jurusan Keperawatan', 'ANJAB-KJR-001');
+                                    $sekjurAnjab = $getAnjab('Sekretaris Jurusan Keperawatan', 'ANJAB-SJR-001');
 
-                                    $kajurFormasi = $getPejabatFormasi(['Ketua Jurusan', 'Kajur', 'Ketua Jurusan Preklinik', 'Ketua Jurusan Klinik'], ['Ketua Jurusan', 'Kajur'], 1);
-                                    $sekjurFormasi = $getPejabatFormasi(['Sekretaris Jurusan', 'Sekjur', 'Sekretaris Jurusan Preklinik', 'Sekretaris Jurusan Klinik'], ['Sekretaris Jurusan', 'Sekjur'], 1);
+                                    $kajurFormasi = $getPejabatByAnjabOrKeywords(
+                                        $kajurAnjab,
+                                        ['Ketua Jurusan Keperawatan', 'Ketua Jurusan (Kajur)', 'Ketua Jurusan'],
+                                        ['Sekretaris', 'Preklinik', 'Klinik'],
+                                        'Ketua Jurusan',
+                                        ['Ketua Jurusan', 'Kajur']
+                                    );
+                                    $sekjurFormasi = $getPejabatByAnjabOrKeywords(
+                                        $sekjurAnjab,
+                                        ['Sekretaris Jurusan Keperawatan', 'Sekretaris Jurusan'],
+                                        ['Preklinik', 'Klinik'],
+                                        'Sekretaris Jurusan',
+                                        ['Sekretaris Jurusan', 'Sekjur']
+                                    );
 
                                     $kajurPejabat = $kajurFormasi->pejabatUtama;
-                                    $kajurBezetting = $kajurFormasi->bezetting;
-                                    $kajurList = $kajurFormasi->pegawaiList;
+                                    $kajurBezetting = max($kajurFormasi->bezetting, $kajurAnjab->bezetting);
+                                    $kajurKebutuhan = max(1, $kajurAnjab->kebutuhan);
+                                    $kajurListFormatted = $kajurFormasi->pegawaiList;
+                                    $kajurStatus = $kajurBezetting < $kajurKebutuhan ? ('🔴 Kurang ' . ($kajurKebutuhan - $kajurBezetting)) : '🟢 Ideal';
 
                                     $sekjurPejabat = $sekjurFormasi->pejabatUtama;
-                                    $sekjurBezetting = $sekjurFormasi->bezetting;
-                                    $sekjurList = $sekjurFormasi->pegawaiList;
-
-                                    // Fallback jika belum di formasi tapi ada di jabatan langsung
-                                    if (!$kajurPejabat) {
-                                        $fallbackKajur = \App\Models\Pegawai::whereHas('jabatan', fn($q) => $q->where('nama_jabatan', 'like', '%Ketua Jurusan%'))->first();
-                                        if ($fallbackKajur) {
-                                            $kajurPejabat = ['nama_lengkap' => $fallbackKajur->nama_lengkap];
-                                            $kajurBezetting = 1;
-                                            $kajurList = collect([$fallbackKajur]);
-                                        }
-                                    }
-                                    if (!$sekjurPejabat) {
-                                        $fallbackSekjur = \App\Models\Pegawai::whereHas('jabatan', fn($q) => $q->where('nama_jabatan', 'like', '%Sekretaris Jurusan%'))->first();
-                                        if ($fallbackSekjur) {
-                                            $sekjurPejabat = ['nama_lengkap' => $fallbackSekjur->nama_lengkap];
-                                            $sekjurBezetting = 1;
-                                            $sekjurList = collect([$fallbackSekjur]);
-                                        }
-                                    }
-                                    $kajurListFormatted = $formatPegawaiWithSk($kajurList, 'Ketua Jurusan');
-                                    $sekjurListFormatted = $formatPegawaiWithSk($sekjurList, 'Sekretaris Jurusan');
+                                    $sekjurBezetting = max($sekjurFormasi->bezetting, $sekjurAnjab->bezetting);
+                                    $sekjurKebutuhan = max(1, $sekjurAnjab->kebutuhan);
+                                    $sekjurListFormatted = $sekjurFormasi->pegawaiList;
+                                    $sekjurStatus = $sekjurBezetting < $sekjurKebutuhan ? ('🔴 Kurang ' . ($sekjurKebutuhan - $sekjurBezetting)) : '🟢 Ideal';
                                 @endphp
                                 <div class="w-full p-3 rounded-xl shadow-md transition"
                                      style="background: linear-gradient(135deg, #0f766e 0%, #115e59 100%) !important; color: #ffffff !important; border: 2px solid #2dd4bf !important; box-shadow: 0 4px 10px rgba(15, 118, 110, 0.3) !important;">
@@ -898,26 +1078,38 @@
 
                                 {{-- Cabang 2 Jurusan: Preklinik & Klinik Komunitas --}}
                                 @php
-                                    $prodiS1Anjab = $getAnjab('Koordinator Prodi S1 Keperawatan');
-                                    $prodiS2Anjab = $getAnjab('Koordinator Prodi S2 Keperawatan');
-                                    $prodiS3Anjab = $getAnjab('Koordinator Prodi S3 Keperawatan');
-                                    $prodiNersAnjab = $getAnjab('Koordinator Prodi Ners');
+                                    $prodiS1Anjab = $getAnjab('Koordinator Program Studi S1 Keperawatan', 'ANJAB-KPS-001');
+                                    $prodiS2Anjab = $getAnjab('Koordinator Program Studi S2 Keperawatan', 'ANJAB-KPS-002');
+                                    $prodiS3Anjab = $getAnjab('Koordinator Prodi S3 Keperawatan', 'ANJAB-KPS-003');
+                                    $prodiNersAnjab = $getAnjab('Koordinator Program Studi Profesi Ners', 'ANJAB-KPS-004');
 
-                                    $prodiS1Pegawais = \App\Models\Pegawai::whereHas('jabatan', fn($q) => $q->where('nama_jabatan', 'like', '%Koordinator Prodi S1%'))->get();
-                                    $prodiS1List = $formatPegawaiWithSk($prodiS1Pegawais, 'Koordinator Prodi S1');
-                                    $prodiS1Pejabat = $prodiS1Pegawais->first();
+                                    $prodiS1Formasi = $getPejabatByAnjabOrKeywords($prodiS1Anjab, ['Koordinator Prodi S1', 'Koordinator Program Studi S1', 'Kaprodi S1'], ['GPM'], 'Koordinator Prodi S1');
+                                    $prodiS1List = $prodiS1Formasi->pegawaiList;
+                                    $prodiS1Pejabat = $prodiS1Formasi->pejabatUtama;
+                                    $prodiS1Bezetting = max($prodiS1Formasi->bezetting, $prodiS1Anjab->bezetting);
+                                    $prodiS1Kebutuhan = max(1, $prodiS1Anjab->kebutuhan);
+                                    $prodiS1Status = $prodiS1Bezetting < $prodiS1Kebutuhan ? ('🔴 Kurang ' . ($prodiS1Kebutuhan - $prodiS1Bezetting)) : '🟢 Ideal';
 
-                                    $prodiS2Pegawais = \App\Models\Pegawai::whereHas('jabatan', fn($q) => $q->where('nama_jabatan', 'like', '%Koordinator Prodi S2%'))->get();
-                                    $prodiS2List = $formatPegawaiWithSk($prodiS2Pegawais, 'Koordinator Prodi S2');
-                                    $prodiS2Pejabat = $prodiS2Pegawais->first();
+                                    $prodiS2Formasi = $getPejabatByAnjabOrKeywords($prodiS2Anjab, ['Koordinator Prodi S2', 'Koordinator Program Studi S2', 'Kaprodi S2'], ['GPM'], 'Koordinator Prodi S2');
+                                    $prodiS2List = $prodiS2Formasi->pegawaiList;
+                                    $prodiS2Pejabat = $prodiS2Formasi->pejabatUtama;
+                                    $prodiS2Bezetting = max($prodiS2Formasi->bezetting, $prodiS2Anjab->bezetting);
+                                    $prodiS2Kebutuhan = max(1, $prodiS2Anjab->kebutuhan);
+                                    $prodiS2Status = $prodiS2Bezetting < $prodiS2Kebutuhan ? ('🔴 Kurang ' . ($prodiS2Kebutuhan - $prodiS2Bezetting)) : '🟢 Ideal';
 
-                                    $prodiS3Pegawais = \App\Models\Pegawai::whereHas('jabatan', fn($q) => $q->where('nama_jabatan', 'like', '%Koordinator Prodi S3%'))->get();
-                                    $prodiS3List = $formatPegawaiWithSk($prodiS3Pegawais, 'Koordinator Prodi S3');
-                                    $prodiS3Pejabat = $prodiS3Pegawais->first();
+                                    $prodiS3Formasi = $getPejabatByAnjabOrKeywords($prodiS3Anjab, ['Koordinator Prodi S3', 'Koordinator Program Studi S3', 'Kaprodi S3'], ['GPM'], 'Koordinator Prodi S3');
+                                    $prodiS3List = $prodiS3Formasi->pegawaiList;
+                                    $prodiS3Pejabat = $prodiS3Formasi->pejabatUtama;
+                                    $prodiS3Bezetting = max($prodiS3Formasi->bezetting, $prodiS3Anjab->bezetting);
+                                    $prodiS3Kebutuhan = max(1, $prodiS3Anjab->kebutuhan);
+                                    $prodiS3Status = $prodiS3Bezetting < $prodiS3Kebutuhan ? ('🔴 Kurang ' . ($prodiS3Kebutuhan - $prodiS3Bezetting)) : '🟢 Ideal';
 
-                                    $prodiNersPegawais = \App\Models\Pegawai::whereHas('jabatan', fn($q) => $q->where('nama_jabatan', 'like', '%Koordinator Prodi Ners%'))->get();
-                                    $prodiNersList = $formatPegawaiWithSk($prodiNersPegawais, 'Koordinator Prodi Ners');
-                                    $prodiNersPejabat = $prodiNersPegawais->first();
+                                    $prodiNersFormasi = $getPejabatByAnjabOrKeywords($prodiNersAnjab, ['Koordinator Prodi Ners', 'Koordinator Program Studi Profesi Ners', 'Kaprodi Ners'], ['GPM'], 'Koordinator Prodi Ners');
+                                    $prodiNersList = $prodiNersFormasi->pegawaiList;
+                                    $prodiNersPejabat = $prodiNersFormasi->pejabatUtama;
+                                    $prodiNersBezetting = max($prodiNersFormasi->bezetting, $prodiNersAnjab->bezetting);
+                                    $prodiNersKebutuhan = max(1, $prodiNersAnjab->kebutuhan);
+                                    $prodiNersStatus = $prodiNersBezetting < $prodiNersKebutuhan ? ('🔴 Kurang ' . ($prodiNersKebutuhan - $prodiNersBezetting)) : '🟢 Ideal';
                                 @endphp
                                 <div class="w-full grid grid-cols-2 gap-3 mt-1.5">
 
@@ -938,9 +1130,9 @@
                                                      @click="openDetail(
                                                          'Koordinator Program Studi S1 Keperawatan',
                                                          'Program Studi Sarjana Keperawatan (Grade 10)',
-                                                         {{ $prodiS1Anjab->bezetting }},
-                                                         {{ $prodiS1Anjab->kebutuhan }},
-                                                         '{{ $prodiS1Anjab->status }}',
+                                                         {{ $prodiS1Bezetting }},
+                                                         {{ $prodiS1Kebutuhan }},
+                                                         '{{ $prodiS1Status }}',
                                                          {{ $prodiS1List }},
                                                          '{{ addslashes($prodiS1Anjab->ikhtisar) }}',
                                                          '{{ $prodiS1Anjab->anjab_url }}',
@@ -948,18 +1140,18 @@
                                                      )">
                                                     <div class="flex items-center justify-between">
                                                         <span class="font-black text-[10.5px]" style="color: #064e3b !important;">1. S1 KEPERAWATAN</span>
-                                                        <span class="text-[8px] font-bold px-1.5 py-0.2 rounded {{ $prodiS1Anjab->bezetting > 0 ? 'bg-emerald-100 text-emerald-800' : 'bg-amber-100 text-amber-800 border border-amber-300' }}">
-                                                            {{ $prodiS1Anjab->bezetting > 0 ? 'Terisi' : 'Butuh SK' }}
+                                                        <span class="text-[8px] font-bold px-1.5 py-0.2 rounded {{ $prodiS1Bezetting > 0 ? 'bg-emerald-100 text-emerald-800' : 'bg-amber-100 text-amber-800 border border-amber-300' }}">
+                                                            {{ $prodiS1Bezetting > 0 ? 'Terisi' : 'Butuh SK' }}
                                                         </span>
                                                     </div>
                                                     <div class="text-[9.5px] truncate mt-0.5">
                                                         @if($prodiS1Pejabat)
-                                                            <span class="text-emerald-800 font-bold">👤 {{ $prodiS1Pejabat->nama_lengkap }}</span>
+                                                            <span class="text-emerald-800 font-bold">👤 {{ $prodiS1Pejabat['nama_lengkap'] }}</span>
                                                         @else
                                                             <span class="text-gray-400 italic">👤 (Menunggu SK Penetapan)</span>
                                                         @endif
                                                     </div>
-                                                    <div class="text-[9px] text-gray-500 mt-0.5">Bezetting: <strong>{{ $prodiS1Anjab->bezetting }}</strong> / Butuh: {{ $prodiS1Anjab->kebutuhan }}</div>
+                                                    <div class="text-[9px] text-gray-500 mt-0.5">Bezetting: <strong>{{ $prodiS1Bezetting }}</strong> / Butuh: {{ $prodiS1Kebutuhan }}</div>
                                                 </div>
                                                 {{-- S2 --}}
                                                 <div class="p-1.5 rounded cursor-pointer hover:opacity-90 transition"
@@ -967,9 +1159,9 @@
                                                      @click="openDetail(
                                                          'Koordinator Program Studi S2 Keperawatan',
                                                          'Program Studi Magister Keperawatan (Grade 10)',
-                                                         {{ $prodiS2Anjab->bezetting }},
-                                                         {{ $prodiS2Anjab->kebutuhan }},
-                                                         '{{ $prodiS2Anjab->status }}',
+                                                         {{ $prodiS2Bezetting }},
+                                                         {{ $prodiS2Kebutuhan }},
+                                                         '{{ $prodiS2Status }}',
                                                          {{ $prodiS2List }},
                                                          '{{ addslashes($prodiS2Anjab->ikhtisar) }}',
                                                          '{{ $prodiS2Anjab->anjab_url }}',
@@ -977,18 +1169,18 @@
                                                      )">
                                                     <div class="flex items-center justify-between">
                                                         <span class="font-black text-[10.5px]" style="color: #064e3b !important;">2. S2 KEPERAWATAN</span>
-                                                        <span class="text-[8px] font-bold px-1.5 py-0.2 rounded {{ $prodiS2Anjab->bezetting > 0 ? 'bg-emerald-100 text-emerald-800' : 'bg-amber-100 text-amber-800 border border-amber-300' }}">
-                                                            {{ $prodiS2Anjab->bezetting > 0 ? 'Terisi' : 'Butuh SK' }}
+                                                        <span class="text-[8px] font-bold px-1.5 py-0.2 rounded {{ $prodiS2Bezetting > 0 ? 'bg-emerald-100 text-emerald-800' : 'bg-amber-100 text-amber-800 border border-amber-300' }}">
+                                                            {{ $prodiS2Bezetting > 0 ? 'Terisi' : 'Butuh SK' }}
                                                         </span>
                                                     </div>
                                                     <div class="text-[9.5px] truncate mt-0.5">
                                                         @if($prodiS2Pejabat)
-                                                            <span class="text-emerald-800 font-bold">👤 {{ $prodiS2Pejabat->nama_lengkap }}</span>
+                                                            <span class="text-emerald-800 font-bold">👤 {{ $prodiS2Pejabat['nama_lengkap'] }}</span>
                                                         @else
                                                             <span class="text-gray-400 italic">👤 (Menunggu SK Penetapan)</span>
                                                         @endif
                                                     </div>
-                                                    <div class="text-[9px] text-gray-500 mt-0.5">Bezetting: <strong>{{ $prodiS2Anjab->bezetting }}</strong> / Butuh: {{ $prodiS2Anjab->kebutuhan }}</div>
+                                                    <div class="text-[9px] text-gray-500 mt-0.5">Bezetting: <strong>{{ $prodiS2Bezetting }}</strong> / Butuh: {{ $prodiS2Kebutuhan }}</div>
                                                 </div>
                                                 {{-- S3 --}}
                                                 <div class="p-1.5 rounded cursor-pointer hover:opacity-90 transition"
@@ -996,9 +1188,9 @@
                                                      @click="openDetail(
                                                          'Koordinator Program Studi S3 Keperawatan',
                                                          'Program Studi Doktor Keperawatan (Grade 10)',
-                                                         {{ $prodiS3Anjab->bezetting }},
-                                                         {{ $prodiS3Anjab->kebutuhan }},
-                                                         '{{ $prodiS3Anjab->status }}',
+                                                         {{ $prodiS3Bezetting }},
+                                                         {{ $prodiS3Kebutuhan }},
+                                                         '{{ $prodiS3Status }}',
                                                          {{ $prodiS3List }},
                                                          '{{ addslashes($prodiS3Anjab->ikhtisar) }}',
                                                          '{{ $prodiS3Anjab->anjab_url }}',
@@ -1006,18 +1198,18 @@
                                                      )">
                                                     <div class="flex items-center justify-between">
                                                         <span class="font-black text-[10.5px]" style="color: #064e3b !important;">3. S3 KEPERAWATAN</span>
-                                                        <span class="text-[8px] font-bold px-1.5 py-0.2 rounded {{ $prodiS3Anjab->bezetting > 0 ? 'bg-emerald-100 text-emerald-800' : 'bg-amber-100 text-amber-800 border border-amber-300' }}">
-                                                            {{ $prodiS3Anjab->bezetting > 0 ? 'Terisi' : 'Butuh SK' }}
+                                                        <span class="text-[8px] font-bold px-1.5 py-0.2 rounded {{ $prodiS3Bezetting > 0 ? 'bg-emerald-100 text-emerald-800' : 'bg-amber-100 text-amber-800 border border-amber-300' }}">
+                                                            {{ $prodiS3Bezetting > 0 ? 'Terisi' : 'Butuh SK' }}
                                                         </span>
                                                     </div>
                                                     <div class="text-[9.5px] truncate mt-0.5">
                                                         @if($prodiS3Pejabat)
-                                                            <span class="text-emerald-800 font-bold">👤 {{ $prodiS3Pejabat->nama_lengkap }}</span>
+                                                            <span class="text-emerald-800 font-bold">👤 {{ $prodiS3Pejabat['nama_lengkap'] }}</span>
                                                         @else
                                                             <span class="text-gray-400 italic">👤 (Menunggu SK Penetapan)</span>
                                                         @endif
                                                     </div>
-                                                    <div class="text-[9px] text-gray-500 mt-0.5">Bezetting: <strong>{{ $prodiS3Anjab->bezetting }}</strong> / Butuh: {{ $prodiS3Anjab->kebutuhan }}</div>
+                                                    <div class="text-[9px] text-gray-500 mt-0.5">Bezetting: <strong>{{ $prodiS3Bezetting }}</strong> / Butuh: {{ $prodiS3Kebutuhan }}</div>
                                                 </div>
                                             </div>
                                         </div>
@@ -1040,9 +1232,9 @@
                                                      @click="openDetail(
                                                          'Koordinator Program Studi Profesi Ners',
                                                          'Program Studi Profesi Ners (Grade 10)',
-                                                         {{ $prodiNersAnjab->bezetting }},
-                                                         {{ $prodiNersAnjab->kebutuhan }},
-                                                         '{{ $prodiNersAnjab->status }}',
+                                                         {{ $prodiNersBezetting }},
+                                                         {{ $prodiNersKebutuhan }},
+                                                         '{{ $prodiNersStatus }}',
                                                          {{ $prodiNersList }},
                                                          '{{ addslashes($prodiNersAnjab->ikhtisar) }}',
                                                          '{{ $prodiNersAnjab->anjab_url }}',
@@ -1050,18 +1242,18 @@
                                                      )">
                                                     <div class="flex items-center justify-between">
                                                         <span class="font-black text-[11px]" style="color: #115e59 !important;">1. NERS</span>
-                                                        <span class="text-[8px] font-bold px-1.5 py-0.2 rounded {{ $prodiNersAnjab->bezetting > 0 ? 'bg-emerald-100 text-emerald-800' : 'bg-amber-100 text-amber-800 border border-amber-300' }}">
-                                                            {{ $prodiNersAnjab->bezetting > 0 ? 'Terisi' : 'Butuh SK' }}
+                                                        <span class="text-[8px] font-bold px-1.5 py-0.2 rounded {{ $prodiNersBezetting > 0 ? 'bg-emerald-100 text-emerald-800' : 'bg-amber-100 text-amber-800 border border-amber-300' }}">
+                                                            {{ $prodiNersBezetting > 0 ? 'Terisi' : 'Butuh SK' }}
                                                         </span>
                                                     </div>
                                                     <div class="text-[9.5px] truncate mt-0.5">
                                                         @if($prodiNersPejabat)
-                                                            <span class="text-teal-900 font-bold">👤 {{ $prodiNersPejabat->nama_lengkap }}</span>
+                                                            <span class="text-teal-900 font-bold">👤 {{ $prodiNersPejabat['nama_lengkap'] }}</span>
                                                         @else
                                                             <span class="text-gray-400 italic">👤 (Menunggu SK Penetapan)</span>
                                                         @endif
                                                     </div>
-                                                    <div class="text-[9.5px] text-gray-500 mt-0.5">Bezetting: <strong>{{ $prodiNersAnjab->bezetting }}</strong> / Butuh: {{ $prodiNersAnjab->kebutuhan }}</div>
+                                                    <div class="text-[9.5px] text-gray-500 mt-0.5">Bezetting: <strong>{{ $prodiNersBezetting }}</strong> / Butuh: {{ $prodiNersKebutuhan }}</div>
                                                 </div>
                                             </div>
                                         </div>
@@ -1074,34 +1266,29 @@
                             {{-- SAYAP 2 (TENGAH): WAKIL DEKAN BIDANG KEUANGAN DAN UMUM             --}}
                             {{-- ================================================================= --}}
                             @php
-                                $wd2Anjab = $getAnjab('Wakil Dekan Bidang Keuangan dan Umum');
-                                $kabagAnjab = $getAnjab('Kepala Bagian Umum');
-                                $pokjaAkadAnjab = $getAnjab('Ketua Pokja Akademik');
-                                $pokjaKeuAnjab = $getAnjab('Ketua Pokja Keuangan');
-                                $pokjaUmumAnjab = $getAnjab('Ketua Pokja Umum');
+                                $wd2Anjab = $getAnjab('Wakil Dekan II (Bid. Keuangan dan Umum)', 'ANJAB-WD2-001');
+                                $kabagAnjab = $getAnjab('Kepala Bagian Umum', 'ANJAB-KBU-001');
+                                $pokjaAkadAnjab = $getAnjab('Ketua Pokja Akademik dan Kemahasiswaan', 'ANJAB-KPA-001');
+                                $pokjaKeuAnjab = $getAnjab('Ketua Pokja Keuangan dan Kepegawaian', 'ANJAB-KPK-001');
+                                $pokjaUmumAnjab = $getAnjab('Ketua Pokja Umum dan Sarana Akademik', 'ANJAB-KPU-001');
                             @endphp
                             <div class="flex flex-col items-center">
                                 <div class="w-0.5 h-4" style="background-color: #1e3a8a !important;"></div>
 
                                 {{-- Kartu WD II --}}
                                 @php
-                                    $wd2Pejabat = \App\Models\Pegawai::whereHas('jabatan', fn($q) => 
-                                        $q->where(fn($sq) => $sq->where('nama_jabatan', 'like', '%Wakil Dekan%')
-                                                                ->orWhere('nama_jabatan', 'like', '%WD%'))
-                                          ->where(fn($sq) => $sq->where('nama_jabatan', 'like', '%Keuangan%')
-                                                                ->orWhere('nama_jabatan', 'like', '%Keu%'))
-                                          ->where('nama_jabatan', 'not like', '%Kemahasiswaan%')
-                                    )->first();
-                                    $rawWd2List = \App\Models\Pegawai::whereHas('jabatan', fn($q) => 
-                                        $q->where(fn($sq) => $sq->where('nama_jabatan', 'like', '%Wakil Dekan%')
-                                                                ->orWhere('nama_jabatan', 'like', '%WD%'))
-                                          ->where(fn($sq) => $sq->where('nama_jabatan', 'like', '%Keuangan%')
-                                                                ->orWhere('nama_jabatan', 'like', '%Keu%'))
-                                          ->where('nama_jabatan', 'not like', '%Kemahasiswaan%')
-                                    )->get();
-                                    $wd2List = $formatPegawaiWithSk($rawWd2List, 'Wakil Dekan II');
-                                    $wd2Bezetting = $wd2Pejabat ? 1 : ($wd2Anjab->bezetting > 0 ? 1 : 0);
-                                    $wd2Status = $wd2Bezetting >= 1 ? 'Ideal' : 'Kurang 1';
+                                    $wd2Formasi = $getPejabatByAnjabOrKeywords(
+                                        $wd2Anjab,
+                                        ['Wakil Dekan II', 'Wakil Dekan Keuangan', 'Wakil Dekan Bidang Keuangan'],
+                                        ['Wakil Dekan III', 'Akademik', 'Akedemik', 'Kemahasiswaan'],
+                                        'Wakil Dekan II'
+                                    );
+                                    $wd2Pejabat = $wd2Formasi->pejabatUtama;
+                                    $wd2List = $wd2Formasi->pegawaiList;
+                                    $wd2Bezetting = max($wd2Formasi->bezetting, $wd2Anjab->bezetting);
+                                    $wd2Kebutuhan = max(1, $wd2Anjab->kebutuhan);
+                                    $wd2Selisih = $wd2Bezetting - $wd2Kebutuhan;
+                                    $wd2Status = $wd2Selisih < 0 ? ('🔴 Kurang ' . abs($wd2Selisih)) : ($wd2Selisih > 0 ? ('🟡 Lebih +' . $wd2Selisih) : '🟢 Ideal');
                                 @endphp
                                 <div class="w-full p-4 rounded-xl shadow-lg hover:scale-[1.02] transition cursor-pointer"
                                      style="background: linear-gradient(135deg, #1e3a8a 0%, #1e40af 100%) !important; color: #ffffff !important; border: 2px solid #60a5fa !important; box-shadow: 0 4px 10px rgba(30, 58, 138, 0.3) !important;"
@@ -1109,7 +1296,7 @@
                                          'WAKIL DEKAN BIDANG KEUANGAN DAN UMUM (WD II)',
                                          'Unsur Pimpinan Bidang Perencanaan, Anggaran & Kepegawaian (Grade 13)',
                                          {{ $wd2Bezetting }},
-                                         1,
+                                         {{ $wd2Kebutuhan }},
                                          '{{ $wd2Status }}',
                                          {{ $wd2List }},
                                          '{{ addslashes($wd2Anjab->ikhtisar) }}',
@@ -1124,8 +1311,8 @@
                                         WAKIL DEKAN BIDANG KEUANGAN DAN UMUM
                                     </div>
                                     @if($wd2Pejabat)
-                                        <div class="text-[10.5px] text-sky-200 font-bold text-center truncate mt-1" title="{{ $wd2Pejabat->nama_lengkap }}">
-                                            👤 {{ $wd2Pejabat->nama_lengkap }}
+                                        <div class="text-[10.5px] text-sky-200 font-bold text-center truncate mt-1" title="{{ $wd2Pejabat['nama_lengkap'] }}">
+                                            👤 {{ $wd2Pejabat['nama_lengkap'] }}
                                         </div>
                                     @else
                                         <div class="text-[9.5px] text-sky-200/80 italic text-center mt-0.5">
@@ -1133,8 +1320,8 @@
                                         </div>
                                     @endif
                                     <div class="mt-3 pt-2 flex justify-between items-center text-[11px]" style="border-top: 1px solid rgba(255,255,255,0.3) !important; color: #e0e7ff !important;">
-                                        <span>Bezetting: <strong style="color: #ffffff !important;">{{ $wd2Bezetting }}</strong> / Butuh: <strong style="color: #ffffff !important;">1</strong></span>
-                                        <span class="text-[10px] px-2 py-0.5 rounded-full font-bold {{ $wd2Bezetting < 1 ? 'bg-amber-400 text-amber-900' : 'bg-emerald-500 text-white' }}">
+                                        <span>Bezetting: <strong style="color: #ffffff !important;">{{ $wd2Bezetting }}</strong> / Butuh: <strong style="color: #ffffff !important;">{{ $wd2Kebutuhan }}</strong></span>
+                                        <span class="px-2 py-0.5 rounded-full text-[10px] font-bold" style="background-color: {{ $wd2Bezetting < 1 ? '#f59e0b' : '#10b981' }} !important; color: {{ $wd2Bezetting < 1 ? '#78350f' : '#ffffff' }} !important;">
                                             {{ $wd2Bezetting >= 1 ? 'Terisi' : 'Butuh SK' }}
                                         </span>
                                     </div>
@@ -1145,16 +1332,18 @@
 
                                 {{-- Kotak KEPALA BAGIAN UMUM --}}
                                 @php
-                                    $kabagPejabat = \App\Models\Pegawai::whereHas('jabatan', fn($q) => 
-                                        $q->where('nama_jabatan', 'like', '%Kepala Bagian Umum%')
-                                          ->orWhere('nama_jabatan', 'like', '%Kabag Umum%')
-                                    )->first();
-                                    $rawKabagList = \App\Models\Pegawai::whereHas('jabatan', fn($q) => $q->where('nama_jabatan', 'like', '%Bagian Umum%'))
-                                        ->orWhereHas('unitKerja', fn($q) => $q->where('nama_unit', 'like', '%Bagian Umum%'))
-                                        ->get();
-                                    $kabagList = $formatPegawaiWithSk($rawKabagList, 'Kepala Bagian Umum');
-                                    $kabagBezetting = $kabagPejabat ? 1 : ($kabagAnjab->bezetting > 0 ? 1 : 0);
-                                    $kabagStatus = $kabagBezetting >= 1 ? 'Ideal' : 'Kurang 1';
+                                    $kabagFormasi = $getPejabatByAnjabOrKeywords(
+                                        $kabagAnjab,
+                                        ['Kepala Bagian Umum', 'Kabag Umum'],
+                                        [],
+                                        'Kepala Bagian Umum'
+                                    );
+                                    $kabagPejabat = $kabagFormasi->pejabatUtama;
+                                    $kabagList = $kabagFormasi->pegawaiList;
+                                    $kabagBezetting = max($kabagFormasi->bezetting, $kabagAnjab->bezetting);
+                                    $kabagKebutuhan = max(1, $kabagAnjab->kebutuhan);
+                                    $kabagSelisih = $kabagBezetting - $kabagKebutuhan;
+                                    $kabagStatus = $kabagSelisih < 0 ? ('🔴 Kurang ' . abs($kabagSelisih)) : ($kabagSelisih > 0 ? ('🟡 Lebih +' . $kabagSelisih) : '🟢 Ideal');
                                 @endphp
                                 <div class="w-full p-2.5 rounded-lg shadow-sm cursor-pointer hover:opacity-95 transition"
                                      style="background: linear-gradient(135deg, #d97706 0%, #b45309 100%) !important; color: #ffffff !important; border: 1.5px solid #fde68a !important;"
@@ -1162,7 +1351,7 @@
                                          'KEPALA BAGIAN UMUM',
                                          'Kepala Bagian Tata Usaha Fakultas Keperawatan (Grade 11)',
                                          {{ $kabagBezetting }},
-                                         1,
+                                         {{ $kabagKebutuhan }},
                                          '{{ $kabagStatus }}',
                                          {{ $kabagList }},
                                          '{{ addslashes($kabagAnjab->ikhtisar) }}',
@@ -1173,8 +1362,8 @@
                                         KEPALA BAGIAN UMUM
                                     </div>
                                     @if($kabagPejabat)
-                                        <div class="text-[10px] text-amber-100 font-bold text-center truncate mt-0.5" title="{{ $kabagPejabat->nama_lengkap }}">
-                                            👤 {{ $kabagPejabat->nama_lengkap }}
+                                        <div class="text-[10px] text-amber-100 font-bold text-center truncate mt-0.5" title="{{ $kabagPejabat['nama_lengkap'] }}">
+                                            👤 {{ $kabagPejabat['nama_lengkap'] }}
                                         </div>
                                     @else
                                         <div class="text-[9.5px] text-amber-200/80 italic text-center mt-0.5">
@@ -1182,7 +1371,7 @@
                                         </div>
                                     @endif
                                     <div class="text-[9.5px] mt-1.5 pt-1 border-t border-white/20 text-amber-100 flex justify-between items-center px-1">
-                                        <span>Bezetting: <strong>{{ $kabagBezetting }}</strong>/1</span>
+                                        <span>Bezetting: <strong>{{ $kabagBezetting }}</strong>/{{ $kabagKebutuhan }}</span>
                                         <span class="text-[8.5px] px-1.5 py-0.2 rounded font-bold {{ $kabagBezetting < 1 ? 'bg-amber-400 text-amber-900' : 'bg-emerald-500 text-white' }}">
                                             {{ $kabagBezetting >= 1 ? 'Terisi' : 'Butuh SK' }}
                                         </span>
@@ -1195,62 +1384,90 @@
                                 {{-- 3 Kotak Ka. POKJA --}}
                                 @php
                                     // 1. Pokja Akademik
-                                    $pokjaAkadPejabat = \App\Models\Pegawai::whereHas('jabatan', fn($q) => 
-                                        $q->where(fn($sq) => $sq->where('nama_jabatan', 'like', '%Pokja%')
-                                                                ->orWhere('nama_jabatan', 'like', '%Kelompok Kerja%'))
-                                          ->where('nama_jabatan', 'like', '%Akademik%')
-                                          ->where('nama_jabatan', 'not like', '%Sarana%')
-                                          ->where('nama_jabatan', 'not like', '%Umum%')
-                                          ->where('nama_jabatan', 'not like', '%Staff%')
-                                          ->where('nama_jabatan', 'not like', '%Staf%')
-                                    )->first();
-                                    $pokjaAkadList = \App\Models\Pegawai::whereHas('jabatan', fn($q) => 
-                                        $q->where('nama_jabatan', 'like', '%Pokja%')
-                                          ->where('nama_jabatan', 'like', '%Akademik%')
-                                          ->where('nama_jabatan', 'not like', '%Sarana%')
-                                          ->where('nama_jabatan', 'not like', '%Umum%')
-                                    )->orWhereHas('unitKerja', fn($q) => 
-                                        $q->where('nama_unit', 'like', '%Pokja%')
-                                          ->where('nama_unit', 'like', '%Akademik%')
-                                          ->where('nama_unit', 'not like', '%Sarana%')
-                                    )->get(['id', 'nama', 'gelar_depan', 'gelar_belakang', 'nip', 'foto']);
-                                    $pokjaAkadBezetting = $pokjaAkadPejabat ? 1 : 0;
+                                    $pokjaAkadFormasi = $getPejabatByAnjabOrKeywords(
+                                        $pokjaAkadAnjab,
+                                        ['Ketua Pokja Akademik', 'Ka Pokja Akademik'],
+                                        ['Sarana', 'Staff', 'Staf'],
+                                        'Ketua Pokja Akademik'
+                                    );
+                                    $pokjaAkadPejabat = $pokjaAkadFormasi->pejabatUtama;
+                                    $pokjaAkadListRaw = \App\Models\Pegawai::with('jabatan')
+                                        ->where('status_pegawai', 'Aktif')
+                                        ->where(function ($main) use ($pokjaAkadAnjab) {
+                                            if ($pokjaAkadAnjab->jabatan_id) {
+                                                $main->orWhere('jabatan_id', $pokjaAkadAnjab->jabatan_id);
+                                            }
+                                            $main->orWhereHas('jabatan', fn($q) =>
+                                                $q->where('nama_jabatan', 'like', '%Pokja%')
+                                                  ->where('nama_jabatan', 'like', '%Akademik%')
+                                                  ->where('nama_jabatan', 'not like', '%Sarana%')
+                                                  ->where('nama_jabatan', 'not like', '%Umum%')
+                                            )->orWhereHas('unitKerja', fn($q) =>
+                                                $q->where('nama_unit', 'like', '%Pokja%')
+                                                  ->where('nama_unit', 'like', '%Akademik%')
+                                                  ->where('nama_unit', 'not like', '%Sarana%')
+                                            );
+                                        })
+                                        ->orderBy('nama')
+                                        ->get(['id', 'nama', 'gelar_depan', 'gelar_belakang', 'nip', 'foto', 'jabatan_id']);
+                                    $pokjaAkadList = $pokjaAkadListRaw->sortByDesc(fn($p) => str_contains(strtolower($p->jabatan?->nama_jabatan ?? ''), 'pokja') ? 1 : 0)->values();
+                                    $pokjaAkadBezetting = max($pokjaAkadFormasi->bezetting, $pokjaAkadAnjab->bezetting);
                                     $pokjaAkadStatus = $pokjaAkadBezetting >= 1 ? 'Ideal' : 'Kurang 1';
 
                                     // 2. Pokja Keuangan & Kepegawaian
-                                    $pokjaKeuPejabat = \App\Models\Pegawai::whereHas('jabatan', fn($q) => 
-                                        $q->where(fn($sq) => $sq->where('nama_jabatan', 'like', '%Pokja%')
-                                                                ->orWhere('nama_jabatan', 'like', '%Kelompok Kerja%'))
-                                          ->where(fn($sq2) => $sq2->where('nama_jabatan', 'like', '%Keuangan%')->orWhere('nama_jabatan', 'like', '%Keu%'))
-                                          ->where('nama_jabatan', 'not like', '%Staff%')
-                                          ->where('nama_jabatan', 'not like', '%Staf%')
-                                    )->first();
-                                    $pokjaKeuList = \App\Models\Pegawai::whereHas('jabatan', fn($q) => 
-                                        $q->where('nama_jabatan', 'like', '%Pokja%')
-                                          ->where(fn($sq) => $sq->where('nama_jabatan', 'like', '%Keuangan%')->orWhere('nama_jabatan', 'like', '%Keu%'))
-                                    )->orWhereHas('unitKerja', fn($q) => 
-                                        $q->where('nama_unit', 'like', '%Pokja%')
-                                          ->where(fn($sq) => $sq->where('nama_unit', 'like', '%Keuangan%')->orWhere('nama_unit', 'like', '%Keu%'))
-                                    )->get(['id', 'nama', 'gelar_depan', 'gelar_belakang', 'nip', 'foto']);
-                                    $pokjaKeuBezetting = $pokjaKeuPejabat ? 1 : 0;
+                                    $pokjaKeuFormasi = $getPejabatByAnjabOrKeywords(
+                                        $pokjaKeuAnjab,
+                                        ['Ketua Pokja Keuangan', 'Ka Pokja Keu'],
+                                        ['Staff', 'Staf'],
+                                        'Ketua Pokja Keuangan'
+                                    );
+                                    $pokjaKeuPejabat = $pokjaKeuFormasi->pejabatUtama;
+                                    $pokjaKeuListRaw = \App\Models\Pegawai::with('jabatan')
+                                        ->where('status_pegawai', 'Aktif')
+                                        ->where(function ($main) use ($pokjaKeuAnjab) {
+                                            if ($pokjaKeuAnjab->jabatan_id) {
+                                                $main->orWhere('jabatan_id', $pokjaKeuAnjab->jabatan_id);
+                                            }
+                                            $main->orWhereHas('jabatan', fn($q) =>
+                                                $q->where('nama_jabatan', 'like', '%Pokja%')
+                                                  ->where(fn($sq) => $sq->where('nama_jabatan', 'like', '%Keuangan%')->orWhere('nama_jabatan', 'like', '%Keu%'))
+                                            )->orWhereHas('unitKerja', fn($q) =>
+                                                $q->where('nama_unit', 'like', '%Pokja%')
+                                                  ->where(fn($sq) => $sq->where('nama_unit', 'like', '%Keuangan%')->orWhere('nama_unit', 'like', '%Keu%'))
+                                            );
+                                        })
+                                        ->orderBy('nama')
+                                        ->get(['id', 'nama', 'gelar_depan', 'gelar_belakang', 'nip', 'foto', 'jabatan_id']);
+                                    $pokjaKeuList = $pokjaKeuListRaw->sortByDesc(fn($p) => str_contains(strtolower($p->jabatan?->nama_jabatan ?? ''), 'pokja') ? 1 : 0)->values();
+                                    $pokjaKeuBezetting = max($pokjaKeuFormasi->bezetting, $pokjaKeuAnjab->bezetting);
                                     $pokjaKeuStatus = $pokjaKeuBezetting >= 1 ? 'Ideal' : 'Kurang 1';
 
                                     // 3. Pokja Umum & Sarana Akademik
-                                    $pokjaUmumPejabat = \App\Models\Pegawai::whereHas('jabatan', fn($q) => 
-                                        $q->where(fn($sq) => $sq->where('nama_jabatan', 'like', '%Pokja%')
-                                                                ->orWhere('nama_jabatan', 'like', '%Kelompok Kerja%'))
-                                          ->where(fn($sq2) => $sq2->where('nama_jabatan', 'like', '%Sarana%')->orWhere('nama_jabatan', 'like', '%Umum Sarana%'))
-                                          ->where('nama_jabatan', 'not like', '%Staff%')
-                                          ->where('nama_jabatan', 'not like', '%Staf%')
-                                    )->first();
-                                    $pokjaUmumList = \App\Models\Pegawai::whereHas('jabatan', fn($q) => 
-                                        $q->where('nama_jabatan', 'like', '%Pokja%')
-                                          ->where(fn($sq) => $sq->where('nama_jabatan', 'like', '%Sarana%')->orWhere('nama_jabatan', 'like', '%Umum Sarana%'))
-                                    )->orWhereHas('unitKerja', fn($q) => 
-                                        $q->where('nama_unit', 'like', '%Pokja%')
-                                          ->where(fn($sq) => $sq->where('nama_unit', 'like', '%Sarana%')->orWhere('nama_unit', 'like', '%Umum Sarana%'))
-                                    )->get(['id', 'nama', 'gelar_depan', 'gelar_belakang', 'nip', 'foto']);
-                                    $pokjaUmumBezetting = $pokjaUmumPejabat ? 1 : 0;
+                                    $pokjaUmumFormasi = $getPejabatByAnjabOrKeywords(
+                                        $pokjaUmumAnjab,
+                                        ['Ketua Pokja Umum', 'Ka Pokja Umum'],
+                                        ['Staff', 'Staf'],
+                                        'Ketua Pokja Umum'
+                                    );
+                                    $pokjaUmumPejabat = $pokjaUmumFormasi->pejabatUtama;
+                                    $pokjaUmumListRaw = \App\Models\Pegawai::with('jabatan')
+                                        ->where('status_pegawai', 'Aktif')
+                                        ->where(function ($main) use ($pokjaUmumAnjab) {
+                                            if ($pokjaUmumAnjab->jabatan_id) {
+                                                $main->orWhere('jabatan_id', $pokjaUmumAnjab->jabatan_id);
+                                            }
+                                            $main->orWhereHas('jabatan', fn($q) =>
+                                                $q->where('nama_jabatan', 'like', '%Pokja%')
+                                                  ->where(fn($sq) => $sq->where('nama_jabatan', 'like', '%Sarana%')->orWhere('nama_jabatan', 'like', '%Umum Sarana%'))
+                                            )->orWhereHas('unitKerja', fn($q) =>
+                                                $q->where('nama_unit', 'like', '%Pokja%')
+                                                  ->where(fn($sq) => $sq->where('nama_unit', 'like', '%Sarana%')->orWhere('nama_unit', 'like', '%Umum Sarana%'))
+                                            );
+                                        })
+                                        ->orderBy('nama')
+                                        ->get(['id', 'nama', 'gelar_depan', 'gelar_belakang', 'nip', 'foto', 'jabatan_id']);
+                                    $pokjaUmumList = $pokjaUmumListRaw->sortByDesc(fn($p) => str_contains(strtolower($p->jabatan?->nama_jabatan ?? ''), 'pokja') ? 1 : 0)->values();
+                                    $pokjaUmumBezetting = max($pokjaUmumFormasi->bezetting, $pokjaUmumAnjab->bezetting);
                                     $pokjaUmumStatus = $pokjaUmumBezetting >= 1 ? 'Ideal' : 'Kurang 1';
                                 @endphp
                                 <div class="w-full space-y-2 mt-1">
@@ -1263,15 +1480,15 @@
                                              {{ $pokjaAkadBezetting }},
                                              1,
                                              '{{ $pokjaAkadStatus }}',
-                                             {{ $formatPegawaiWithSk($pokjaAkadList, 'Pokja Akademik') }},
+                                             {{ $formatPegawaiWithSk($pokjaAkadList, 'Personil Pokja Akademik') }},
                                              '{{ addslashes($pokjaAkadAnjab->ikhtisar) }}',
                                              '{{ $pokjaAkadAnjab->anjab_url }}',
                                              '{{ $pokjaAkadAnjab->abk_url }}'
                                          )">
                                         <div class="font-black text-[11px]" style="color: #78350f !important;">Ka. POKJA AKADEMIK DAN KEMAHASISWAAN</div>
                                         @if($pokjaAkadPejabat)
-                                            <div class="text-[10px] text-amber-900 font-bold truncate mt-0.5" title="{{ $pokjaAkadPejabat->nama_lengkap }}">
-                                                👤 {{ $pokjaAkadPejabat->nama_lengkap }}
+                                            <div class="text-[10px] text-amber-900 font-bold truncate mt-0.5" title="{{ $pokjaAkadPejabat['nama_lengkap'] }}">
+                                                👤 {{ $pokjaAkadPejabat['nama_lengkap'] }}
                                             </div>
                                         @else
                                             <div class="text-[9px] text-amber-700/80 italic mt-0.5">
@@ -1279,7 +1496,7 @@
                                             </div>
                                         @endif
                                         <div class="text-[9.5px] text-gray-600 mt-0.5 flex justify-between items-center">
-                                            <span>Bezetting: <strong>{{ $pokjaAkadBezetting }}</strong>/1 ({{ $pokjaAkadList->count() }} staf)</span>
+                                            <span>Bezetting: <strong>{{ $pokjaAkadBezetting }}</strong>/1 ({{ $pokjaAkadList->count() }} personil)</span>
                                             <span class="text-[8.5px] font-bold px-1.5 rounded {{ $pokjaAkadBezetting < 1 ? 'bg-amber-100 text-amber-800 border border-amber-300' : 'bg-emerald-100 text-emerald-800' }}">{{ $pokjaAkadBezetting >= 1 ? 'Terisi' : 'Butuh SK' }}</span>
                                         </div>
                                     </div>
@@ -1293,15 +1510,15 @@
                                              {{ $pokjaKeuBezetting }},
                                              1,
                                              '{{ $pokjaKeuStatus }}',
-                                             {{ $formatPegawaiWithSk($pokjaKeuList, 'Pokja Keuangan') }},
+                                             {{ $formatPegawaiWithSk($pokjaKeuList, 'Personil Pokja Keuangan') }},
                                              '{{ addslashes($pokjaKeuAnjab->ikhtisar) }}',
                                              '{{ $pokjaKeuAnjab->anjab_url }}',
                                              '{{ $pokjaKeuAnjab->abk_url }}'
                                          )">
                                         <div class="font-black text-[11px]" style="color: #78350f !important;">Ka. POKJA KEUANGAN DAN KEPEGAWAIAN</div>
                                         @if($pokjaKeuPejabat)
-                                            <div class="text-[10px] text-amber-900 font-bold truncate mt-0.5" title="{{ $pokjaKeuPejabat->nama_lengkap }}">
-                                                👤 {{ $pokjaKeuPejabat->nama_lengkap }}
+                                            <div class="text-[10px] text-amber-900 font-bold truncate mt-0.5" title="{{ $pokjaKeuPejabat['nama_lengkap'] }}">
+                                                👤 {{ $pokjaKeuPejabat['nama_lengkap'] }}
                                             </div>
                                         @else
                                             <div class="text-[9px] text-amber-700/80 italic mt-0.5">
@@ -1309,7 +1526,7 @@
                                             </div>
                                         @endif
                                         <div class="text-[9.5px] text-gray-600 mt-0.5 flex justify-between items-center">
-                                            <span>Bezetting: <strong>{{ $pokjaKeuBezetting }}</strong>/1 ({{ $pokjaKeuList->count() }} staf)</span>
+                                            <span>Bezetting: <strong>{{ $pokjaKeuBezetting }}</strong>/1 ({{ $pokjaKeuList->count() }} personil)</span>
                                             <span class="text-[8.5px] font-bold px-1.5 rounded {{ $pokjaKeuBezetting < 1 ? 'bg-amber-100 text-amber-800 border border-amber-300' : 'bg-emerald-100 text-emerald-800' }}">{{ $pokjaKeuBezetting >= 1 ? 'Terisi' : 'Butuh SK' }}</span>
                                         </div>
                                     </div>
@@ -1323,15 +1540,15 @@
                                              {{ $pokjaUmumBezetting }},
                                              1,
                                              '{{ $pokjaUmumStatus }}',
-                                             {{ $formatPegawaiWithSk($pokjaUmumList, 'Pokja Umum') }},
+                                             {{ $formatPegawaiWithSk($pokjaUmumList, 'Personil Pokja Umum') }},
                                              '{{ addslashes($pokjaUmumAnjab->ikhtisar) }}',
                                              '{{ $pokjaUmumAnjab->anjab_url }}',
                                              '{{ $pokjaUmumAnjab->abk_url }}'
                                          )">
                                         <div class="font-black text-[11px]" style="color: #78350f !important;">Ka. POKJA UMUM DAN SARANA AKADEMIK</div>
                                         @if($pokjaUmumPejabat)
-                                            <div class="text-[10px] text-amber-900 font-bold truncate mt-0.5" title="{{ $pokjaUmumPejabat->nama_lengkap }}">
-                                                👤 {{ $pokjaUmumPejabat->nama_lengkap }}
+                                            <div class="text-[10px] text-amber-900 font-bold truncate mt-0.5" title="{{ $pokjaUmumPejabat['nama_lengkap'] }}">
+                                                👤 {{ $pokjaUmumPejabat['nama_lengkap'] }}
                                             </div>
                                         @else
                                             <div class="text-[9px] text-amber-700/80 italic mt-0.5">
@@ -1339,7 +1556,7 @@
                                             </div>
                                         @endif
                                         <div class="text-[9.5px] text-gray-600 mt-0.5 flex justify-between items-center">
-                                            <span>Bezetting: <strong>{{ $pokjaUmumBezetting }}</strong>/1 ({{ $pokjaUmumList->count() }} staf)</span>
+                                            <span>Bezetting: <strong>{{ $pokjaUmumBezetting }}</strong>/1 ({{ $pokjaUmumList->count() }} personil)</span>
                                             <span class="text-[8.5px] font-bold px-1.5 rounded {{ $pokjaUmumBezetting < 1 ? 'bg-amber-100 text-amber-800 border border-amber-300' : 'bg-emerald-100 text-emerald-800' }}">{{ $pokjaUmumBezetting >= 1 ? 'Terisi' : 'Butuh SK' }}</span>
                                         </div>
                                     </div>
@@ -1350,24 +1567,19 @@
                             {{-- SAYAP 3 (KANAN): WAKIL DEKAN BIDANG KEMAHASISWAAN, ALUMNI & KERJASAMA--}}
                             {{-- ================================================================= --}}
                             @php
-                                $wd3Anjab = $getAnjab('Wakil Dekan Bidang Kemahasiswaan');
-                                $wd3Pejabat = \App\Models\Pegawai::whereHas('jabatan', fn($q) => 
-                                    $q->where(fn($sq) => $sq->where('nama_jabatan', 'like', '%Wakil Dekan%')
-                                                            ->orWhere('nama_jabatan', 'like', '%WD%'))
-                                      ->where(fn($sq) => $sq->where('nama_jabatan', 'like', '%Kemahasiswaan%')
-                                                            ->orWhere('nama_jabatan', 'like', '%Alumni%')
-                                                            ->orWhere('nama_jabatan', 'like', '%Kerjasama%'))
-                                )->first();
-                                $rawWd3List = \App\Models\Pegawai::whereHas('jabatan', fn($q) => 
-                                    $q->where(fn($sq) => $sq->where('nama_jabatan', 'like', '%Wakil Dekan%')
-                                                            ->orWhere('nama_jabatan', 'like', '%WD%'))
-                                      ->where(fn($sq) => $sq->where('nama_jabatan', 'like', '%Kemahasiswaan%')
-                                                            ->orWhere('nama_jabatan', 'like', '%Alumni%')
-                                                            ->orWhere('nama_jabatan', 'like', '%Kerjasama%'))
-                                )->get();
-                                $wd3List = $formatPegawaiWithSk($rawWd3List, 'Wakil Dekan III');
-                                $wd3Bezetting = $wd3Pejabat ? 1 : ($wd3Anjab->bezetting > 0 ? 1 : 0);
-                                $wd3Status = $wd3Bezetting >= 1 ? 'Ideal' : 'Kurang 1';
+                                $wd3Anjab = $getAnjab('Wakil Dekan III (Bid. Kemahasiswaan, Alumni dan Kerjasama)', 'ANJAB-WD3-001');
+                                $wd3Formasi = $getPejabatByAnjabOrKeywords(
+                                    $wd3Anjab,
+                                    ['Wakil Dekan III', 'Wakil Dekan Bidang Kemahasiswaan', 'Alumni dan Kerjasama'],
+                                    ['Akademik', 'Akedemik', 'Keuangan'],
+                                    'Wakil Dekan III'
+                                );
+                                $wd3Pejabat = $wd3Formasi->pejabatUtama;
+                                $wd3List = $wd3Formasi->pegawaiList;
+                                $wd3Bezetting = max($wd3Formasi->bezetting, $wd3Anjab->bezetting);
+                                $wd3Kebutuhan = max(1, $wd3Anjab->kebutuhan);
+                                $wd3Selisih = $wd3Bezetting - $wd3Kebutuhan;
+                                $wd3Status = $wd3Selisih < 0 ? ('🔴 Kurang ' . abs($wd3Selisih)) : ($wd3Selisih > 0 ? ('🟡 Lebih +' . $wd3Selisih) : '🟢 Ideal');
                             @endphp
                             <div class="flex flex-col items-center">
                                 <div class="w-0.5 h-4" style="background-color: #1e3a8a !important;"></div>
@@ -1379,7 +1591,7 @@
                                          'WAKIL DEKAN BIDANG KEMAHASISWAAN, ALUMNI & KERJASAMA (WD III)',
                                          'Unsur Pimpinan Bidang Penalaran, Minat Bakat, Tracer Study & Kemitraan (Grade 13)',
                                          {{ $wd3Bezetting }},
-                                         1,
+                                         {{ $wd3Kebutuhan }},
                                          '{{ $wd3Status }}',
                                          {{ $wd3List }},
                                          '{{ addslashes($wd3Anjab->ikhtisar) }}',
@@ -1394,8 +1606,8 @@
                                         WAKIL DEKAN BIDANG KEMAHASISWAAN, ALUMNI DAN KERJASAMA
                                     </div>
                                     @if($wd3Pejabat)
-                                        <div class="text-[10.5px] text-sky-200 font-bold text-center truncate mt-1" title="{{ $wd3Pejabat->nama_lengkap }}">
-                                            👤 {{ $wd3Pejabat->nama_lengkap }}
+                                        <div class="text-[10.5px] text-sky-200 font-bold text-center truncate mt-1" title="{{ $wd3Pejabat['nama_lengkap'] }}">
+                                            👤 {{ $wd3Pejabat['nama_lengkap'] }}
                                         </div>
                                     @else
                                         <div class="text-[9.5px] text-sky-200/80 italic text-center mt-0.5">
@@ -1403,8 +1615,8 @@
                                         </div>
                                     @endif
                                     <div class="mt-3 pt-2 flex justify-between items-center text-[11px]" style="border-top: 1px solid rgba(255,255,255,0.3) !important; color: #e0e7ff !important;">
-                                        <span>Bezetting: <strong style="color: #ffffff !important;">{{ $wd3Bezetting }}</strong> / Butuh: <strong style="color: #ffffff !important;">1</strong></span>
-                                        <span class="text-[10px] px-2 py-0.5 rounded-full font-bold {{ $wd3Bezetting < 1 ? 'bg-amber-400 text-amber-900' : 'bg-emerald-500 text-white' }}">
+                                        <span>Bezetting: <strong style="color: #ffffff !important;">{{ $wd3Bezetting }}</strong> / Butuh: <strong style="color: #ffffff !important;">{{ $wd3Kebutuhan }}</strong></span>
+                                        <span class="px-2 py-0.5 rounded-full text-[10px] font-bold" style="background-color: {{ $wd3Bezetting < 1 ? '#f59e0b' : '#10b981' }} !important; color: {{ $wd3Bezetting < 1 ? '#78350f' : '#ffffff' }} !important;">
                                             {{ $wd3Bezetting >= 1 ? 'Terisi' : 'Butuh SK' }}
                                         </span>
                                     </div>
@@ -1482,10 +1694,80 @@
                     {{-- LEVEL 3: TIGA PILAR UTAMA FUNGSIONAL & PENUNJANG (3 KOLOM BERDAMPINGAN)   --}}
                     {{-- ========================================================================= --}}
                     @php
-                        $dosenAnjab = $getAnjab('Dosen');
-                        $unitKhususAnjab = $getAnjab('Unit Khusus');
-                        $kepalaLabAnjab = $getAnjab('Kepala Laboratorium');
-                        $plpAnjab = $getAnjab('Pranata Laboratorium');
+                        $dosenAnjab = $getAnjab('Dosen', 'ANJAB-DSN-001');
+                        $kepalaLabAnjab = $getAnjab('Kepala UPT Laboratorium Keperawatan', 'ANJAB-KPL-001');
+                        $plpMudaAnjab = $getAnjab('Pranata Laboratorium Pendidikan Ahli Muda', 'ANJAB-PLP-001');
+                        $plpTerampilAnjab = $getAnjab('Pranata Laboratorium Pendidikan Terampil', 'ANJAB-PLP-002');
+
+                        $labStaffRaw = \App\Models\Pegawai::where('status_pegawai', 'Aktif')
+                            ->whereHas('jabatan', fn($q) =>
+                                $q->where('nama_jabatan', 'like', '%Kepala UPT Laboratorium%')
+                                  ->orWhere('nama_jabatan', 'like', '%Kepala Laboratorium%')
+                                  ->orWhere('nama_jabatan', 'like', '%Pranata Laboratorium%')
+                                  ->orWhere('nama_jabatan', 'like', '%Laboran%')
+                                  ->orWhere('nama_jabatan', 'like', '%PLP%')
+                            )
+                            ->orderBy('nama')
+                            ->get(['id', 'nama', 'gelar_depan', 'gelar_belakang', 'nip', 'foto']);
+                        $labStaffList = $formatPegawaiWithSk($labStaffRaw, 'PLP / Laboratorium');
+                        $labTotalBezetting = $labStaffList->count();
+                        $labTotalKebutuhan = ($kepalaLabAnjab->kebutuhan ?? 0) + ($plpMudaAnjab->kebutuhan ?? 0) + ($plpTerampilAnjab->kebutuhan ?? 0);
+                        $labSelisih = $labTotalBezetting - $labTotalKebutuhan;
+                        $labStatus = $labSelisih < 0 ? ('🔴 Kurang ' . abs($labSelisih)) : ($labSelisih > 0 ? ('🟡 Lebih +' . $labSelisih) : '🟢 Ideal');
+
+                        $unitFungKodeMap = [
+                            '2. KOMITE ETIK'                                => 'ANJAB-ETK-001',
+                            '3. COMPUTER BASED TEST (CBT)'                  => 'ANJAB-CBT-001',
+                            '4. KERJASAMA'                                  => 'ANJAB-KSM-001',
+                            '5. PENELITIAN DAN PENGABMASY'                  => 'ANJAB-P3M-001',
+                            '6. NURSING EDUCATION DEVELOPMENT UNIT (NEDU)'  => 'ANJAB-NDU-001',
+                            '7. BIMBINGAN KONSELING'                        => 'ANJAB-BKS-001',
+                        ];
+                        $unitFung = [
+                            '1. ETIK RISET',
+                            '2. KOMITE ETIK',
+                            '3. COMPUTER BASED TEST (CBT)',
+                            '4. KERJASAMA',
+                            '5. PENELITIAN DAN PENGABMASY',
+                            '6. NURSING EDUCATION DEVELOPMENT UNIT (NEDU)',
+                            '7. BIMBINGAN KONSELING',
+                            '8. HUMAS',
+                            '9. PPID',
+                        ];
+
+                        $ufItemsResolved = [];
+                        $ufAllPegawaiList = collect();
+                        $ufHeaderKebutuhan = 0;
+                        foreach ($unitFung as $ufName) {
+                            $ufKel = $getKelompok($ufName);
+                            $ufKode = $unitFungKodeMap[$ufName] ?? null;
+                            $ufAnjab = $ufKode ? $getAnjab('', $ufKode) : null;
+                            $mergedList = $ufKel->pegawaiList;
+                            if ($ufAnjab && $ufAnjab->id) {
+                                $ufJabFormasi = $getPejabatByAnjabOrKeywords($ufAnjab, [], [], 'Penanggung Jawab');
+                                $mergedList = $mergedList->concat($ufJabFormasi->pegawaiList)->unique('id')->values();
+                                $ufHeaderKebutuhan += max(1, (int) $ufAnjab->kebutuhan);
+                            }
+                            $ufBez = $mergedList->count();
+                            $ufKeb = $ufAnjab ? max(1, (int) $ufAnjab->kebutuhan) : max(1, (int) $ufKel->kebutuhan);
+                            $ufSel = $ufBez - $ufKeb;
+                            $ufStat = $ufSel < 0 ? ('🔴 Kurang ' . abs($ufSel)) : ($ufSel > 0 ? ('🟡 Lebih +' . $ufSel) : '🟢 Ideal');
+                            $ufAllPegawaiList = $ufAllPegawaiList->concat($mergedList);
+                            $ufItemsResolved[$ufName] = (object) [
+                                'bezetting'   => $ufBez,
+                                'kebutuhan'   => $ufKeb,
+                                'status'      => $ufStat,
+                                'pegawaiList' => $mergedList,
+                                'ikhtisar'    => 'Melaksanakan fungsi penunjang akademik, kepatuhan etik, pengujian CBT, kemitraan institusi, bimbingan konseling dan layanan keterbukaan informasi publik. ' . ($ufAnjab?->ikhtisar ?? ''),
+                                'anjab_url'   => $ufAnjab?->anjab_url ?? '#',
+                                'abk_url'     => $ufAnjab?->abk_url ?? route('abk.index'),
+                            ];
+                        }
+                        $ufAllPegawaiList = $ufAllPegawaiList->unique('id')->values();
+                        $ufHeaderBezetting = $ufAllPegawaiList->count();
+                        $ufHeaderKebutuhan = max(count($unitFungKodeMap), $ufHeaderKebutuhan);
+                        $ufHeaderSelisih = $ufHeaderBezetting - $ufHeaderKebutuhan;
+                        $ufHeaderStatus = $ufHeaderSelisih < 0 ? ('🔴 Kurang ' . abs($ufHeaderSelisih)) : ($ufHeaderSelisih > 0 ? ('🟡 Lebih +' . $ufHeaderSelisih) : '🟢 Ideal');
                     @endphp
                     <div class="w-full grid grid-cols-3 gap-6 items-start">
 
@@ -1549,30 +1831,29 @@
                         {{-- PILAR 2 (TENGAH): UNIT-UNIT FUNGSIONAL (9 UNIT)                       --}}
                         {{-- --------------------------------------------------------------------- --}}
                         <div class="p-4 rounded-xl shadow-sm" style="background-color: #ffffff !important; border: 2.5px solid #0284c7 !important;">
-                            <div style="background: linear-gradient(135deg, #0284c7 0%, #0369a1 100%) !important; color: #ffffff !important; font-weight: 900; font-size: 11.5px; letter-spacing: 0.5px; padding: 8px 10px; border-radius: 8px; text-align: center; text-transform: uppercase; box-shadow: 0 2px 4px rgba(2, 132, 199, 0.3); margin-bottom: 6px;">
+                            <div class="cursor-pointer hover:opacity-95 transition"
+                                 style="background: linear-gradient(135deg, #0284c7 0%, #0369a1 100%) !important; color: #ffffff !important; font-weight: 900; font-size: 11.5px; letter-spacing: 0.5px; padding: 8px 10px; border-radius: 8px; text-align: center; text-transform: uppercase; box-shadow: 0 2px 4px rgba(2, 132, 199, 0.3); margin-bottom: 6px;"
+                                 @click="openDetail(
+                                     'UNIT-UNIT FUNGSIONAL FAKULTAS KEPERAWATAN',
+                                     'Koordinator 9 Unit Fungsional Khusus Fakultas',
+                                     {{ $ufHeaderBezetting }},
+                                     {{ $ufHeaderKebutuhan }},
+                                     '{{ $ufHeaderStatus }}',
+                                     {{ $ufAllPegawaiList }},
+                                     'Unit penunjang akademik, etik penelitian, CBT, kerjasama, P3M, NEDU, bimbingan konseling, humas, dan PPID fakultas.',
+                                     '{{ route('anjab.index') }}',
+                                     '{{ route('abk.index') }}'
+                                 )">
                                 UNIT-UNIT FUNGSIONAL
                             </div>
                             <div class="text-[9.5px] p-1.5 mb-2 rounded bg-sky-50 border border-sky-200 text-sky-800 flex justify-between items-center font-bold">
-                                <span>Bezetting: <strong>{{ $unitKhususAnjab->bezetting }}</strong> / Butuh: <strong>{{ $unitKhususAnjab->kebutuhan }}</strong></span>
-                                <span class="px-1.5 py-0.2 rounded {{ $unitKhususAnjab->selisih < 0 ? 'bg-rose-500 text-white' : 'bg-emerald-500 text-white' }}">{{ $unitKhususAnjab->status }}</span>
+                                <span>Bezetting: <strong>{{ $ufHeaderBezetting }}</strong> / Butuh: <strong>{{ $ufHeaderKebutuhan }}</strong></span>
+                                <span class="px-1.5 py-0.2 rounded {{ $ufHeaderSelisih < 0 ? 'bg-rose-500 text-white' : 'bg-emerald-500 text-white' }}">{{ $ufHeaderStatus }}</span>
                             </div>
                             <div class="space-y-1.5 text-xs">
-                                @php
-                                    $unitFung = [
-                                        '1. ETIK RISET',
-                                        '2. KOMITE ETIK',
-                                        '3. COMPUTER BASED TEST (CBT)',
-                                        '4. KERJASAMA',
-                                        '5. PENELITIAN DAN PENGABMASY',
-                                        '6. NURSING EDUCATION DEVELOPMENT UNIT (NEDU)',
-                                        '7. BIMBINGAN KONSELING',
-                                        '8. HUMAS',
-                                        '9. PPID',
-                                    ];
-                                @endphp
                                 @foreach($unitFung as $uf)
                                     @php
-                                        $ufInfo = $getKelompok($uf);
+                                        $ufInfo = $ufItemsResolved[$uf];
                                     @endphp
                                     <div class="p-2 rounded flex items-center justify-between cursor-pointer hover:opacity-90 transition"
                                          style="background-color: #f0f9ff !important; border: 1px solid #bae6fd !important; font-weight: 800;"
@@ -1583,9 +1864,9 @@
                                              {{ $ufInfo->kebutuhan }},
                                              '{{ $ufInfo->status }}',
                                              {{ $ufInfo->pegawaiList }},
-                                             'Melaksanakan fungsi penunjang akademik, kepatuhan etik, pengujian CBT, kemitraan institusi, bimbingan konseling dan layanan keterbukaan informasi publik. {{ addslashes($unitKhususAnjab->ikhtisar) }}',
-                                             '{{ $unitKhususAnjab->anjab_url }}',
-                                             '{{ $unitKhususAnjab->abk_url }}'
+                                             '{{ addslashes($ufInfo->ikhtisar) }}',
+                                             '{{ $ufInfo->anjab_url }}',
+                                             '{{ $ufInfo->abk_url }}'
                                          )">
                                         <div class="flex flex-col text-left">
                                             <span style="color: #0c4a6e !important; font-size: 11px;">{{ $uf }}</span>
@@ -1613,19 +1894,19 @@
                             <div class="p-2 rounded text-center mb-2.5 cursor-pointer hover:opacity-90 transition"
                                  style="background-color: #eef2ff !important; border: 1.5px solid #c7d2fe !important;"
                                  @click="openDetail(
-                                     'Pranata Laboratorium Pendidikan (PLP)',
-                                     'Fungsional PLP / Laboran (Grade 8)',
-                                     {{ $plpAnjab->bezetting }},
-                                     {{ $plpAnjab->kebutuhan }},
-                                     '{{ $plpAnjab->status }}',
-                                     {{ \App\Models\Pegawai::whereHas('jabatan', fn($q) => $q->where('nama_jabatan', 'like', '%Laboran%')->orWhere('nama_jabatan', 'like', '%PLP%'))->get(['id', 'nama', 'gelar_depan', 'gelar_belakang', 'nip', 'foto']) }},
-                                     '{{ addslashes($plpAnjab->ikhtisar) }}',
-                                     '{{ $plpAnjab->anjab_url }}',
-                                     '{{ $plpAnjab->abk_url }}'
+                                     'Kepala Lab & Pranata Laboratorium Pendidikan (PLP)',
+                                     'Kepala UPT Laboratorium & Fungsional PLP Ahli Muda / Terampil (Grade 6-10)',
+                                     {{ $labTotalBezetting }},
+                                     {{ $labTotalKebutuhan }},
+                                     '{{ $labStatus }}',
+                                     {{ $labStaffList }},
+                                     '{{ addslashes($plpMudaAnjab->ikhtisar) }}',
+                                     '{{ $plpMudaAnjab->anjab_url }}',
+                                     '{{ $plpMudaAnjab->abk_url }}'
                                  )">
-                                <div class="font-black text-[11px]" style="color: #312e81 !important;">Kepala Lab & Pranata Lab (PLP)</div>
-                                <span class="font-extrabold text-[9.5px] block mt-0.5" style="color: {{ $plpAnjab->selisih < 0 ? '#dc2626' : '#059669' }} !important;">
-                                    Bezetting: {{ $plpAnjab->bezetting }} / Kebutuhan: {{ $plpAnjab->kebutuhan }} ({{ $plpAnjab->status }})
+                                <div class="font-black text-[11px]" style="color: #312e81 !important;">Kepala Lab &amp; Pranata Lab (PLP)</div>
+                                <span class="font-extrabold text-[9.5px] block mt-0.5" style="color: {{ $labSelisih < 0 ? '#dc2626' : '#059669' }} !important;">
+                                    Bezetting: {{ $labTotalBezetting }} / Kebutuhan: {{ $labTotalKebutuhan }} ({{ $labStatus }})
                                 </span>
                             </div>
 

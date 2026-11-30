@@ -53,11 +53,16 @@
                     <span>📊</span> Peta Jabatan
                 </a>
                 <a href="{{ route('abk.index') }}" class="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold text-white bg-blue-600 rounded-xl shadow-2xs hover:bg-blue-700 transition">
-                    <span>🧮</span> Rekap ABK & Formasi
+                    <span>🧮</span> Rekap ABK &amp; Formasi
                 </a>
-                <a href="{{ route('anjab.create') }}" class="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold text-white bg-emerald-600 rounded-xl shadow-2xs hover:bg-emerald-700 transition">
-                    <span>➕</span> Tambah Anjab
+                <a href="{{ route('anjab.skj.index') }}" class="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold text-indigo-700 bg-indigo-50 border border-indigo-200 rounded-xl shadow-2xs hover:bg-indigo-100 transition">
+                    <span>🛡️</span> Katalog SKJ
                 </a>
+                @can('canManageAnjabAbk')
+                    <a href="{{ route('anjab.create') }}" class="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold text-white bg-emerald-600 rounded-xl shadow-2xs hover:bg-emerald-700 transition">
+                        <span>➕</span> Tambah Anjab
+                    </a>
+                @endcan
             </div>
         </div>
     </x-slot>
@@ -117,6 +122,7 @@
                                 <th class="px-6 py-4">Unit Kerja</th>
                                 <th class="px-6 py-4 text-center">Kelas (Grade)</th>
                                 <th class="px-6 py-4 text-center">Butir Tugas ABK</th>
+                                <th class="px-6 py-4 text-center">Bezetting / Formasi</th>
                                 <th class="px-6 py-4 text-center">Status</th>
                                 <th class="px-6 py-4 text-right">Aksi</th>
                             </tr>
@@ -149,6 +155,15 @@
                                             <span>{{ $item->total_jam_beban }} Jam</span>
                                         </a>
                                     </td>
+                                    <td class="px-6 py-4 text-center whitespace-nowrap">
+                                        <div class="font-mono font-bold text-xs text-gray-900">
+                                            {{ $item->bezetting }} / {{ $item->formasi_pembulatan }} Org
+                                        </div>
+                                        <span class="inline-block mt-0.5 px-2 py-0.5 rounded-full text-[10px] font-bold
+                                            {{ !$item->is_abk_calculated ? 'bg-slate-100 text-slate-600' : ($item->selisih_formasi < 0 ? 'bg-rose-100 text-rose-800' : ($item->selisih_formasi > 0 ? 'bg-amber-100 text-amber-800' : 'bg-emerald-100 text-emerald-800')) }}">
+                                            {{ $item->status_formasi }}
+                                        </span>
+                                    </td>
                                     <td class="px-6 py-4 text-center">
                                         @if($item->status === 'disetujui')
                                             <span class="inline-flex items-center px-2 py-0.5 rounded-full text-xs font-semibold bg-emerald-100 text-emerald-800">
@@ -167,17 +182,24 @@
                                         <a href="{{ route('abk.edit', $item) }}" class="inline-flex items-center px-2.5 py-1.5 text-xs font-medium rounded-md text-blue-700 bg-blue-50 border border-blue-200 hover:bg-blue-100 transition" title="Kelola Beban Kerja ABK">
                                             🧮 ABK
                                         </a>
+                                        @if($item->jabatan_id)
+                                            <a href="{{ Auth::user()->canManageAnjabAbk() ? route('anjab.skj.edit', $item->jabatan_id) : route('anjab.skj.index', ['search' => $item->jabatan?->nama_jabatan]) }}" class="inline-flex items-center px-2.5 py-1.5 text-xs font-medium rounded-md text-indigo-700 bg-indigo-50 border border-indigo-200 hover:bg-indigo-100 transition" title="Standar Kompetensi Jabatan">
+                                                🛡️ SKJ
+                                            </a>
+                                        @endif
                                         <a href="{{ route('anjab.print', $item) }}" target="_blank" class="inline-flex items-center px-2.5 py-1.5 text-xs font-medium rounded-md text-emerald-700 bg-emerald-50 border border-emerald-200 hover:bg-emerald-100 transition" title="Cetak Standar PermenPAN-RB">
                                             🖨️ Cetak
                                         </a>
-                                        <a href="{{ route('anjab.edit', $item) }}" class="inline-flex items-center px-2.5 py-1.5 text-xs font-medium rounded-md text-amber-700 bg-amber-50 border border-amber-200 hover:bg-amber-100 transition" title="Edit">
-                                            ✏️
-                                        </a>
+                                        @can('canManageAnjabAbk')
+                                            <a href="{{ route('anjab.edit', $item) }}" class="inline-flex items-center px-2.5 py-1.5 text-xs font-medium rounded-md text-amber-700 bg-amber-50 border border-amber-200 hover:bg-amber-100 transition" title="Edit">
+                                                ✏️
+                                            </a>
+                                        @endcan
                                     </td>
                                 </tr>
                             @empty
                                 <tr>
-                                    <td colspan="7" class="px-6 py-12 text-center text-gray-500">
+                                    <td colspan="8" class="px-6 py-12 text-center text-gray-500">
                                         <p class="text-base font-semibold text-gray-700">Belum ada dokumen Analisis Jabatan.</p>
                                         <p class="text-xs text-gray-500 mt-1">Silakan klik "Tambah Anjab Baru" untuk mulai menyusun form 17 butir jabatan.</p>
                                     </td>

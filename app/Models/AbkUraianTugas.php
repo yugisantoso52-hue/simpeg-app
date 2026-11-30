@@ -4,6 +4,7 @@ namespace App\Models;
 
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
+use Illuminate\Support\Facades\Cache;
 
 class AbkUraianTugas extends Model
 {
@@ -36,6 +37,14 @@ class AbkUraianTugas extends Model
             $model->waktu_beban_menit = (float)$model->norma_waktu_menit * (float)$model->volume_1_tahun;
             // Standar WKE PermenPAN-RB & BKN: 1.250 Jam = 75.000 Menit
             $model->kebutuhan_pegawai = round($model->waktu_beban_menit / 75000, 4);
+        });
+
+        static::saved(function () {
+            Cache::forget('dashboard_abk_summary_v2');
+        });
+
+        static::deleted(function () {
+            Cache::forget('dashboard_abk_summary_v2');
         });
     }
 

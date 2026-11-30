@@ -17,18 +17,22 @@
                 </p>
             </div>
             <div class="flex items-center gap-2 flex-wrap">
-                <a href="{{ route('anjab.evaluasi-jabatan', $anjab) }}" class="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-semibold text-amber-800 bg-amber-50 border border-amber-200 rounded-lg shadow-sm hover:bg-amber-100 transition">
-                    <span>⚖️</span> Evaluasi Jabatan (FES)
-                </a>
+                @can('canManageAnjabAbk')
+                    <a href="{{ route('anjab.evaluasi-jabatan', $anjab) }}" class="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-semibold text-amber-800 bg-amber-50 border border-amber-200 rounded-lg shadow-sm hover:bg-amber-100 transition">
+                        <span>⚖️</span> Evaluasi Jabatan (FES)
+                    </a>
+                @endcan
                 <a href="{{ route('abk.edit', $anjab) }}" class="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-semibold text-white bg-blue-600 rounded-lg shadow hover:bg-blue-700 transition">
                     <span>🧮</span> Butir Tugas ABK
                 </a>
                 <a href="{{ route('anjab.print', $anjab) }}" target="_blank" class="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-semibold text-white bg-emerald-600 rounded-lg shadow hover:bg-emerald-700 transition">
                     <span>🖨️</span> Cetak MenPAN-RB
                 </a>
-                <a href="{{ route('anjab.edit', $anjab) }}" class="inline-flex items-center gap-1.5 px-3 py-2 text-xs font-semibold text-gray-700 bg-white border border-gray-300 rounded-lg hover:bg-gray-50 transition">
-                    <span>✏️</span> Edit
-                </a>
+                @can('canManageAnjabAbk')
+                    <a href="{{ route('anjab.edit', $anjab) }}" class="inline-flex items-center gap-1.5 px-3 py-2 text-xs font-semibold text-gray-700 bg-white border border-gray-300 rounded-lg hover:bg-gray-50 transition">
+                        <span>✏️</span> Edit
+                    </a>
+                @endcan
             </div>
         </div>
     </x-slot>
@@ -391,6 +395,46 @@
                                     <strong class="text-blue-900">Indikator Kompetensi Teknis:</strong> {{ $skj->indikator_kompetensi_teknis }}
                                 </div>
                             @endif
+                        @endif
+                    </div>
+
+                    {{-- Pemangku Jabatan Aktif (Sinkronisasi Data Kepegawaian) --}}
+                    @php
+                        $pemangkuList = $pegawaiAktifList ?? $anjab->pegawaiAktif()->loadMissing(['unitKerja', 'golongan']);
+                    @endphp
+                    <div class="p-6 space-y-3 bg-blue-50/20">
+                        <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+                            <div>
+                                <div class="font-bold text-gray-800">Pemangku Jabatan Aktif — Data Kepegawaian (Bezetting: {{ $pemangkuList->count() }} Orang)</div>
+                                <div class="text-xs text-gray-500">Daftar ASN aktif di Data Kepegawaian yang menduduki jabatan ini &amp; menjadi sumber perhitungan ABK serta Peta Jabatan Digital.</div>
+                            </div>
+                            <a href="{{ route('anjab.peta-jabatan') }}" class="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold text-blue-700 bg-blue-50 border border-blue-200 rounded-lg hover:bg-blue-100 transition shrink-0">
+                                <span>🏛️</span> Lihat di Peta Jabatan
+                            </a>
+                        </div>
+
+                        @if($pemangkuList->isNotEmpty())
+                            <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-2.5 text-xs">
+                                @foreach($pemangkuList as $pemangku)
+                                    <a href="{{ route('pegawai.show', $pemangku->id) }}" class="p-2.5 rounded-xl bg-white border border-gray-200 hover:border-blue-300 hover:bg-blue-50/40 transition flex items-center justify-between gap-2">
+                                        <div class="min-w-0">
+                                            <div class="font-bold text-gray-900 truncate">{{ $pemangku->nama_lengkap }}</div>
+                                            <div class="text-[11px] font-mono text-gray-500">NIP. {{ $pemangku->nip }}</div>
+                                            <div class="text-[10.5px] text-blue-700 truncate mt-0.5">
+                                                {{ $pemangku->unitKerja?->nama_unit ?? 'Fakultas Keperawatan' }}
+                                                @if($pemangku->golongan)
+                                                    &bull; {{ $pemangku->golongan->kode_golongan ?? $pemangku->golongan->nama_golongan }}
+                                                @endif
+                                            </div>
+                                        </div>
+                                        <span class="px-2 py-0.5 rounded-full text-[10px] font-bold bg-emerald-100 text-emerald-800 shrink-0">Aktif ➔</span>
+                                    </a>
+                                @endforeach
+                            </div>
+                        @else
+                            <div class="p-3 rounded-xl bg-amber-50 border border-amber-200 text-amber-800 text-xs">
+                                Belum terdapat pegawai aktif dengan jabatan induk ini di Data Kepegawaian (Lowong / Menunggu Penempatan atau Penetapan SK).
+                            </div>
                         @endif
                     </div>
 

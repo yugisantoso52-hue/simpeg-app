@@ -79,6 +79,7 @@
                     title="Bezetting (Pegawai Riil)"
                     :value="$totalBezetting"
                     suffix="Pegawai"
+                    :subtitle="'ASN Aktif Kepegawaian: ' . ($totalPegawaiAktif ?? $totalBezetting) . ' Org'"
                     icon="users"
                     color="slate"
                 />
@@ -113,7 +114,7 @@
                         </span>
                     </div>
                     @if(Auth::user()->canManageAnjabAbk())
-                        <a href="{{ route('anjab.create') }}" class="px-3.5 py-2 rounded-xl bg-amber-600 text-white font-bold hover:bg-amber-700 transition shrink-0 text-center">
+                        <a href="{{ route('anjab.create', ['jabatan_id' => $jabatanTanpaAnjab->first()?->id]) }}" class="px-3.5 py-2 rounded-xl bg-amber-600 text-white font-bold hover:bg-amber-700 transition shrink-0 text-center">
                             + Buat Dokumen Anjab
                         </a>
                     @endif
@@ -426,7 +427,7 @@
 
                             {{-- Pesan Ketika Tidak Ada Data Sesuai Filter --}}
                             <tr x-show="filteredItems.length === 0">
-                                <td colspan="11" class="px-6 py-12 text-center text-gray-500">
+                                <td colspan="12" class="px-6 py-12 text-center text-gray-500">
                                     <div class="text-3xl mb-2">🔍</div>
                                     <div class="font-bold text-gray-800">Tidak ada jabatan yang sesuai dengan filter atau kata kunci.</div>
                                     <p class="text-xs text-gray-500 mt-1">Coba gunakan kata kunci lain atau reset filter pencarian.</p>
@@ -446,7 +447,7 @@
                                     <td class="px-4 py-2.5 text-center font-mono font-bold {{ ($totalBezetting - $totalKebutuhan) < 0 ? 'text-rose-600' : 'text-emerald-600' }}">
                                         {{ ($totalBezetting - $totalKebutuhan) > 0 ? '+' : '' }}{{ $totalBezetting - $totalKebutuhan }}
                                     </td>
-                                    <td colspan="2" class="px-4 py-2.5 text-center text-[11px] text-gray-600 font-normal">
+                                    <td colspan="3" class="px-4 py-2.5 text-center text-[11px] text-gray-600 font-normal">
                                         Defisit: <span class="font-bold text-rose-600">{{ $totalKurang }}</span> | Lebih: <span class="font-bold text-amber-600">{{ $totalLebih }}</span>
                                     </td>
                                 </tr>

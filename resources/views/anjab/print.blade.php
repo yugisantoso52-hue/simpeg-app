@@ -193,27 +193,31 @@
             <td style="white-space: pre-line;">{{ $anjab->perangkat_kerja ?? '-' }}</td>
         </tr>
         <tr>
-            <td style="font-weight: bold;">9. Tanggung Jawab</td>
+            <td style="font-weight: bold;">9. Hasil Kerja</td>
+            <td style="white-space: pre-line;">{{ $anjab->hasil_kerja ?? ($anjab->uraianTugas->isNotEmpty() ? $anjab->uraianTugas->pluck('satuan_hasil')->unique()->implode("\n") : '-') }}</td>
+        </tr>
+        <tr>
+            <td style="font-weight: bold;">10. Tanggung Jawab</td>
             <td style="white-space: pre-line;">{{ $anjab->tanggung_jawab ?? '-' }}</td>
         </tr>
         <tr>
-            <td style="font-weight: bold;">10. Wewenang</td>
+            <td style="font-weight: bold;">11. Wewenang</td>
             <td style="white-space: pre-line;">{{ $anjab->wewenang ?? '-' }}</td>
         </tr>
         <tr>
-            <td style="font-weight: bold;">11. Korelasi Jabatan</td>
+            <td style="font-weight: bold;">12. Korelasi Jabatan</td>
             <td style="white-space: pre-line;">{{ $anjab->korelasi_jabatan ?? '-' }}</td>
         </tr>
         <tr>
-            <td style="font-weight: bold;">12. Kondisi Lingkungan Kerja</td>
+            <td style="font-weight: bold;">13. Kondisi Lingkungan Kerja</td>
             <td style="white-space: pre-line;">{{ $anjab->kondisi_lingkungan ?? '-' }}</td>
         </tr>
         <tr>
-            <td style="font-weight: bold;">13. Resiko Bahaya</td>
+            <td style="font-weight: bold;">14. Resiko Bahaya</td>
             <td style="white-space: pre-line;">{{ $anjab->resiko_bahaya ?? '-' }}</td>
         </tr>
         <tr>
-            <td style="font-weight: bold;">14. Syarat Jabatan</td>
+            <td style="font-weight: bold;">15. Syarat Jabatan</td>
             <td>
                 <strong>a. Keterampilan Kerja:</strong> {{ $anjab->syarat_keterampilan ?? '-' }}<br>
                 <strong>b. Bakat Kerja:</strong> {{ $anjab->syarat_bakat ?? '-' }}<br>
@@ -224,21 +228,26 @@
             </td>
         </tr>
         <tr>
-            <td style="font-weight: bold;">15. Prestasi Kerja yang Diharapkan</td>
+            <td style="font-weight: bold;">16. Prestasi Kerja yang Diharapkan</td>
             <td>{{ $anjab->prestasi_diharapkan ?? '-' }}</td>
         </tr>
         <tr>
-            <td style="font-weight: bold;">16. Kelas Jabatan</td>
+            <td style="font-weight: bold;">17. Kelas Jabatan</td>
             <td><strong>Grade {{ $anjab->kelas_jabatan ?? $anjab->jabatan?->kelas_jabatan ?? '-' }}</strong></td>
         </tr>
     </table>
 
     {{-- Kolom Tanda Tangan & Verifikasi Digital --}}
+    @php
+        $pejabatSvc = app(\App\Services\PejabatService::class);
+        $dekanPejabat = $dekan ?? $pejabatSvc->getDekan();
+        $kapokjaPejabat = $kapokja ?? $pejabatSvc->getKaPokja();
+    @endphp
     <table class="signature-table">
         <tr>
             <td>
                 Mengetahui / Mengesahkan:<br>
-                <strong>Dekan Fakultas Keperawatan,</strong>
+                <strong>{{ $dekanPejabat['jabatan'] ?? 'Dekan Fakultas Keperawatan,' }}</strong>
                 @if($anjab->isVerified())
                     <div style="margin: 8px auto; padding: 6px; border: 1px solid #10b981; background: #ecfdf5; border-radius: 4px; font-size: 8pt; width: 80%;">
                         <strong style="color: #065f46;">TERVERIFIKASI & DISAHKAN DIGITAL</strong><br>
@@ -248,16 +257,16 @@
                 @else
                     <br><br><br><br>
                 @endif
-                <u>Prof. Dr. Ir. H. Pimpinan, M.Kes</u><br>
-                NIP. 196801011993031001
+                <u>{{ $dekanPejabat['nama'] ?? 'Prof. Dr. Wan Nishfa Dewi, S.Kp., M.Ng., Ph.D' }}</u><br>
+                NIP. {{ $dekanPejabat['nip'] ?? '197508222001122001' }}
             </td>
             <td>
                 Pekanbaru, {{ \Carbon\Carbon::now()->translatedFormat('d F Y') }}<br>
                 Pejabat / Tim Penyusun Anjab,<br>
-                <strong>Ka Pokja Keu & Kepegawaian,</strong>
+                <strong>{{ $kapokjaPejabat['jabatan'] ?? 'Ka Pokja Keu & Kepegawaian,' }}</strong>
                 <br><br><br><br>
-                <u>Pengelola Kepegawaian FKP</u><br>
-                NIP. 198205122008121002
+                <u>{{ $kapokjaPejabat['nama'] ?? 'Dolli Vita Zenitha Harning Arivina, SE' }}</u><br>
+                NIP. {{ $kapokjaPejabat['nip'] ?? '197605212014092001' }}
             </td>
         </tr>
     </table>

@@ -90,7 +90,7 @@
                 title="Bezetting Riil"
                 :value="$totalBezetting"
                 suffix="Pegawai"
-                subtitle="Pegawai Aktif Saat Ini"
+                :subtitle="'ASN Aktif Kepegawaian: ' . ($totalPegawaiAktif ?? $totalBezetting) . ' Org'"
                 icon="users"
                 color="slate"
             />
@@ -122,6 +122,22 @@
                 color="purple"
             />
         </x-enterprise.stat-grid>
+
+        @if(isset($jabatanTanpaAnjab) && $jabatanTanpaAnjab->isNotEmpty())
+            <div class="rounded-2xl border border-amber-200 bg-amber-50/70 p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3 text-xs text-amber-900">
+                <div>
+                    <span class="font-bold">ℹ️ Catatan Cakupan Formasi: {{ $jabatanTanpaAnjab->count() }} Master Jabatan belum memiliki Dokumen Anjab &amp; ABK:</span>
+                    <span class="text-amber-800 block mt-0.5">
+                        {{ $jabatanTanpaAnjab->take(5)->pluck('nama_jabatan')->implode(', ') }}{{ $jabatanTanpaAnjab->count() > 5 ? ', dll.' : '' }}
+                    </span>
+                </div>
+                @if(Auth::user()->canManageAnjabAbk())
+                    <a href="{{ route('anjab.create', ['jabatan_id' => $jabatanTanpaAnjab->first()?->id]) }}" class="px-3.5 py-2 rounded-xl bg-amber-600 text-white font-bold hover:bg-amber-700 transition shrink-0 text-center">
+                        + Buat Dokumen Anjab
+                    </a>
+                @endif
+            </div>
+        @endif
 
         {{-- Filter Unit Kerja --}}
         <div class="bg-white rounded-2xl p-4 border border-gray-200 shadow-sm">

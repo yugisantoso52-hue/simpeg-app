@@ -26,7 +26,7 @@ class AnjabController extends Controller
 
     public function index(Request $request)
     {
-        $query = AnalisisJabatan::with(['jabatan', 'unitKerja', 'uraianTugas']);
+        $query = AnalisisJabatan::with(['jabatan.standarKompetensi', 'unitKerja', 'uraianTugas']);
 
         if ($request->filled('unit_kerja_id')) {
             $query->where('unit_kerja_id', $request->unit_kerja_id);
@@ -34,14 +34,16 @@ class AnjabController extends Controller
 
         if ($request->filled('search')) {
             $search = $request->search;
-            $query->whereHas('jabatan', function ($q) use ($search) {
-                $q->where('nama_jabatan', 'like', "%{$search}%")
-                  ->orWhere('kode_jabatan', 'like', "%{$search}%");
-            })->orWhere('kode_anjab', 'like', "%{$search}%");
+            $query->where(function ($sub) use ($search) {
+                $sub->whereHas('jabatan', function ($q) use ($search) {
+                    $q->where('nama_jabatan', 'like', "%{$search}%")
+                      ->orWhere('kode_jabatan', 'like', "%{$search}%");
+                })->orWhere('kode_anjab', 'like', "%{$search}%");
+            });
         }
 
         $all = $query->get()->sortByDesc('hierarchy_order')->values();
-        $page = (int) $request->input('page', 1);
+        $page = max(1, (int) $request->input('page', 1));
         $perPage = 10;
         $anjabs = new \Illuminate\Pagination\LengthAwarePaginator(
             $all->forPage($page, $perPage),
@@ -58,7 +60,11 @@ class AnjabController extends Controller
     public function show(AnalisisJabatan $anjab)
     {
         $anjab->load(['jabatan.standarKompetensi', 'unitKerja', 'uraianTugas']);
-        return view('anjab.show', compact('anjab'));
+        $pegawaiAktifList = $anjab->pegawaiAktif()->loadMissing(['unitKerja', 'golongan']);
+        if (!auth()->user()?->canAccessExecutiveKepegawaianMenus()) {
+            $pegawaiAktifList->makeHidden(['no_hp', 'email', 'no_ktp', 'npwp']);
+        }
+        return view('anjab.show', compact('anjab', 'pegawaiAktifList'));
     }
 
     /**
@@ -66,7 +72,8 @@ class AnjabController extends Controller
      */
     public function skjIndex(Request $request)
     {
-        $query = Jabatan::with(['unitKerja', 'standarKompetensi', 'analisisJabatan']);
+        $query = Jabatan::with(['unitKerja', 'standarKompetensi', 'analisisJabatan'])
+            ->withCount(['pegawai as pegawai_aktif_count' => fn ($q) => $q->where('status_pegawai', 'Aktif')]);
 
         if ($request->filled('unit_kerja_id')) {
             $query->where('unit_kerja_id', $request->unit_kerja_id);
@@ -90,7 +97,13 @@ class AnjabController extends Controller
         // Statistik agregat SKJ
         $allSkj = StandarKompetensiJabatan::all();
         $totalSkj = $allSkj->count();
-        $totalManajerial = $allSkj->filter(fn ($s) => str_contains($s->kategori_jabatan_asn, 'Tugas Tambahan') || str_contains($s->kategori_jabatan_asn, 'Administrator') || str_contains($s->kategori_jabatan_asn, 'Pengawas'))->count();
+        $totalManajerial = $allSkj->filter(fn ($s) =>
+            str_contains($s->kategori_jabatan_asn, 'Tugas Tambahan')
+            || str_contains($s->kategori_jabatan_asn, 'Pimpinan Tinggi')
+            || str_contains($s->kategori_jabatan_asn, 'Manajerial')
+            || str_contains($s->kategori_jabatan_asn, 'Administrator')
+            || str_contains($s->kategori_jabatan_asn, 'Pengawas')
+        )->count();
         $totalFungsional = $allSkj->filter(fn ($s) => str_contains($s->kategori_jabatan_asn, 'Fungsional'))->count();
         $totalPelaksana = $allSkj->filter(fn ($s) => str_contains($s->kategori_jabatan_asn, 'Pelaksana'))->count();
 
@@ -194,18 +207,27 @@ class AnjabController extends Controller
             ->with('success', "Standar Kompetensi Jabatan (SKJ) untuk {$jabatan->nama_jabatan} berhasil diperbarui sesuai PermenPAN-RB No. 38/2017.");
     }
 
-    public function create()
+    public function create(Request $request)
     {
         Gate::authorize('canManageAnjabAbk');
 
+        $selectedJabatanId = $request->integer('jabatan_id') ?: null;
         $existingJabatanIds = AnalisisJabatan::pluck('jabatan_id')->toArray();
-        $jabatans = Jabatan::whereNotIn('id', $existingJabatanIds)->orderBy('nama_jabatan')->get();
+        $jabatans = Jabatan::with(['unitKerja', 'standarKompetensi'])
+            ->where(function ($q) use ($existingJabatanIds, $selectedJabatanId) {
+                $q->whereNotIn('id', $existingJabatanIds);
+                if ($selectedJabatanId) {
+                    $q->orWhere('id', $selectedJabatanId);
+                }
+            })
+            ->orderBy('nama_jabatan')
+            ->get();
         if ($jabatans->isEmpty()) {
-            $jabatans = Jabatan::orderBy('nama_jabatan')->get();
+            $jabatans = Jabatan::with(['unitKerja', 'standarKompetensi'])->orderBy('nama_jabatan')->get();
         }
         $unitKerjas = UnitKerja::orderBy('urutan')->get();
 
-        return view('anjab.create', compact('jabatans', 'unitKerjas'));
+        return view('anjab.create', compact('jabatans', 'unitKerjas', 'selectedJabatanId'));
     }
 
     public function store(Request $request)
@@ -239,13 +261,26 @@ class AnjabController extends Controller
             'status'                 => 'required|in:draft,disetujui',
         ]);
 
+        $jabatan = Jabatan::find($validated['jabatan_id']);
+        if (empty($validated['unit_kerja_id']) && $jabatan?->unit_kerja_id) {
+            $validated['unit_kerja_id'] = $jabatan->unit_kerja_id;
+        }
+
         $anjab = AnalisisJabatan::create($validated);
 
-        // Update kelas jabatan pada tabel jabatan jika diisi
-        if ($request->filled('kelas_jabatan')) {
-            Jabatan::where('id', $validated['jabatan_id'])->update([
-                'kelas_jabatan' => $validated['kelas_jabatan']
-            ]);
+        // Sinkronisasi kelas & ikhtisar ke Master Jabatan serta pastikan profil SKJ tersedia
+        if ($jabatan) {
+            $jabUpdate = [];
+            if ($request->filled('kelas_jabatan')) {
+                $jabUpdate['kelas_jabatan'] = $validated['kelas_jabatan'];
+            }
+            if ($request->filled('ikhtisar_jabatan') && empty($jabatan->ikhtisar_jabatan)) {
+                $jabUpdate['ikhtisar_jabatan'] = $validated['ikhtisar_jabatan'];
+            }
+            if (!empty($jabUpdate)) {
+                $jabatan->update($jabUpdate);
+            }
+            StandarKompetensiJabatan::ensureDefaultForJabatan($jabatan->fresh());
         }
 
         Cache::forget('dashboard_abk_summary_v2');
@@ -312,12 +347,23 @@ class AnjabController extends Controller
             'status'        => $anjab->status,
         ];
 
+        if (empty($validated['unit_kerja_id']) && $anjab->jabatan?->unit_kerja_id) {
+            $validated['unit_kerja_id'] = $anjab->jabatan->unit_kerja_id;
+        }
+
         $anjab->update($validated);
 
-        if ($request->filled('kelas_jabatan')) {
-            Jabatan::where('id', $anjab->jabatan_id)->update([
-                'kelas_jabatan' => $validated['kelas_jabatan']
-            ]);
+        if ($anjab->jabatan_id) {
+            $jabUpdate = [];
+            if ($request->filled('kelas_jabatan')) {
+                $jabUpdate['kelas_jabatan'] = $validated['kelas_jabatan'];
+            }
+            if ($request->filled('ikhtisar_jabatan')) {
+                $jabUpdate['ikhtisar_jabatan'] = $validated['ikhtisar_jabatan'];
+            }
+            if (!empty($jabUpdate)) {
+                Jabatan::where('id', $anjab->jabatan_id)->update($jabUpdate);
+            }
         }
 
         Cache::forget('dashboard_abk_summary_v2');
@@ -360,12 +406,16 @@ class AnjabController extends Controller
     public function print(AnalisisJabatan $anjab)
     {
         $anjab->load(['jabatan', 'unitKerja', 'uraianTugas']);
-        
+
+        $pejabatService = app(\App\Services\PejabatService::class);
+        $dekan = $pejabatService->getDekan();
+        $kapokja = $pejabatService->getKaPokja();
+
         $verifyCode = $anjab->verification_token;
         $verifyUrl = $verifyCode ? route('verify.document', ['code' => $verifyCode]) : null;
         $qrCodeDataUri = $verifyUrl ? \App\Services\QrCodeService::generateDataUri($verifyUrl) : null;
 
-        return view('anjab.print', compact('anjab', 'verifyCode', 'verifyUrl', 'qrCodeDataUri'));
+        return view('anjab.print', compact('anjab', 'verifyCode', 'verifyUrl', 'qrCodeDataUri', 'dekan', 'kapokja'));
     }
 
     /**

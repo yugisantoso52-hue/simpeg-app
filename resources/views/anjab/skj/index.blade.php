@@ -121,6 +121,7 @@
                                 <th class="px-4 py-3 text-center w-10">No</th>
                                 <th class="px-4 py-3">Jabatan &amp; Klasifikasi UU 20/2023</th>
                                 <th class="px-3 py-3 text-center">Grade</th>
+                                <th class="px-3 py-3 text-center">Bezetting</th>
                                 <th class="px-3 py-3 text-center">Manajerial (8 Aspek)</th>
                                 <th class="px-3 py-3 text-center">Sosial Kultural</th>
                                 <th class="px-3 py-3 text-center">Teknis Bidang</th>
@@ -146,6 +147,11 @@
                                     <td class="px-3 py-3 text-center">
                                         <span class="px-2 py-0.5 rounded font-bold bg-amber-50 text-amber-800 border border-amber-200">
                                             {{ $item->kelas_jabatan ?? '-' }}
+                                        </span>
+                                    </td>
+                                    <td class="px-3 py-3 text-center whitespace-nowrap">
+                                        <span class="px-2 py-0.5 rounded-full text-[11px] font-bold {{ ($item->pegawai_aktif_count ?? 0) > 0 ? 'bg-emerald-100 text-emerald-800' : 'bg-slate-100 text-slate-500' }}">
+                                            {{ $item->pegawai_aktif_count ?? 0 }} Org
                                         </span>
                                     </td>
                                     <td class="px-3 py-3 text-center">
@@ -193,12 +199,19 @@
                                             <a href="{{ route('anjab.show', $item->analisisJabatan) }}" class="inline-flex items-center px-2 py-1 text-xs font-medium rounded-lg bg-white text-gray-700 border border-gray-300 hover:bg-gray-50 transition" title="Lihat Dokumen Anjab">
                                                 📑 Anjab
                                             </a>
+                                            <a href="{{ route('abk.edit', $item->analisisJabatan) }}" class="inline-flex items-center px-2 py-1 text-xs font-medium rounded-lg bg-blue-50 text-blue-700 border border-blue-200 hover:bg-blue-100 transition" title="Rincian Beban Kerja ABK">
+                                                🧮 ABK
+                                            </a>
+                                        @elseif(Auth::user()->canManageAnjabAbk())
+                                            <a href="{{ route('anjab.create', ['jabatan_id' => $item->id]) }}" class="inline-flex items-center px-2 py-1 text-xs font-semibold rounded-lg bg-emerald-50 text-emerald-700 border border-emerald-200 hover:bg-emerald-100 transition" title="Buat Dokumen Anjab">
+                                                ➕ Anjab
+                                            </a>
                                         @endif
                                     </td>
                                 </tr>
                             @empty
                                 <tr>
-                                    <td colspan="9" class="px-6 py-10 text-center text-gray-500">Tidak ada data Standar Kompetensi Jabatan yang sesuai filter.</td>
+                                    <td colspan="10" class="px-6 py-10 text-center text-gray-500">Tidak ada data Standar Kompetensi Jabatan yang sesuai filter.</td>
                                 </tr>
                             @endforelse
                         </tbody>

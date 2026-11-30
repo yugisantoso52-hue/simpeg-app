@@ -2,14 +2,28 @@
 
 namespace App\Models;
 
+use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
+use Illuminate\Support\Facades\Cache;
 
 class AnalisisJabatan extends Model
 {
     use HasFactory;
 
     protected $table = 'analisis_jabatan';
+
+    protected static function booted(): void
+    {
+        static::saved(function () {
+            Cache::forget('dashboard_abk_summary_v2');
+        });
+
+        static::deleted(function () {
+            Cache::forget('dashboard_abk_summary_v2');
+        });
+    }
 
     protected $fillable = [
         'jabatan_id',
@@ -125,18 +139,45 @@ class AnalisisJabatan extends Model
     }
 
     /**
-     * Jumlah Pegawai Riil Saat Ini (Bezetting) tanpa fallback lintas unit kerja
+     * Query pegawai aktif yang menduduki jabatan ini (Single Source of Truth untuk ABK, Peta Jabatan & Simulasi Formasi).
+     * Mencegah double-counting jika terdapat beberapa dokumen Anjab untuk jabatan_id yang sama di unit berbeda,
+     * sekaligus tetap menghitung pegawai lintas sub-unit jika ini adalah satu-satunya dokumen Anjab untuk jabatan tersebut.
      */
-    public function getBezettingAttribute(): int
+    public function pegawaiAktifQuery(): Builder
     {
+        if (!$this->jabatan_id) {
+            return Pegawai::query()->whereRaw('1 = 0');
+        }
+
         $baseQuery = Pegawai::where('jabatan_id', $this->jabatan_id)
             ->where('status_pegawai', 'Aktif');
 
-        if ($this->unit_kerja_id) {
-            return $baseQuery->where('unit_kerja_id', $this->unit_kerja_id)->count();
+        $hasSiblingAnjab = self::where('jabatan_id', $this->jabatan_id)
+            ->when($this->exists, fn ($q) => $q->where('id', '!=', $this->id))
+            ->whereNotNull('unit_kerja_id')
+            ->exists();
+
+        if ($this->unit_kerja_id && $hasSiblingAnjab) {
+            return $baseQuery->where('unit_kerja_id', $this->unit_kerja_id);
         }
 
-        return $baseQuery->count();
+        return $baseQuery;
+    }
+
+    /**
+     * Daftar koleksi pegawai aktif yang terhitung pada bezetting dokumen Anjab ini.
+     */
+    public function pegawaiAktif(): Collection
+    {
+        return $this->pegawaiAktifQuery()->orderBy('nama')->get();
+    }
+
+    /**
+     * Jumlah Pegawai Riil Saat Ini (Bezetting) tersinkronisasi melalui pegawaiAktifQuery().
+     */
+    public function getBezettingAttribute(): int
+    {
+        return (int) $this->pegawaiAktifQuery()->count();
     }
 
     /**

@@ -9,7 +9,44 @@
         </div>
     </x-slot>
 
-    <div class="py-6">
+    @php
+        $jabatanMeta = $jabatans->mapWithKeys(fn ($j) => [
+            $j->id => [
+                'unit_kerja_id'          => $j->unit_kerja_id,
+                'kelas_jabatan'          => $j->kelas_jabatan ?? 7,
+                'kode_anjab_suggest'     => $j->kode_jabatan ? preg_replace('/^JAB-?|^JB-?/i', 'ANJAB-', $j->kode_jabatan) : ('ANJAB-' . str_pad((string) $j->id, 3, '0', STR_PAD_LEFT)),
+                'ikhtisar_jabatan'       => $j->ikhtisar_jabatan ?? '',
+                'kualifikasi_pendidikan' => $j->standarKompetensi?->min_pendidikan ?? '',
+            ],
+        ])->all();
+        $initialJabatanId = old('jabatan_id', $selectedJabatanId ?? '');
+        $initialMeta = $initialJabatanId && isset($jabatanMeta[$initialJabatanId]) ? $jabatanMeta[$initialJabatanId] : null;
+    @endphp
+
+    <div class="py-6" x-data="{
+        jabatanMeta: {{ Js::from($jabatanMeta) }},
+        selectedJabatan: '{{ $initialJabatanId }}',
+        unitKerjaId: '{{ old('unit_kerja_id', $initialMeta['unit_kerja_id'] ?? '') }}',
+        kodeAnjab: '{{ old('kode_anjab', $initialMeta['kode_anjab_suggest'] ?? '') }}',
+        kelasJabatan: '{{ old('kelas_jabatan', $initialMeta['kelas_jabatan'] ?? 7) }}',
+        ikhtisarJabatan: {{ Js::from(old('ikhtisar_jabatan', $initialMeta['ikhtisar_jabatan'] ?? '')) }},
+        kualifikasiPendidikan: {{ Js::from(old('kualifikasi_pendidikan', $initialMeta['kualifikasi_pendidikan'] ?? '')) }},
+        applyJabatanMeta() {
+            const meta = this.jabatanMeta[this.selectedJabatan];
+            if (!meta) return;
+            if (meta.unit_kerja_id) this.unitKerjaId = String(meta.unit_kerja_id);
+            if (meta.kelas_jabatan) this.kelasJabatan = String(meta.kelas_jabatan);
+            if (!this.kodeAnjab || this.kodeAnjab.startsWith('ANJAB-')) {
+                this.kodeAnjab = meta.kode_anjab_suggest || this.kodeAnjab;
+            }
+            if (!this.ikhtisarJabatan && meta.ikhtisar_jabatan) {
+                this.ikhtisarJabatan = meta.ikhtisar_jabatan;
+            }
+            if (!this.kualifikasiPendidikan && meta.kualifikasi_pendidikan) {
+                this.kualifikasiPendidikan = meta.kualifikasi_pendidikan;
+            }
+        }
+    }">
         <div class="mx-auto max-w-4xl sm:px-6 lg:px-8">
             <div class="bg-white rounded-xl border border-gray-200 shadow-sm p-6">
                 <form method="POST" action="{{ route('anjab.store') }}" class="space-y-6">
@@ -21,10 +58,10 @@
                         <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
                             <div>
                                 <label class="block text-xs font-bold text-gray-700 uppercase mb-1">Pilih Jabatan <span class="text-red-500">*</span></label>
-                                <select name="jabatan_id" required class="w-full text-sm rounded-lg border-gray-300 focus:border-blue-500 focus:ring-blue-500">
+                                <select name="jabatan_id" x-model="selectedJabatan" @change="applyJabatanMeta()" required class="w-full text-sm rounded-lg border-gray-300 focus:border-blue-500 focus:ring-blue-500">
                                     <option value="">-- Pilih Jabatan --</option>
                                     @foreach($jabatans as $j)
-                                        <option value="{{ $j->id }}" {{ old('jabatan_id') == $j->id ? 'selected' : '' }}>
+                                        <option value="{{ $j->id }}" {{ (string) $initialJabatanId === (string) $j->id ? 'selected' : '' }}>
                                             {{ $j->nama_jabatan }} ({{ $j->kode_jabatan }})
                                         </option>
                                     @endforeach
@@ -32,10 +69,10 @@
                             </div>
                             <div>
                                 <label class="block text-xs font-bold text-gray-700 uppercase mb-1">Unit Kerja Penempatan</label>
-                                <select name="unit_kerja_id" class="w-full text-sm rounded-lg border-gray-300 focus:border-blue-500 focus:ring-blue-500">
+                                <select name="unit_kerja_id" x-model="unitKerjaId" class="w-full text-sm rounded-lg border-gray-300 focus:border-blue-500 focus:ring-blue-500">
                                     <option value="">-- Pilih Unit Kerja --</option>
                                     @foreach($unitKerjas as $u)
-                                        <option value="{{ $u->id }}" {{ old('unit_kerja_id') == $u->id ? 'selected' : '' }}>
+                                        <option value="{{ $u->id }}" {{ old('unit_kerja_id', $initialMeta['unit_kerja_id'] ?? '') == $u->id ? 'selected' : '' }}>
                                             {{ $u->kode_unit }} - {{ $u->nama_unit }}
                                         </option>
                                     @endforeach
@@ -43,11 +80,11 @@
                             </div>
                             <div>
                                 <label class="block text-xs font-bold text-gray-700 uppercase mb-1">Kode Anjab</label>
-                                <input type="text" name="kode_anjab" value="{{ old('kode_anjab') }}" placeholder="Contoh: ANJAB-PLP-001" class="w-full text-sm rounded-lg border-gray-300">
+                                <input type="text" name="kode_anjab" x-model="kodeAnjab" placeholder="Contoh: ANJAB-PLP-001" class="w-full text-sm rounded-lg border-gray-300">
                             </div>
                             <div>
                                 <label class="block text-xs font-bold text-gray-700 uppercase mb-1">Kelas Jabatan (Grade)</label>
-                                <input type="number" name="kelas_jabatan" min="1" max="17" value="{{ old('kelas_jabatan', 7) }}" class="w-full text-sm rounded-lg border-gray-300">
+                                <input type="number" name="kelas_jabatan" min="1" max="17" x-model="kelasJabatan" class="w-full text-sm rounded-lg border-gray-300">
                             </div>
                         </div>
                     </div>
@@ -58,12 +95,12 @@
                         <div class="space-y-4">
                             <div>
                                 <label class="block text-xs font-bold text-gray-700 uppercase mb-1">Ikhtisar Jabatan (Ringkasan Tugas Pokok)</label>
-                                <textarea name="ikhtisar_jabatan" rows="3" class="w-full text-sm rounded-lg border-gray-300" placeholder="Ringkasan tugas pokok jabatan...">{{ old('ikhtisar_jabatan') }}</textarea>
+                                <textarea name="ikhtisar_jabatan" rows="3" x-model="ikhtisarJabatan" class="w-full text-sm rounded-lg border-gray-300" placeholder="Ringkasan tugas pokok jabatan..."></textarea>
                             </div>
                             <div class="grid grid-cols-1 md:grid-cols-3 gap-4">
                                 <div>
                                     <label class="block text-xs font-bold text-gray-700 uppercase mb-1">Kualifikasi Pendidikan</label>
-                                    <input type="text" name="kualifikasi_pendidikan" value="{{ old('kualifikasi_pendidikan') }}" placeholder="Contoh: S1 Keperawatan / Ners" class="w-full text-sm rounded-lg border-gray-300">
+                                    <input type="text" name="kualifikasi_pendidikan" x-model="kualifikasiPendidikan" placeholder="Contoh: S1 Keperawatan / Ners" class="w-full text-sm rounded-lg border-gray-300">
                                 </div>
                                 <div>
                                     <label class="block text-xs font-bold text-gray-700 uppercase mb-1">Kualifikasi Pelatihan/Diklat</label>

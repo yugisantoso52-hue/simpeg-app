@@ -224,7 +224,17 @@ class User extends Authenticatable
         if (!$pegawai || !$pegawai->jabatan) return false;
         $jabatan = strtoupper(trim((string)($pegawai->jabatan->nama_jabatan ?? '')));
         $isWakilDekan = str_contains($jabatan, 'WADEK') || str_contains($jabatan, 'WAKIL DEKAN') || str_contains($jabatan, 'WD ') || str_contains($jabatan, 'WD1') || str_contains($jabatan, 'WDI');
-        return $isWakilDekan && (str_contains($jabatan, ' I') || str_contains($jabatan, ' 1') || str_contains($jabatan, 'AKADEMIK') || str_contains($jabatan, 'AKEDEMIK'));
+        if (!$isWakilDekan) return false;
+
+        if (str_contains($jabatan, 'II') || str_contains($jabatan, 'III') || str_contains($jabatan, 'KEUANGAN') || str_contains($jabatan, 'KEMAHASISWAAN')) {
+            return false;
+        }
+
+        return (bool) preg_match('/\b(I|1)\b/', $jabatan)
+            || str_contains($jabatan, 'WD1')
+            || str_contains($jabatan, 'WDI')
+            || str_contains($jabatan, 'AKADEMIK')
+            || str_contains($jabatan, 'AKEDEMIK');
     }
 
     /**
@@ -236,7 +246,17 @@ class User extends Authenticatable
         if (!$pegawai || !$pegawai->jabatan) return false;
         $jabatan = strtoupper(trim((string)($pegawai->jabatan->nama_jabatan ?? '')));
         $isWakilDekan = str_contains($jabatan, 'WADEK') || str_contains($jabatan, 'WAKIL DEKAN') || str_contains($jabatan, 'WD ') || str_contains($jabatan, 'WD2') || str_contains($jabatan, 'WDII');
-        return $isWakilDekan && (str_contains($jabatan, 'II') || str_contains($jabatan, '2') || str_contains($jabatan, 'KEUANGAN') || str_contains($jabatan, 'BIDANG UMUM'));
+        if (!$isWakilDekan) return false;
+
+        if (str_contains($jabatan, 'III') || str_contains($jabatan, 'KEMAHASISWAAN') || (bool) preg_match('/\b3\b/', $jabatan)) {
+            return false;
+        }
+
+        return (bool) preg_match('/\b(II|2)\b/', $jabatan)
+            || str_contains($jabatan, 'WD2')
+            || str_contains($jabatan, 'WDII')
+            || str_contains($jabatan, 'KEUANGAN')
+            || str_contains($jabatan, 'BIDANG UMUM');
     }
 
     /**
@@ -248,7 +268,14 @@ class User extends Authenticatable
         if (!$pegawai || !$pegawai->jabatan) return false;
         $jabatan = strtoupper(trim((string)($pegawai->jabatan->nama_jabatan ?? '')));
         $isWakilDekan = str_contains($jabatan, 'WADEK') || str_contains($jabatan, 'WAKIL DEKAN') || str_contains($jabatan, 'WD ') || str_contains($jabatan, 'WD3') || str_contains($jabatan, 'WDIII');
-        return $isWakilDekan && (str_contains($jabatan, 'III') || str_contains($jabatan, '3') || str_contains($jabatan, 'KEMAHASISWAAN') || str_contains($jabatan, 'KERJASAMA') || str_contains($jabatan, 'ALUMNI'));
+        if (!$isWakilDekan) return false;
+
+        return (bool) preg_match('/\b(III|3)\b/', $jabatan)
+            || str_contains($jabatan, 'WD3')
+            || str_contains($jabatan, 'WDIII')
+            || str_contains($jabatan, 'KEMAHASISWAAN')
+            || str_contains($jabatan, 'KERJASAMA')
+            || str_contains($jabatan, 'ALUMNI');
     }
 
     /**

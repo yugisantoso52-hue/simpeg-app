@@ -68,7 +68,8 @@ class PejabatService
      */
     public function findPegawaiByJabatanKeywords(array $keywords, array $excludeKeywords = []): ?Pegawai
     {
-        return Pegawai::where('status_pegawai', 'Aktif')
+        return Pegawai::with(['jabatan', 'golongan'])
+            ->where('status_pegawai', 'Aktif')
             ->whereHas('jabatan', function ($query) use ($keywords, $excludeKeywords) {
                 $query->where(function ($subQ) use ($keywords) {
                     foreach ($keywords as $kw) {

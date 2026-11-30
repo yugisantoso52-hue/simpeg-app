@@ -5,6 +5,7 @@ namespace App\Http\Controllers;
 use App\Models\AnalisisJabatan;
 use App\Models\Jabatan;
 use App\Models\Pegawai;
+use App\Models\StandarKompetensiJabatan;
 use App\Models\UnitKerja;
 use Illuminate\Http\Request;
 
@@ -27,16 +28,24 @@ class PetaJabatanController extends Controller
           ->orderBy('urutan')
           ->get();
 
-        // Data ringkasan bezetting & kebutuhan tersinkronisasi dengan tabel ABK
+        // Data ringkasan bezetting & kebutuhan tersinkronisasi penuh dengan tabel ABK & Data Kepegawaian
         $allAnjabs = AnalisisJabatan::with(['jabatan', 'unitKerja', 'uraianTugas'])->get();
-        $totalKebutuhan = $allAnjabs->sum('formasi_pembulatan');
+        $totalKebutuhan = (int) $allAnjabs->sum('formasi_pembulatan');
+        $totalBezettingAbk = (int) $allAnjabs->sum('bezetting');
+        $totalDefisitAbk = (int) $allAnjabs->filter(fn ($a) => $a->is_abk_calculated && $a->selisih_formasi < 0)
+            ->sum(fn ($a) => abs($a->selisih_formasi));
+        $totalDokumenAnjab = $allAnjabs->count();
         $totalPegawaiAktif = Pegawai::where('status_pegawai', 'Aktif')->count();
         $totalJabatan = Jabatan::count();
+        $totalSkj = StandarKompetensiJabatan::count();
         $totalUnitKerja = UnitKerja::count();
 
-        // Map data anjab berdasarkan nama jabatan lowercase untuk sinkronisasi kanvas
+        // Map data anjab berdasarkan nama jabatan lowercase & kode_anjab uppercase untuk sinkronisasi kanvas
         $anjabMap = $allAnjabs->keyBy(function ($a) {
             return strtolower(trim($a->jabatan->nama_jabatan ?? ''));
+        });
+        $anjabByKode = $allAnjabs->keyBy(function ($a) {
+            return strtoupper(trim((string) ($a->kode_anjab ?? '')));
         });
 
         // Data Penugasan & Keanggotaan Unit Riil (KJFD, Unit Fungsional, Laboratorium)
@@ -56,10 +65,15 @@ class PetaJabatanController extends Controller
         return view('anjab.peta_jabatan', compact(
             'unitKerjas',
             'totalKebutuhan',
+            'totalBezettingAbk',
+            'totalDefisitAbk',
+            'totalDokumenAnjab',
             'totalPegawaiAktif',
             'totalJabatan',
+            'totalSkj',
             'totalUnitKerja',
             'anjabMap',
+            'anjabByKode',
             'kelompokPenugasan',
             'kelompokMap',
             'pengajuanMenunggu',
@@ -81,6 +95,7 @@ class PetaJabatanController extends Controller
             },
             'pegawai' => function ($q) {
                 $q->where('status_pegawai', 'Aktif')
+                  ->with('unitKerja')
                   ->select('id', 'nama', 'gelar_depan', 'gelar_belakang', 'nip', 'jabatan_id', 'unit_kerja_id', 'no_hp', 'email', 'foto', 'tanggal_lahir', 'batas_usia_pensiun', 'tanggal_pensiun');
             }
         ]);
@@ -88,10 +103,14 @@ class PetaJabatanController extends Controller
         $anjab = $jabatan->analisisJabatan;
         $skj = $jabatan->standarKompetensi;
 
+        $pegawaiList = $anjab
+            ? $anjab->pegawaiAktif()->loadMissing(['unitKerja'])
+            : $jabatan->pegawai;
+
         // Hitung pegawai yang memasuki BUP <= 12 bulan
         $now = \Carbon\Carbon::now();
         $pensiun1Thn = 0;
-        foreach ($jabatan->pegawai as $peg) {
+        foreach ($pegawaiList as $peg) {
             $tglPensiun = $peg->tanggal_pensiun_calculated;
             if ($tglPensiun) {
                 $sisaBulan = (int) $now->diffInMonths($tglPensiun, false);
@@ -104,18 +123,18 @@ class PetaJabatanController extends Controller
         // PRIVASI ASN: Sembunyikan kontak pribadi (no_hp, email) jika bukan Administrator/Pimpinan
         $isExecutive = auth()->user()?->canAccessExecutiveKepegawaianMenus();
         if (!$isExecutive) {
-            $jabatan->pegawai->makeHidden(['no_hp', 'email']);
+            $pegawaiList->makeHidden(['no_hp', 'email']);
         }
 
         return response()->json([
             'success'          => true,
             'jabatan'          => $jabatan,
-            'bezetting'        => $jabatan->pegawai->count(),
+            'bezetting'        => $pegawaiList->count(),
             'kebutuhan'        => $anjab ? $anjab->formasi_pembulatan : 0,
             'status_formasi'   => $anjab ? $anjab->status_formasi : 'Belum Ada Anjab',
             'status_color'     => $anjab ? $anjab->status_color : 'gray',
             'total_jam_beban'  => $anjab ? $anjab->total_jam_beban : 0,
-            'pegawai_list'     => $jabatan->pegawai,
+            'pegawai_list'     => $pegawaiList,
             'ikhtisar'         => $anjab->ikhtisar_jabatan ?? $jabatan->ikhtisar_jabatan ?? '-',
             'kualifikasi'      => $anjab->kualifikasi_pendidikan ?? ($skj->min_pendidikan ?? '-'),
             'skj'              => $skj ? [

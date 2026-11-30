@@ -38,11 +38,14 @@ class AbkController extends Controller
 
         $anjabs = $query->get()->sortByDesc('hierarchy_order')->values();
 
-        // Rekapitulasi agregat
-        $totalKebutuhan = $anjabs->sum('formasi_pembulatan');
-        $totalBezetting = $anjabs->sum('bezetting');
-        $totalKurang = $anjabs->filter(fn($a) => $a->selisih_formasi < 0)->sum(fn($a) => abs($a->selisih_formasi));
-        $totalLebih  = $anjabs->filter(fn($a) => $a->selisih_formasi > 0)->sum('selisih_formasi');
+        // Rekapitulasi agregat tersinkronisasi penuh dengan status perhitungan ABK & Data Kepegawaian
+        $totalKebutuhan = (int) $anjabs->sum('formasi_pembulatan');
+        $totalBezetting = (int) $anjabs->sum('bezetting');
+        $totalKurang = (int) $anjabs->filter(fn($a) => $a->is_abk_calculated && $a->selisih_formasi < 0)->sum(fn($a) => abs($a->selisih_formasi));
+        $totalLebih  = (int) $anjabs->filter(fn($a) => $a->is_abk_calculated && $a->selisih_formasi > 0)->sum('selisih_formasi');
+        $totalPegawaiAktif = Pegawai::when($request->filled('unit_kerja_id'), fn ($q) => $q->where('unit_kerja_id', $request->unit_kerja_id))
+            ->where('status_pegawai', 'Aktif')
+            ->count();
 
         $unitKerjas = UnitKerja::orderBy('urutan')->get();
         $jabatanTanpaAnjab = \App\Models\Jabatan::whereDoesntHave('analisisJabatan')
@@ -51,7 +54,7 @@ class AbkController extends Controller
             ->orderBy('nama_jabatan')
             ->get();
 
-        return view('abk.index', compact('anjabs', 'unitKerjas', 'totalKebutuhan', 'totalBezetting', 'totalKurang', 'totalLebih', 'jabatanTanpaAnjab'));
+        return view('abk.index', compact('anjabs', 'unitKerjas', 'totalKebutuhan', 'totalBezetting', 'totalKurang', 'totalLebih', 'totalPegawaiAktif', 'jabatanTanpaAnjab'));
     }
 
     /**
@@ -197,12 +200,16 @@ class AbkController extends Controller
         $anjabs = $query->get()->sortByDesc('hierarchy_order')->values();
         $selectedUnit = $request->filled('unit_kerja_id') ? UnitKerja::find($request->unit_kerja_id) : null;
 
+        $pejabatService = app(\App\Services\PejabatService::class);
+        $dekan = $pejabatService->getDekan();
+        $kapokja = $pejabatService->getKaPokja();
+
         $watermarkService = app(\App\Services\DocumentWatermarkService::class);
         $verifyCode = $watermarkService->generateVerificationCode('Rekap Analisis Beban Kerja', 'ABK/' . date('Ymd'), 'Fakultas Keperawatan UNRI');
         $verifyUrl = route('verify.document', ['code' => $verifyCode]);
         $qrCodeDataUri = \App\Services\QrCodeService::generateDataUri($verifyUrl);
 
-        return view('abk.print_rekap', compact('anjabs', 'selectedUnit', 'verifyCode', 'verifyUrl', 'qrCodeDataUri'));
+        return view('abk.print_rekap', compact('anjabs', 'selectedUnit', 'verifyCode', 'verifyUrl', 'qrCodeDataUri', 'dekan', 'kapokja'));
     }
 
     /**
@@ -210,9 +217,7 @@ class AbkController extends Controller
      */
     public function simulasiFormasi(Request $request)
     {
-        $query = AnalisisJabatan::with(['jabatan.pegawai' => function ($q) {
-            $q->where('status_pegawai', 'Aktif')->with(['golongan']);
-        }, 'unitKerja', 'uraianTugas']);
+        $query = AnalisisJabatan::with(['jabatan', 'unitKerja', 'uraianTugas']);
 
         if ($request->filled('unit_kerja_id')) {
             $query->where('unit_kerja_id', $request->unit_kerja_id);
@@ -221,10 +226,9 @@ class AbkController extends Controller
         $anjabs = $query->get()->sortByDesc('hierarchy_order')->values();
         $now = Carbon::now();
 
-        // Hitung proyeksi pensiun per jabatan & simulasi usulan formasi
+        // Hitung proyeksi pensiun per jabatan & simulasi usulan formasi dari query sumber tunggal AnalisisJabatan::pegawaiAktif()
         $simulationData = $anjabs->map(function ($anjab) use ($now) {
-            $pegawais = ($anjab->jabatan?->pegawai ?? collect())
-                ->when($anjab->unit_kerja_id, fn ($c) => $c->where('unit_kerja_id', $anjab->unit_kerja_id));
+            $pegawais = $anjab->pegawaiAktif()->loadMissing(['golongan', 'unitKerja']);
             
             $pensiun1Thn = 0;
             $pensiun3Thn = 0;
@@ -306,6 +310,14 @@ class AbkController extends Controller
         $totalUsulanPppk = $simulationData->sum('usulan_pppk');
 
         $unitKerjas = UnitKerja::orderBy('urutan')->get();
+        $totalPegawaiAktif = Pegawai::when($request->filled('unit_kerja_id'), fn ($q) => $q->where('unit_kerja_id', $request->unit_kerja_id))
+            ->where('status_pegawai', 'Aktif')
+            ->count();
+        $jabatanTanpaAnjab = \App\Models\Jabatan::whereDoesntHave('analisisJabatan')
+            ->when($request->filled('unit_kerja_id'), fn ($q) => $q->where('unit_kerja_id', $request->unit_kerja_id))
+            ->with('unitKerja')
+            ->orderBy('nama_jabatan')
+            ->get();
 
         return view('abk.simulasi_formasi', compact(
             'simulationData',
@@ -317,7 +329,9 @@ class AbkController extends Controller
             'totalPensiun3Thn',
             'totalPensiun5Thn',
             'totalUsulanPns',
-            'totalUsulanPppk'
+            'totalUsulanPppk',
+            'totalPegawaiAktif',
+            'jabatanTanpaAnjab'
         ));
     }
 }

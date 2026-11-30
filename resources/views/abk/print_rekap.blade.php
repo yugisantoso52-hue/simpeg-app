@@ -176,22 +176,27 @@
         </tfoot>
     </table>
 
+    @php
+        $pejabatSvc = app(\App\Services\PejabatService::class);
+        $dekanPejabat = $dekan ?? $pejabatSvc->getDekan();
+        $kapokjaPejabat = $kapokja ?? $pejabatSvc->getKaPokja();
+    @endphp
     <table class="signature-table">
         <tr>
             <td>
                 Mengetahui / Mengesahkan:<br>
-                <strong>Dekan Fakultas Keperawatan UNRI,</strong>
+                <strong>{{ $dekanPejabat['jabatan'] ?? 'Dekan Fakultas Keperawatan UNRI,' }}</strong>
                 <br><br><br><br>
-                <u>Prof. Dr. Ir. H. Pimpinan, M.Kes</u><br>
-                NIP. 196801011993031001
+                <u>{{ $dekanPejabat['nama'] ?? 'Prof. Dr. Wan Nishfa Dewi, S.Kp., M.Ng., Ph.D' }}</u><br>
+                NIP. {{ $dekanPejabat['nip'] ?? '197508222001122001' }}
             </td>
             <td>
                 Pekanbaru, {{ \Carbon\Carbon::now()->translatedFormat('d F Y') }}<br>
                 Pengelola Kepegawaian & Tim Anjab,<br>
-                <strong>Ka Pokja Keuangan dan Kepegawaian,</strong>
+                <strong>{{ $kapokjaPejabat['jabatan'] ?? 'Ka Pokja Keuangan dan Kepegawaian,' }}</strong>
                 <br><br><br><br>
-                <u>Pengelola Kepegawaian FKP</u><br>
-                NIP. 198205122008121002
+                <u>{{ $kapokjaPejabat['nama'] ?? 'Dolli Vita Zenitha Harning Arivina, SE' }}</u><br>
+                NIP. {{ $kapokjaPejabat['nip'] ?? '197605212014092001' }}
             </td>
         </tr>
     </table>

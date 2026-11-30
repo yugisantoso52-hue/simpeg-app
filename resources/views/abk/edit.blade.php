@@ -20,7 +20,24 @@
         </div>
     </x-slot>
 
-    <div class="py-6" x-data="{ editingTugas: null }">
+    <div class="py-6" x-data="{
+        editModalOpen: false,
+        editAction: '',
+        editUraian: '',
+        editSatuan: '',
+        editNorma: '',
+        editVolume: '',
+        editKeterangan: '',
+        openEditModal(action, uraian, satuan, norma, volume, keterangan) {
+            this.editAction = action;
+            this.editUraian = uraian || '';
+            this.editSatuan = satuan || '';
+            this.editNorma = norma || '';
+            this.editVolume = volume || '';
+            this.editKeterangan = keterangan || '';
+            this.editModalOpen = true;
+        }
+    }">
         <div class="w-full max-w-[1920px] mx-auto space-y-6 px-3 sm:px-6 lg:px-8 xl:px-10">
 
             {{-- Flash Messages --}}
@@ -66,9 +83,9 @@
                 <x-enterprise.stat-card
                     title="Status Formasi"
                     :value="$anjab->status_formasi"
-                    :subtitle="'Selisih: ' . ($anjab->selisih_formasi > 0 ? '+' : '') . $anjab->selisih_formasi"
-                    :icon="$anjab->selisih_formasi < 0 ? 'alert-triangle' : ($anjab->selisih_formasi > 0 ? 'info' : 'check-circle')"
-                    :color="$anjab->selisih_formasi < 0 ? 'rose' : ($anjab->selisih_formasi > 0 ? 'amber' : 'emerald')"
+                    :subtitle="!$anjab->is_abk_calculated ? 'Tambahkan butir tugas ABK' : ('Selisih: ' . ($anjab->selisih_formasi > 0 ? '+' : '') . $anjab->selisih_formasi)"
+                    :icon="!$anjab->is_abk_calculated ? 'clock' : ($anjab->selisih_formasi < 0 ? 'alert-triangle' : ($anjab->selisih_formasi > 0 ? 'info' : 'check-circle'))"
+                    :color="$anjab->status_color"
                 />
             </x-enterprise.stat-grid>
 
@@ -157,6 +174,18 @@
                                     <td class="p-3 text-center font-mono font-bold text-blue-700">{{ $tugas->kebutuhan_pegawai }}</td>
                                     <td class="p-3 text-right space-x-1 whitespace-nowrap">
                                         @if(Auth::user()->canManageAnjabAbk())
+                                            <button type="button"
+                                                    @click="openEditModal(
+                                                        '{{ route('abk.tugas.update', $tugas) }}',
+                                                        {{ Js::from($tugas->uraian_tugas) }},
+                                                        {{ Js::from($tugas->satuan_hasil) }},
+                                                        {{ Js::from($tugas->norma_waktu_menit) }},
+                                                        {{ Js::from($tugas->volume_1_tahun) }},
+                                                        {{ Js::from($tugas->keterangan) }}
+                                                    )"
+                                                    class="px-2.5 py-1 text-xs font-semibold text-amber-700 bg-amber-50 rounded hover:bg-amber-100 transition">
+                                                Edit
+                                            </button>
                                             <form method="POST" action="{{ route('abk.tugas.destroy', $tugas) }}" class="inline" onsubmit="return confirm('Hapus butir tugas ini?')">
                                                 @csrf
                                                 @method('DELETE')
@@ -192,5 +221,54 @@
             </div>
 
         </div>
+
+        {{-- Modal Edit Butir Tugas ABK --}}
+        @if(Auth::user()->canManageAnjabAbk())
+            <div x-show="editModalOpen"
+                 x-cloak
+                 class="fixed inset-0 z-50 overflow-y-auto bg-black/50 backdrop-blur-xs flex items-center justify-center p-4"
+                 style="display: none;">
+                <div class="bg-white rounded-2xl max-w-2xl w-full p-6 shadow-2xl border border-gray-200 relative" @click.away="editModalOpen = false">
+                    <div class="flex items-center justify-between pb-3 border-b border-gray-200">
+                        <h3 class="text-base font-bold text-gray-900">Edit Butir Tugas ABK</h3>
+                        <button type="button" @click="editModalOpen = false" class="text-gray-400 hover:text-gray-600 text-lg font-bold">✕</button>
+                    </div>
+                    <form method="POST" :action="editAction" class="mt-4 space-y-4">
+                        @csrf
+                        @method('PUT')
+                        <div>
+                            <label class="block text-xs font-bold text-gray-700 uppercase mb-1">Uraian Tugas Pokok <span class="text-red-500">*</span></label>
+                            <textarea name="uraian_tugas" x-model="editUraian" rows="3" required class="w-full text-sm rounded-lg border-gray-300 focus:border-blue-500 focus:ring-blue-500"></textarea>
+                        </div>
+                        <div class="grid grid-cols-1 sm:grid-cols-3 gap-4">
+                            <div>
+                                <label class="block text-xs font-bold text-gray-700 uppercase mb-1">Satuan Hasil <span class="text-red-500">*</span></label>
+                                <input type="text" name="satuan_hasil" x-model="editSatuan" required class="w-full text-sm rounded-lg border-gray-300">
+                            </div>
+                            <div>
+                                <label class="block text-xs font-bold text-gray-700 uppercase mb-1">Norma Waktu (Menit) <span class="text-red-500">*</span></label>
+                                <input type="number" step="any" min="1" name="norma_waktu_menit" x-model="editNorma" required class="w-full text-sm rounded-lg border-gray-300">
+                            </div>
+                            <div>
+                                <label class="block text-xs font-bold text-gray-700 uppercase mb-1">Volume 1 Tahun <span class="text-red-500">*</span></label>
+                                <input type="number" step="any" min="0.1" name="volume_1_tahun" x-model="editVolume" required class="w-full text-sm rounded-lg border-gray-300">
+                            </div>
+                        </div>
+                        <div>
+                            <label class="block text-xs font-bold text-gray-700 uppercase mb-1">Keterangan (Opsional)</label>
+                            <input type="text" name="keterangan" x-model="editKeterangan" class="w-full text-sm rounded-lg border-gray-300">
+                        </div>
+                        <div class="flex justify-end gap-2 pt-3 border-t border-gray-200">
+                            <button type="button" @click="editModalOpen = false" class="px-4 py-2 text-xs font-semibold text-gray-700 bg-gray-100 rounded-lg hover:bg-gray-200 transition">
+                                Batal
+                            </button>
+                            <button type="submit" class="px-5 py-2 text-xs font-semibold text-white bg-blue-600 rounded-lg hover:bg-blue-700 transition">
+                                Simpan Perubahan
+                            </button>
+                        </div>
+                    </form>
+                </div>
+            </div>
+        @endif
     </div>
 </x-app-layout>
