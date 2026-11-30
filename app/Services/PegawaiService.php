@@ -589,7 +589,7 @@ class PegawaiService
 
         // 5. Otomatisasi Sinkronisasi Matriks 9-Kotak Talenta ASN (Pendidikan, Pangkat, Jabatan)
         try {
-            app(TalentScoringService::class)->calculatePegawaiTalent($pegawai);
+            app(TalentScoringService::class)->syncIfEligibleAsn($pegawai);
         } catch (\Throwable $e) {
             // Abaikan jika tabel talent_mappings belum termigrasi
         }

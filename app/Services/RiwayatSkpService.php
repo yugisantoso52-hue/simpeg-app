@@ -73,7 +73,7 @@ class RiwayatSkpService
                 try {
                     $pegawaiObj = Pegawai::find($data['pegawai_id']);
                     if ($pegawaiObj) {
-                        app(TalentScoringService::class)->calculatePegawaiTalent($pegawaiObj, (int) $tahun);
+                        app(TalentScoringService::class)->syncIfEligibleAsn($pegawaiObj, (int) $tahun);
                     }
                 } catch (\Throwable $e) {
                     \Illuminate\Support\Facades\Log::warning('Auto-sync talent mapping failed on SKP create: ' . $e->getMessage());
@@ -119,7 +119,7 @@ class RiwayatSkpService
 
                 // 🎯 Otomatisasi Sinkronisasi Matriks 9-Kotak Talenta ASN (PermenPAN-RB No. 3/2020)
                 try {
-                    app(TalentScoringService::class)->calculatePegawaiTalent($pegawai, (int) $tahun);
+                    app(TalentScoringService::class)->syncIfEligibleAsn($pegawai, (int) $tahun);
                 } catch (\Throwable $e) {
                     \Illuminate\Support\Facades\Log::warning('Auto-sync talent mapping failed on SKP update: ' . $e->getMessage());
                 }
@@ -150,7 +150,7 @@ class RiwayatSkpService
                 try {
                     $pegawai = Pegawai::find($pegawaiId);
                     if ($pegawai) {
-                        app(TalentScoringService::class)->calculatePegawaiTalent($pegawai, (int) ($tahun ?? date('Y')));
+                        app(TalentScoringService::class)->syncIfEligibleAsn($pegawai, (int) ($tahun ?? date('Y')));
                     }
                 } catch (\Throwable $e) {
                     \Illuminate\Support\Facades\Log::warning('Auto-sync talent mapping failed on SKP delete: ' . $e->getMessage());

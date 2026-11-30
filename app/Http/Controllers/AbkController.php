@@ -6,10 +6,13 @@ use App\Models\AnalisisJabatan;
 use App\Models\AbkUraianTugas;
 use App\Models\UnitKerja;
 use App\Models\Pegawai;
+use App\Services\ActivityLoggerService;
 use Carbon\Carbon;
 use Illuminate\Foundation\Auth\Access\AuthorizesRequests;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Gate;
+use Illuminate\Support\Str;
 
 class AbkController extends Controller
 {
@@ -79,8 +82,20 @@ class AbkController extends Controller
         $validated['urutan'] = $maxUrutan + 1;
         $validated['analisis_jabatan_id'] = $anjab->id;
 
-        AbkUraianTugas::create($validated);
-        \Illuminate\Support\Facades\Cache::forget('dashboard_abk_summary_v2');
+        $tugas = AbkUraianTugas::create($validated);
+        Cache::forget('dashboard_abk_summary_v2');
+
+        ActivityLoggerService::logCreate(
+            'AbkUraianTugas',
+            $tugas->id,
+            "Menambahkan butir tugas ABK pada Anjab #{$anjab->id} ({$anjab->jabatan?->nama_jabatan})",
+            [
+                'analisis_jabatan_id' => $anjab->id,
+                'uraian_tugas'        => Str::limit($tugas->uraian_tugas, 100),
+                'norma_waktu_menit'   => $tugas->norma_waktu_menit,
+                'volume_1_tahun'      => $tugas->volume_1_tahun,
+            ]
+        );
 
         return redirect()->route('abk.edit', $anjab)->with('success', 'Butir tugas berhasil ditambahkan ke beban kerja.');
     }
@@ -107,8 +122,26 @@ class AbkController extends Controller
             'keterangan'         => 'nullable|string',
         ]);
 
+        $oldData = [
+            'uraian_tugas'      => Str::limit($tugas->uraian_tugas, 100),
+            'norma_waktu_menit' => $tugas->norma_waktu_menit,
+            'volume_1_tahun'    => $tugas->volume_1_tahun,
+        ];
+
         $tugas->update($validated);
-        \Illuminate\Support\Facades\Cache::forget('dashboard_abk_summary_v2');
+        Cache::forget('dashboard_abk_summary_v2');
+
+        ActivityLoggerService::logUpdate(
+            'AbkUraianTugas',
+            $tugas->id,
+            "Memperbarui butir tugas ABK #{$tugas->id} pada Anjab #{$tugas->analisis_jabatan_id}",
+            $oldData,
+            [
+                'uraian_tugas'      => Str::limit($tugas->uraian_tugas, 100),
+                'norma_waktu_menit' => $tugas->norma_waktu_menit,
+                'volume_1_tahun'    => $tugas->volume_1_tahun,
+            ]
+        );
 
         return redirect()->route('abk.edit', $tugas->analisis_jabatan_id)->with('success', 'Butir tugas berhasil diperbarui.');
     }
@@ -128,8 +161,17 @@ class AbkController extends Controller
         Gate::authorize('canManageAnjabAbk');
 
         $anjabId = $tugas->analisis_jabatan_id;
+        $tugasId = $tugas->id;
+        $ringkas = Str::limit($tugas->uraian_tugas, 80);
+
         $tugas->delete();
-        \Illuminate\Support\Facades\Cache::forget('dashboard_abk_summary_v2');
+        Cache::forget('dashboard_abk_summary_v2');
+
+        ActivityLoggerService::logDelete(
+            'AbkUraianTugas',
+            $tugasId,
+            "Menghapus butir tugas ABK #{$tugasId} ({$ringkas}) dari Anjab #{$anjabId}"
+        );
 
         return redirect()->route('abk.edit', $anjabId)->with('success', 'Butir tugas berhasil dihapus.');
     }

@@ -23,6 +23,111 @@ class TalentScoringService
     public const TALENT_POOL_BOXES = [9, 8, 7];
 
     /**
+     * Guard pencegahan loop / re-entry saat auto-trigger sinkronisasi 9-Box berjalan.
+     *
+     * @var array<string, bool>
+     */
+    protected static array $recalculatingGuards = [];
+
+    /**
+     * Trigger sinkronisasi 9-Box saat model riwayat diperbarui hanya jika
+     * atribut strategis penentu skor talenta benar-benar berubah (wasChanged).
+     * Memisahkan event created vs updated menghindari jebakan Eloquent di mana
+     * $wasRecentlyCreated tetap bernilai true pada pemanggilan update() berikutnya
+     * di instance PHP yang sama.
+     *
+     * @param  array<int, string>  $watchedFields
+     */
+    public static function syncOnModelUpdated(\Illuminate\Database\Eloquent\Model $model, array $watchedFields): void
+    {
+        if (! $model->wasChanged($watchedFields)) {
+            return;
+        }
+
+        if ($model->wasChanged('pegawai_id') && $model->getOriginal('pegawai_id')) {
+            self::syncByPegawaiId((int) $model->getOriginal('pegawai_id'));
+        }
+
+        self::syncByPegawaiId((int) ($model->pegawai_id ?? 0));
+    }
+
+    /**
+     * Sinkronkan skor/kotak 9-Box berdasarkan ID pegawai secara aman (untuk event hook model).
+     */
+    public static function syncByPegawaiId(?int $pegawaiId, ?int $year = null): ?TalentMapping
+    {
+        if (! $pegawaiId) {
+            return null;
+        }
+
+        try {
+            $pegawai = Pegawai::find($pegawaiId);
+            if (! $pegawai) {
+                return null;
+            }
+
+            return app(self::class)->syncIfEligibleAsn($pegawai, $year);
+        } catch (\Throwable $e) {
+            // Abaikan jika tabel talent_mappings belum tersedia pada lingkungan terisolasi
+            return null;
+        }
+    }
+
+    /**
+     * Sinkronkan skor & kuadran 9-Box hanya untuk pegawai ASN aktif.
+     * Jika pegawai bukan ASN aktif (mis. PHL/Honorer/Pensiun), hapus mapping tahun berjalan
+     * agar populasi talent pool tetap konsisten dan cache ringkasan diinvalidasi.
+     */
+    public function syncIfEligibleAsn(Pegawai $pegawai, ?int $year = null): ?TalentMapping
+    {
+        $year = $year ?? (int) date('Y');
+        $guardKey = "{$pegawai->id}:{$year}";
+
+        if (isset(self::$recalculatingGuards[$guardKey])) {
+            return null;
+        }
+
+        self::$recalculatingGuards[$guardKey] = true;
+
+        try {
+            $isEligible = Pegawai::whereKey($pegawai->id)
+                ->where('status_pegawai', Pegawai::STATUS_AKTIF)
+                ->hanyaAsn()
+                ->exists();
+
+            if (! $isEligible) {
+                TalentMapping::where('pegawai_id', $pegawai->id)
+                    ->where('tahun', $year)
+                    ->delete();
+
+                Cache::forget("talent_summary_{$year}");
+                Cache::forget('total_succession_plans');
+
+                return null;
+            }
+
+            $freshPegawai = Pegawai::with([
+                'golongan',
+                'jabatan',
+                'unitKerja',
+                'riwayatPendidikan',
+                'riwayatDiklat',
+                'riwayatJabatan',
+                'riwayatPenghargaan',
+                'riwayatSkp',
+            ])->find($pegawai->id);
+
+            if (! $freshPegawai) {
+                return null;
+            }
+
+            return $this->calculatePegawaiTalent($freshPegawai, $year);
+        } finally {
+            unset(self::$recalculatingGuards[$guardKey]);
+        }
+    }
+
+    /**
      * Hitung total Jam Pelajaran (JP) diklat pegawai khusus pada 1 tahun evaluasi ($year)
      * Sesuai PP No. 11/2017 jo. PP No. 17/2020 (Kewajiban & Hak Minimal 20 JP / Tahun).
      */

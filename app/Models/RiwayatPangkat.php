@@ -31,6 +31,26 @@ class RiwayatPangkat extends Model
         'tanggal_berakhir' => 'date',
     ];
 
+    protected static function booted(): void
+    {
+        static::created(function (RiwayatPangkat $riwayat) {
+            \App\Services\TalentScoringService::syncByPegawaiId((int) ($riwayat->pegawai_id ?? 0));
+        });
+
+        static::updated(function (RiwayatPangkat $riwayat) {
+            \App\Services\TalentScoringService::syncOnModelUpdated($riwayat, [
+                'pegawai_id',
+                'golongan_id',
+                'tmt',
+                'status',
+            ]);
+        });
+
+        static::deleted(function (RiwayatPangkat $riwayat) {
+            \App\Services\TalentScoringService::syncByPegawaiId((int) ($riwayat->pegawai_id ?? 0));
+        });
+    }
+
     public function pegawai()
     {
         return $this->belongsTo(Pegawai::class, 'pegawai_id');

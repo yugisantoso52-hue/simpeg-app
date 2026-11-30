@@ -7,9 +7,11 @@ use App\Models\Pegawai;
 use App\Models\PengajuanJabatan;
 use App\Models\RiwayatJabatan;
 use App\Models\UnitKerja;
+use App\Services\ActivityLoggerService;
 use App\Services\PegawaiService;
 use App\Services\PegawaiStorageService;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
 
 class PengajuanJabatanController extends Controller
@@ -82,7 +84,7 @@ class PengajuanJabatanController extends Controller
             $path = PegawaiStorageService::store($request->file('file_sk'), $pegawai, 'sk_jabatan');
         }
 
-        PengajuanJabatan::create([
+        $pengajuan = PengajuanJabatan::create([
             'pegawai_id'    => $pegawai->id,
             'jabatan_id'    => $validated['jabatan_id'],
             'unit_kerja_id' => $validated['unit_kerja_id'],
@@ -94,6 +96,19 @@ class PengajuanJabatanController extends Controller
             'diajukan_oleh' => $user->id,
             'catatan'       => $validated['catatan'] ?? null,
         ]);
+
+        ActivityLoggerService::logCreate(
+            'PengajuanJabatan',
+            $pengajuan->id,
+            "Mengajukan usulan SK jabatan untuk {$pegawai->nama} (No. SK: {$pengajuan->nomor_sk})",
+            [
+                'pegawai_id'    => $pegawai->id,
+                'jabatan_id'    => $pengajuan->jabatan_id,
+                'unit_kerja_id' => $pengajuan->unit_kerja_id,
+                'nomor_sk'      => $pengajuan->nomor_sk,
+                'status'        => $pengajuan->status,
+            ]
+        );
 
         return back()->with('success', 'Pengajuan jabatan struktural berhasil dikirim. Menunggu verifikasi SK oleh Admin / Ka Pokja Kepegawaian.');
     }
@@ -113,7 +128,7 @@ class PengajuanJabatanController extends Controller
             'catatan' => 'nullable|string|max:500',
         ]);
 
-        $pengajuan = PengajuanJabatan::with('pegawai')->findOrFail($id);
+        $pengajuan = PengajuanJabatan::with(['pegawai', 'jabatan'])->findOrFail($id);
 
         if ($pengajuan->status !== PengajuanJabatan::STATUS_MENUNGGU) {
             return back()->with('error', 'Pengajuan ini sudah pernah diproses sebelumnya.');
@@ -121,6 +136,7 @@ class PengajuanJabatanController extends Controller
 
         $aksi = $request->input('aksi');
         $catatan = $request->input('catatan');
+        $oldStatus = $pengajuan->status;
 
         DB::transaction(function () use ($pengajuan, $aksi, $catatan, $user) {
             if ($aksi === 'setujui') {
@@ -155,9 +171,11 @@ class PengajuanJabatanController extends Controller
 
                 app(PegawaiService::class)->syncPegawaiFromHistories($pegawai);
 
-                \Illuminate\Support\Facades\Cache::forget('dashboard_abk_summary_v2');
-                \Illuminate\Support\Facades\Cache::forget('dashboard_statistics');
-                \Illuminate\Support\Facades\Cache::forget('dashboard_grafik_unit');
+                Cache::forget('dashboard_abk_summary_v2');
+                Cache::forget('dashboard_statistics');
+                Cache::forget('dashboard_grafik_unit');
+                Cache::forget('total_succession_plans');
+                Cache::forget('talent_summary_' . date('Y'));
             } else {
                 $pengajuan->update([
                     'status'            => PengajuanJabatan::STATUS_DITOLAK,
@@ -167,6 +185,18 @@ class PengajuanJabatanController extends Controller
                 ]);
             }
         });
+
+        $pengajuan->refresh();
+        ActivityLoggerService::log(
+            'verifikasi_pengajuan_jabatan',
+            "Verifikasi pengajuan jabatan #{$pengajuan->id} ({$pengajuan->pegawai?->nama} -> {$pengajuan->jabatan?->nama_jabatan}): " . strtoupper($aksi),
+            'PengajuanJabatan',
+            $pengajuan->id,
+            [
+                'old' => ['status' => $oldStatus],
+                'new' => ['status' => $pengajuan->status, 'aksi' => $aksi, 'catatan' => $pengajuan->catatan],
+            ]
+        );
 
         $msg = $aksi === 'setujui'
             ? 'Pengajuan jabatan berhasil disetujui! Data jabatan pegawai dan struktur organisasi telah otomatis terupdate.'

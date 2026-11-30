@@ -144,6 +144,36 @@ class Pegawai extends Model
             \Illuminate\Support\Facades\Cache::forget('pegawai_statistics');
         });
 
+        static::created(function (Pegawai $pegawai) {
+            try {
+                app(\App\Services\TalentScoringService::class)->syncIfEligibleAsn($pegawai, (int) date('Y'));
+            } catch (\Throwable $e) {
+                // Abaikan jika tabel talent_mappings belum tersedia
+            }
+        });
+
+        static::updated(function (Pegawai $pegawai) {
+            $talentWatchedFields = [
+                'pendidikan_terakhir',
+                'golongan_id',
+                'jabatan_id',
+                'jenis_jabatan',
+                'mkg_tahun',
+                'status_pegawai',
+                'status_asn',
+                'jenis_pegawai',
+                'jenis_kontrak',
+            ];
+
+            if ($pegawai->wasChanged($talentWatchedFields)) {
+                try {
+                    app(\App\Services\TalentScoringService::class)->syncIfEligibleAsn($pegawai, (int) date('Y'));
+                } catch (\Throwable $e) {
+                    // Abaikan jika tabel talent_mappings belum tersedia
+                }
+            }
+        });
+
         static::deleted(function (Pegawai $pegawai) {
             \App\Services\PegawaiCompletenessService::clearCache();
             \Illuminate\Support\Facades\Cache::forget('dashboard_abk_summary_v2');
@@ -154,6 +184,8 @@ class Pegawai extends Model
             \Illuminate\Support\Facades\Cache::forget('dashboard_reminder');
             \Illuminate\Support\Facades\Cache::forget('dashboard_faculty_completeness');
             \Illuminate\Support\Facades\Cache::forget('pegawai_statistics');
+            \Illuminate\Support\Facades\Cache::forget('talent_summary_' . date('Y'));
+            \Illuminate\Support\Facades\Cache::forget('total_succession_plans');
         });
     }
 
@@ -910,7 +942,7 @@ class Pegawai extends Model
               ->orWhereNotIn('jenis_pegawai', ['PHL', 'Honorer', 'Tenaga Kontrak', 'Pegawai Harian Lepas']);
         })->where(function ($q) {
             $q->whereNull('status_asn')
-              ->orWhereNotIn('status_asn', ['Non ASN', 'PHL']);
+              ->orWhereNotIn('status_asn', ['Non ASN', 'Non-ASN', 'PHL']);
         })->where(function ($q) {
             $q->whereNull('jenis_jabatan')
               ->orWhere('jenis_jabatan', '!=', 'Tenaga Kontrak');
@@ -930,7 +962,7 @@ class Pegawai extends Model
 
     public function scopeNonAsn(Builder $query): Builder
     {
-        return $query->where('status_asn', 'Non ASN');
+        return $query->whereIn('status_asn', ['Non ASN', 'Non-ASN']);
     }
 
     /**
@@ -988,8 +1020,7 @@ class Pegawai extends Model
     {
         return $query->where(function ($q) {
             $q->whereIn('jenis_pegawai', ['PHL', 'Honorer', 'Tenaga Kontrak', 'Pegawai Harian Lepas'])
-              ->orWhere('status_asn', 'Non ASN')
-              ->orWhere('status_asn', 'PHL')
+              ->orWhereIn('status_asn', ['Non ASN', 'Non-ASN', 'PHL'])
               ->orWhere('jenis_jabatan', 'Tenaga Kontrak')
               ->orWhereNotNull('jenis_kontrak');
         })->where(function ($sq) {
@@ -1014,7 +1045,7 @@ class Pegawai extends Model
                     return 'Dosen';
                 }
 
-                if (in_array($jenis, ['PHL', 'HONORER', 'TENAGA KONTRAK', 'PEGAWAI HARIAN LEPAS']) || $statusAsn === 'NON ASN' || $statusAsn === 'PHL' || !empty($this->jenis_kontrak)) {
+                if (in_array($jenis, ['PHL', 'HONORER', 'TENAGA KONTRAK', 'PEGAWAI HARIAN LEPAS']) || in_array($statusAsn, ['NON ASN', 'NON-ASN', 'PHL']) || !empty($this->jenis_kontrak)) {
                     return 'PHL';
                 }
 

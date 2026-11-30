@@ -39,6 +39,13 @@
             </div>
         @endif
 
+        @if(session('error'))
+            <div class="p-4 rounded-xl bg-rose-50 border border-rose-200 text-rose-800 text-sm flex items-center gap-3">
+                <span class="text-xl">⚠️</span>
+                <span>{{ session('error') }}</span>
+            </div>
+        @endif
+
         <div class="grid grid-cols-1 lg:grid-cols-3 gap-6">
 
             {{-- KOLOM KIRI: STANDAR KOMPETENSI JABATAN (SKJ DARI ANJAB) --}}
@@ -179,28 +186,45 @@
                                             #{{ $plan->peringkat_prioritas }}
                                         </div>
                                         <div>
-                                            <div class="flex items-center gap-2">
+                                            <div class="flex items-center gap-2 flex-wrap">
                                                 <span class="font-bold text-gray-900 text-sm">{{ $plan->pegawai->nama_lengkap ?? $plan->pegawai->nama }}</span>
                                                 <span class="px-2 py-0.2 rounded-full text-[10px] font-bold {{ $plan->kesiapan_badge_class }}">
                                                     {{ $plan->status_kesiapan }}
+                                                </span>
+                                                <span class="px-2 py-0.2 rounded-full text-[10px] font-bold {{ $plan->isDitetapkanPpk() ? 'bg-emerald-100 text-emerald-800 border border-emerald-300' : 'bg-slate-100 text-slate-700 border border-slate-300' }}">
+                                                    {{ $plan->status_nominasi }}
                                                 </span>
                                             </div>
                                             <span class="text-gray-500 font-mono text-[11px]">
                                                 NIP. {{ $plan->pegawai->nip }} &bull; Jabatan Saat Ini: {{ $plan->pegawai->jabatan->nama_jabatan ?? '-' }}
                                             </span>
                                             @if($plan->catatan_komite)
-                                                <p class="text-[11px] text-indigo-900 mt-1 italic">
+                                                <p class="text-[11px] text-indigo-900 mt-1 italic whitespace-pre-line">
                                                     "{{ $plan->catatan_komite }}"
                                                 </p>
                                             @endif
                                         </div>
                                     </div>
 
-                                    <div class="flex items-center gap-3 shrink-0">
-                                        <div class="text-right">
+                                    <div class="flex items-center gap-2 flex-wrap shrink-0">
+                                        <div class="text-right mr-1">
                                             <span class="font-mono font-black text-sm text-indigo-900">{{ $plan->match_score }}%</span>
                                             <span class="block text-[10px] text-gray-500">Match Index</span>
                                         </div>
+                                        @if(Auth::user()->canManageTalentManagement() && $plan->isDitetapkanPpk())
+                                            @php($executionBlockReason = $plan->getExecutionBlockReason())
+                                            @if(!$executionBlockReason)
+                                                <a href="{{ route('mutasi-pegawai.create', ['succession_plan_id' => $plan->id]) }}"
+                                                   class="inline-flex items-center gap-1 px-3 py-1.5 text-xs font-bold text-white bg-emerald-600 hover:bg-emerald-700 rounded-lg shadow-xs transition">
+                                                    <span>🏛️</span> Proses Mutasi / Pelantikan
+                                                </a>
+                                            @else
+                                                <span class="inline-flex items-center gap-1 px-2.5 py-1 text-[11px] font-semibold text-slate-600 bg-slate-100 border border-slate-300 rounded-lg cursor-help"
+                                                      title="{{ $executionBlockReason }}">
+                                                    <span>🔒</span> {{ $executionBlockReason }}
+                                                </span>
+                                            @endif
+                                        @endif
                                         @if(Auth::user()->canManageTalentManagement())
                                             <form action="{{ route('manajemen-talenta.suksesi.nominasi.destroy', $plan->id) }}" method="POST" onsubmit="return confirm('Hapus nominasi suksesi pegawai ini?');">
                                                 @csrf

@@ -8,10 +8,12 @@ use App\Models\Jabatan;
 use App\Models\TalentMapping;
 use App\Models\TalentAssessment;
 use App\Models\SuccessionPlan;
+use App\Services\ActivityLoggerService;
 use App\Services\TalentScoringService;
 use App\Services\SuccessionMatchingService;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Storage;
 
 class TalentManagementController extends Controller
@@ -116,6 +118,18 @@ class TalentManagementController extends Controller
 
         $result = $this->scoringService->batchCalculate($tahun, $unitKerjaId);
 
+        ActivityLoggerService::log(
+            'batch_calculate_talent',
+            "Kalkulasi massal 9-Box Talenta tahun {$tahun} ({$result['processed']} ASN aktif diproses)",
+            'TalentMapping',
+            null,
+            [
+                'tahun'         => $tahun,
+                'unit_kerja_id' => $unitKerjaId,
+                'processed'     => $result['processed'],
+            ]
+        );
+
         return back()->with('success', "Kalkulasi talenta berhasil diperbarui untuk {$result['processed']} ASN pada tahun evaluasi {$tahun}.");
     }
 
@@ -180,6 +194,11 @@ class TalentManagementController extends Controller
             ->where('tahun', $request->input('tahun'))
             ->firstOrFail();
 
+        $oldData = [
+            'status_validasi'     => $mapping->status_validasi,
+            'is_suksesi_eligible' => (bool) $mapping->is_suksesi_eligible,
+        ];
+
         $mapping->update([
             'status_validasi'     => $request->input('status_validasi'),
             'is_suksesi_eligible' => $request->boolean('is_suksesi_eligible'),
@@ -188,7 +207,18 @@ class TalentManagementController extends Controller
             'validated_at'        => now(),
         ]);
 
-        \Illuminate\Support\Facades\Cache::forget("talent_summary_" . (int) $request->input('tahun'));
+        Cache::forget("talent_summary_" . (int) $request->input('tahun'));
+
+        ActivityLoggerService::logUpdate(
+            'TalentMapping',
+            $mapping->id,
+            "Validasi Komite Talenta untuk {$pegawai->nama} (Tahun {$mapping->tahun}): {$mapping->status_validasi}",
+            $oldData,
+            [
+                'status_validasi'     => $mapping->status_validasi,
+                'is_suksesi_eligible' => (bool) $mapping->is_suksesi_eligible,
+            ]
+        );
 
         return back()->with('success', 'Status validasi Komite Talenta berhasil disimpan.');
     }
@@ -325,13 +355,25 @@ class TalentManagementController extends Controller
         // Langsung refresh nilai talenta pegawai untuk tahun asesmen tersebut & tahun berjalan
         $pegawai = Pegawai::findOrFail($validated['pegawai_id']);
         $year = (int) date('Y', strtotime($validated['tanggal_asesmen']));
-        $this->scoringService->calculatePegawaiTalent($pegawai, $year);
-        \Illuminate\Support\Facades\Cache::forget("talent_summary_{$year}");
+        $this->scoringService->syncIfEligibleAsn($pegawai, $year);
+        Cache::forget("talent_summary_{$year}");
         $currentYear = (int) date('Y');
         if ($currentYear !== $year) {
-            $this->scoringService->calculatePegawaiTalent($pegawai, $currentYear);
-            \Illuminate\Support\Facades\Cache::forget("talent_summary_{$currentYear}");
+            $this->scoringService->syncIfEligibleAsn($pegawai, $currentYear);
+            Cache::forget("talent_summary_{$currentYear}");
         }
+
+        ActivityLoggerService::logCreate(
+            'TalentAssessment',
+            $assessment->id,
+            "Menyimpan asesmen kompetensi {$pegawai->nama} (Skor Total: {$assessment->skor_total}, Kategori: {$assessment->kategori_kelayakan})",
+            [
+                'pegawai_id'         => $pegawai->id,
+                'tanggal_asesmen'    => $assessment->tanggal_asesmen,
+                'skor_total'         => $assessment->skor_total,
+                'kategori_kelayakan' => $assessment->kategori_kelayakan,
+            ]
+        );
 
         return redirect()->route('manajemen-talenta.asesmen.index')
             ->with('success', 'Data hasil asesmen berhasil disimpan dan posisi talenta pegawai telah dikalkulasi ulang.');
@@ -349,6 +391,9 @@ class TalentManagementController extends Controller
 
         $pegawai = $asesmen->pegawai;
         $year = (int) date('Y', strtotime($asesmen->tanggal_asesmen));
+        $asesmenId = $asesmen->id;
+        $pegawaiNama = $pegawai?->nama ?? '-';
+        $tglAsesmen = $asesmen->tanggal_asesmen;
 
         if ($asesmen->file_laporan && Storage::disk('private')->exists($asesmen->file_laporan)) {
             Storage::disk('private')->delete($asesmen->file_laporan);
@@ -358,14 +403,20 @@ class TalentManagementController extends Controller
 
         // Refresh kalkulasi
         if ($pegawai) {
-            $this->scoringService->calculatePegawaiTalent($pegawai, $year);
-            \Illuminate\Support\Facades\Cache::forget("talent_summary_{$year}");
+            $this->scoringService->syncIfEligibleAsn($pegawai, $year);
+            Cache::forget("talent_summary_{$year}");
             $currentYear = (int) date('Y');
             if ($currentYear !== $year) {
-                $this->scoringService->calculatePegawaiTalent($pegawai, $currentYear);
-                \Illuminate\Support\Facades\Cache::forget("talent_summary_{$currentYear}");
+                $this->scoringService->syncIfEligibleAsn($pegawai, $currentYear);
+                Cache::forget("talent_summary_{$currentYear}");
             }
         }
+
+        ActivityLoggerService::logDelete(
+            'TalentAssessment',
+            $asesmenId,
+            "Menghapus data asesmen #{$asesmenId} ({$pegawaiNama}, tgl {$tglAsesmen})"
+        );
 
         return back()->with('success', 'Data asesmen berhasil dihapus.');
     }
@@ -393,7 +444,12 @@ class TalentManagementController extends Controller
                 $q->where('status_pegawai', 'Aktif')->with('golongan');
             },
             'successionPlans' => function ($q) use ($tahun) {
-                $q->where('tahun', $tahun)->with('pegawai.golongan');
+                $q->where('tahun', $tahun)->with([
+                    'pegawai.golongan',
+                    'pegawai.jabatan',
+                    'pegawai.unitKerja',
+                    'jabatanTarget.unitKerja',
+                ]);
             },
         ]);
 
@@ -507,7 +563,11 @@ class TalentManagementController extends Controller
         $jabatan->loadMissing(['unitKerja', 'analisisJabatan', 'standarKompetensi']);
         $candidates = $matchingService->findCandidatePool($jabatan, $tahun);
 
-        $existingPlans = SuccessionPlan::with('pegawai.jabatan', 'pegawai.unitKerja')
+        $existingPlans = SuccessionPlan::with([
+            'pegawai.jabatan',
+            'pegawai.unitKerja',
+            'jabatanTarget.unitKerja',
+        ])
             ->where('jabatan_target_id', $jabatan->id)
             ->where('tahun', $tahun)
             ->orderBy('peringkat_prioritas')
@@ -548,12 +608,15 @@ class TalentManagementController extends Controller
             ->first();
 
         if (!$mapping) {
-            $mapping = $this->scoringService->calculatePegawaiTalent($pegawai, $validated['tahun']);
+            $mapping = $this->scoringService->syncIfEligibleAsn($pegawai, $validated['tahun']);
+            if (!$mapping) {
+                return back()->with('error', "Pegawai {$pegawai->nama} bukan ASN aktif yang memenuhi syarat untuk dinominasikan dalam Rencana Suksesi.");
+            }
         }
 
         $matchResult = $matchingService->calculateMatchScore($pegawai, $mapping, $jabatan, $jabatan->analisisJabatan);
 
-        SuccessionPlan::updateOrCreate(
+        $plan = SuccessionPlan::updateOrCreate(
             [
                 'jabatan_target_id' => $validated['jabatan_target_id'],
                 'pegawai_id'        => $validated['pegawai_id'],
@@ -570,6 +633,24 @@ class TalentManagementController extends Controller
             ]
         );
 
+        Cache::forget('total_succession_plans');
+
+        ActivityLoggerService::log(
+            $plan->wasRecentlyCreated ? 'create_suksesi' : 'update_suksesi',
+            "Menetapkan nominasi suksesi {$pegawai->nama} untuk jabatan {$jabatan->nama_jabatan} (Status: {$plan->status_nominasi}, Fit: {$plan->match_score}%)",
+            'SuccessionPlan',
+            $plan->id,
+            [
+                'jabatan_target_id'   => $jabatan->id,
+                'pegawai_id'          => $pegawai->id,
+                'tahun'               => $plan->tahun,
+                'peringkat_prioritas' => $plan->peringkat_prioritas,
+                'status_kesiapan'     => $plan->status_kesiapan,
+                'status_nominasi'     => $plan->status_nominasi,
+                'match_score'         => $plan->match_score,
+            ]
+        );
+
         return back()->with('success', "Pegawai {$pegawai->nama} berhasil ditetapkan ke dalam Rencana Suksesi Jabatan {$jabatan->nama_jabatan}.");
     }
 
@@ -583,7 +664,19 @@ class TalentManagementController extends Controller
             abort(403, 'Akses ditolak.');
         }
 
+        $plan->loadMissing(['pegawai', 'jabatanTarget']);
+        $planId = $plan->id;
+        $pegawaiNama = $plan->pegawai?->nama ?? '-';
+        $jabatanNama = $plan->jabatanTarget?->nama_jabatan ?? '-';
+
         $plan->delete();
+        Cache::forget('total_succession_plans');
+
+        ActivityLoggerService::logDelete(
+            'SuccessionPlan',
+            $planId,
+            "Menghapus/membatalkan nominasi suksesi #{$planId} ({$pegawaiNama} -> {$jabatanNama})"
+        );
 
         return back()->with('success', 'Nominasi kandidat suksesi berhasil dihapus.');
     }
@@ -850,8 +943,20 @@ class TalentManagementController extends Controller
         ]);
 
         foreach ($years as $y) {
-            \Illuminate\Support\Facades\Cache::forget("talent_summary_{$y}");
+            Cache::forget("talent_summary_{$y}");
         }
+
+        ActivityLoggerService::log(
+            'sidang_komite_tetapkan',
+            'Penetapan Sidang Komite Talenta: ' . count($validated['mapping_ids']) . " kandidat diubah statusnya menjadi '{$validated['status_validasi']}'",
+            'TalentMapping',
+            null,
+            [
+                'mapping_ids_count' => count($validated['mapping_ids']),
+                'tahun_list'        => $years->values()->all(),
+                'status_validasi'   => $validated['status_validasi'],
+            ]
+        );
 
         return back()->with('success', count($validated['mapping_ids']) . " kandidat talent pool berhasil diperbarui statusnya menjadi '{$validated['status_validasi']}'.");
     }

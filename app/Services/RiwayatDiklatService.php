@@ -107,7 +107,7 @@ class RiwayatDiklatService
                 try {
                     $pegawai = Pegawai::find($data['pegawai_id']);
                     if ($pegawai) {
-                        app(TalentScoringService::class)->calculatePegawaiTalent($pegawai);
+                        app(TalentScoringService::class)->syncIfEligibleAsn($pegawai);
                     }
                 } catch (\Throwable $e) {
                     // Ignore talent scoring sync errors
@@ -164,7 +164,7 @@ class RiwayatDiklatService
                 try {
                     $pegawai = Pegawai::find($pegawaiId);
                     if ($pegawai) {
-                        app(TalentScoringService::class)->calculatePegawaiTalent($pegawai);
+                        app(TalentScoringService::class)->syncIfEligibleAsn($pegawai);
                     }
                 } catch (\Throwable $e) {
                     // Ignore talent scoring sync errors
@@ -203,7 +203,7 @@ class RiwayatDiklatService
                 try {
                     $pegawai = Pegawai::find($pegawaiId);
                     if ($pegawai) {
-                        app(TalentScoringService::class)->calculatePegawaiTalent($pegawai);
+                        app(TalentScoringService::class)->syncIfEligibleAsn($pegawai);
                     }
                 } catch (\Throwable $e) {
                     // Ignore talent scoring sync errors

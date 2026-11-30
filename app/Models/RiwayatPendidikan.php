@@ -23,6 +23,25 @@ class RiwayatPendidikan extends Model
         'ijazah'
     ];
 
+    protected static function booted(): void
+    {
+        static::created(function (RiwayatPendidikan $riwayat) {
+            \App\Services\TalentScoringService::syncByPegawaiId((int) ($riwayat->pegawai_id ?? 0));
+        });
+
+        static::updated(function (RiwayatPendidikan $riwayat) {
+            \App\Services\TalentScoringService::syncOnModelUpdated($riwayat, [
+                'pegawai_id',
+                'jenjang',
+                'tahun_lulus',
+            ]);
+        });
+
+        static::deleted(function (RiwayatPendidikan $riwayat) {
+            \App\Services\TalentScoringService::syncByPegawaiId((int) ($riwayat->pegawai_id ?? 0));
+        });
+    }
+
     public function pegawai()
     {
         return $this->belongsTo(Pegawai::class, 'pegawai_id');

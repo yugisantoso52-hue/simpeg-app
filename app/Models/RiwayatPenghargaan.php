@@ -28,6 +28,26 @@ class RiwayatPenghargaan extends Model
         'tanggal_terima' => 'date',
     ];
 
+    protected static function booted(): void
+    {
+        static::created(function (RiwayatPenghargaan $riwayat) {
+            \App\Services\TalentScoringService::syncByPegawaiId((int) ($riwayat->pegawai_id ?? 0));
+        });
+
+        static::updated(function (RiwayatPenghargaan $riwayat) {
+            \App\Services\TalentScoringService::syncOnModelUpdated($riwayat, [
+                'pegawai_id',
+                'nama_penghargaan',
+                'jenis_penghargaan',
+                'tanggal_terima',
+            ]);
+        });
+
+        static::deleted(function (RiwayatPenghargaan $riwayat) {
+            \App\Services\TalentScoringService::syncByPegawaiId((int) ($riwayat->pegawai_id ?? 0));
+        });
+    }
+
     public function pegawai(): BelongsTo
     {
         return $this->belongsTo(Pegawai::class, 'pegawai_id');

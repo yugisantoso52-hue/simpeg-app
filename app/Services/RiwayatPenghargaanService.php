@@ -59,7 +59,7 @@ class RiwayatPenghargaanService
             $pegawai = Pegawai::find($data['pegawai_id']);
             if ($pegawai) {
                 try {
-                    app(TalentScoringService::class)->calculatePegawaiTalent($pegawai);
+                    app(TalentScoringService::class)->syncIfEligibleAsn($pegawai);
                 } catch (\Throwable $e) {
                     // Ignore talent scoring sync errors
                 }
@@ -93,7 +93,7 @@ class RiwayatPenghargaanService
         $pegawai = Pegawai::find($pegawaiId);
         if ($pegawai) {
             try {
-                app(TalentScoringService::class)->calculatePegawaiTalent($pegawai);
+                app(TalentScoringService::class)->syncIfEligibleAsn($pegawai);
             } catch (\Throwable $e) {
                 // Ignore talent scoring sync errors
             }
@@ -118,7 +118,7 @@ class RiwayatPenghargaanService
             try {
                 $pegawai = Pegawai::find($pegawaiId);
                 if ($pegawai) {
-                    app(TalentScoringService::class)->calculatePegawaiTalent($pegawai);
+                    app(TalentScoringService::class)->syncIfEligibleAsn($pegawai);
                 }
             } catch (\Throwable $e) {
                 // Ignore talent scoring sync errors

@@ -86,6 +86,13 @@
             </div>
         @endif
 
+        @if(session('error'))
+            <div class="p-4 rounded-xl bg-rose-50 border border-rose-200 text-rose-800 text-sm flex items-center gap-3">
+                <span class="text-xl">⚠️</span>
+                <span>{{ session('error') }}</span>
+            </div>
+        @endif
+
         {{-- Filter & Statistik --}}
         <x-enterprise.stat-grid :cols="4">
             <x-enterprise.stat-card
@@ -250,9 +257,26 @@
                                                         <span class="font-bold text-slate-900">#{{ $plan->peringkat_prioritas }} {{ $plan->pegawai->nama }}</span>
                                                         <span class="text-[10px] text-slate-500 block">Fit: <b>{{ $plan->match_score }}%</b> &bull; {{ $plan->status_kesiapan }}</span>
                                                     </div>
-                                                    <span class="px-2 py-0.2 rounded-full text-[9px] font-bold shrink-0 {{ $plan->kesiapan_badge_class }}">
-                                                        {{ $plan->status_nominasi }}
-                                                    </span>
+                                                    <div class="flex items-center gap-1.5 shrink-0">
+                                                        <span class="px-2 py-0.2 rounded-full text-[9px] font-bold shrink-0 {{ $plan->isDitetapkanPpk() ? 'bg-emerald-100 text-emerald-800 border border-emerald-300' : $plan->kesiapan_badge_class }}">
+                                                            {{ $plan->status_nominasi }}
+                                                        </span>
+                                                        @if(Auth::user()->canManageTalentManagement() && $plan->isDitetapkanPpk())
+                                                            @php($executionBlockReason = $plan->getExecutionBlockReason())
+                                                            @if(!$executionBlockReason)
+                                                                <a href="{{ route('mutasi-pegawai.create', ['succession_plan_id' => $plan->id]) }}"
+                                                                   class="px-2 py-0.5 rounded text-[9px] font-bold bg-emerald-600 hover:bg-emerald-700 text-white shadow-xs transition"
+                                                                   title="Proses Mutasi / Pelantikan Kandidat">
+                                                                    🏛️ Proses Mutasi / Pelantikan
+                                                                </a>
+                                                            @else
+                                                                <span class="px-2 py-0.5 rounded text-[9px] font-semibold bg-slate-200 text-slate-600 cursor-help"
+                                                                      title="{{ $executionBlockReason }}">
+                                                                    🔒 Tertahan
+                                                                </span>
+                                                            @endif
+                                                        @endif
+                                                    </div>
                                                 </div>
                                             @endforeach
                                         </div>

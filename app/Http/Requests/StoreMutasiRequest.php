@@ -21,15 +21,16 @@ class StoreMutasiRequest extends FormRequest
     public function rules(): array
     {
         return [
-            'pegawai_id'      => ['required', 'exists:pegawai,id'],
-            'unit_lama_id'    => ['required', 'exists:unit_kerja,id'],
-            'unit_baru_id'    => ['required', 'exists:unit_kerja,id'],
-            'jabatan_lama_id' => ['required', 'exists:jabatan,id'],
-            'jabatan_baru_id' => ['required', 'exists:jabatan,id'],
-            'tmt'             => ['required', 'date'],
-            'nomor_sk'        => ['nullable', 'string', 'max:100'],
-            'file_sk'         => ['nullable', 'file', 'mimes:pdf,jpg,jpeg,png', 'max:2048'],
-            'keterangan'      => ['nullable', 'string', 'max:255'],
+            'pegawai_id'         => ['required', 'exists:pegawai,id'],
+            'unit_lama_id'       => ['required_without:succession_plan_id', 'nullable', 'exists:unit_kerja,id'],
+            'unit_baru_id'       => ['required', 'exists:unit_kerja,id'],
+            'jabatan_lama_id'    => ['required_without:succession_plan_id', 'nullable', 'exists:jabatan,id'],
+            'jabatan_baru_id'    => ['required', 'exists:jabatan,id'],
+            'tmt'                => ['required', 'date'],
+            'nomor_sk'           => ['nullable', 'string', 'max:100'],
+            'file_sk'            => ['nullable', 'file', 'mimes:pdf,jpg,jpeg,png', 'max:2048'],
+            'keterangan'         => ['nullable', 'string', 'max:255'],
+            'succession_plan_id' => ['nullable', 'integer', 'exists:succession_plans,id'],
         ];
     }
 

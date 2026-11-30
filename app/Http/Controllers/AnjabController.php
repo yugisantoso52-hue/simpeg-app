@@ -6,8 +6,10 @@ use App\Models\AnalisisJabatan;
 use App\Models\Jabatan;
 use App\Models\StandarKompetensiJabatan;
 use App\Models\UnitKerja;
+use App\Services\ActivityLoggerService;
 use Illuminate\Foundation\Auth\Access\AuthorizesRequests;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Gate;
 use Illuminate\Support\Facades\Storage;
 
@@ -169,9 +171,23 @@ class AnjabController extends Controller
 
         $validated['wajib_diklat_kepemimpinan'] = $request->boolean('wajib_diklat_kepemimpinan');
 
-        StandarKompetensiJabatan::updateOrCreate(
+        $skj = StandarKompetensiJabatan::updateOrCreate(
             ['jabatan_id' => $jabatan->id],
             $validated
+        );
+
+        ActivityLoggerService::log(
+            $skj->wasRecentlyCreated ? 'create_skj' : 'update_skj',
+            ($skj->wasRecentlyCreated ? 'Menetapkan' : 'Memperbarui') . " Standar Kompetensi Jabatan (SKJ) untuk {$jabatan->nama_jabatan}",
+            'StandarKompetensiJabatan',
+            $skj->id,
+            [
+                'jabatan_id'           => $jabatan->id,
+                'kategori_jabatan_asn' => $skj->kategori_jabatan_asn,
+                'min_pendidikan'       => $skj->min_pendidikan,
+                'min_pangkat_pns'      => $skj->min_pangkat_pns,
+                'min_skor_asesmen'     => $skj->min_skor_asesmen,
+            ]
         );
 
         return redirect()->route('anjab.skj.index')
@@ -232,7 +248,20 @@ class AnjabController extends Controller
             ]);
         }
 
-        \Illuminate\Support\Facades\Cache::forget('dashboard_abk_summary_v2');
+        Cache::forget('dashboard_abk_summary_v2');
+
+        $anjab->loadMissing('jabatan');
+        ActivityLoggerService::logCreate(
+            'AnalisisJabatan',
+            $anjab->id,
+            "Membuat dokumen Analisis Jabatan untuk {$anjab->jabatan?->nama_jabatan}",
+            [
+                'jabatan_id'    => $anjab->jabatan_id,
+                'unit_kerja_id' => $anjab->unit_kerja_id,
+                'kelas_jabatan' => $anjab->kelas_jabatan,
+                'status'        => $anjab->status,
+            ]
+        );
 
         return redirect()->route('anjab.show', $anjab)->with('success', 'Dokumen Analisis Jabatan berhasil disimpan.');
     }
@@ -277,6 +306,12 @@ class AnjabController extends Controller
             'status'                 => 'required|in:draft,disetujui',
         ]);
 
+        $oldData = [
+            'unit_kerja_id' => $anjab->unit_kerja_id,
+            'kelas_jabatan' => $anjab->kelas_jabatan,
+            'status'        => $anjab->status,
+        ];
+
         $anjab->update($validated);
 
         if ($request->filled('kelas_jabatan')) {
@@ -285,7 +320,20 @@ class AnjabController extends Controller
             ]);
         }
 
-        \Illuminate\Support\Facades\Cache::forget('dashboard_abk_summary_v2');
+        Cache::forget('dashboard_abk_summary_v2');
+
+        $anjab->loadMissing('jabatan');
+        ActivityLoggerService::logUpdate(
+            'AnalisisJabatan',
+            $anjab->id,
+            "Memperbarui dokumen Analisis Jabatan {$anjab->jabatan?->nama_jabatan}",
+            $oldData,
+            [
+                'unit_kerja_id' => $anjab->unit_kerja_id,
+                'kelas_jabatan' => $anjab->kelas_jabatan,
+                'status'        => $anjab->status,
+            ]
+        );
 
         return redirect()->route('anjab.show', $anjab)->with('success', 'Dokumen Analisis Jabatan berhasil diperbarui.');
     }
@@ -294,8 +342,18 @@ class AnjabController extends Controller
     {
         Gate::authorize('canManageAnjabAbk');
 
+        $anjabId = $anjab->id;
+        $namaJabatan = $anjab->jabatan?->nama_jabatan ?? 'Jabatan';
+
         $anjab->delete();
-        \Illuminate\Support\Facades\Cache::forget('dashboard_abk_summary_v2');
+        Cache::forget('dashboard_abk_summary_v2');
+
+        ActivityLoggerService::logDelete(
+            'AnalisisJabatan',
+            $anjabId,
+            "Menghapus dokumen Analisis Jabatan #{$anjabId} ({$namaJabatan})"
+        );
+
         return redirect()->route('anjab.index')->with('success', 'Dokumen Analisis Jabatan berhasil dihapus.');
     }
 
@@ -319,6 +377,7 @@ class AnjabController extends Controller
 
         $action = $request->input('action', 'setujui');
         $namaJabatan = $anjab->jabatan->nama_jabatan ?? 'Jabatan';
+        $oldStatus = $anjab->status;
 
         if ($action === 'setujui') {
             $anjab->update(['status' => 'disetujui']);
@@ -327,6 +386,17 @@ class AnjabController extends Controller
             $anjab->update(['status' => 'draft']);
             $msg = "Status Dokumen Anjab {$namaJabatan} berhasil dikembalikan ke status Draft.";
         }
+
+        ActivityLoggerService::log(
+            'verifikasi_anjab',
+            $msg,
+            'AnalisisJabatan',
+            $anjab->id,
+            [
+                'old' => ['status' => $oldStatus],
+                'new' => ['status' => $anjab->status, 'action' => $action],
+            ]
+        );
 
         return back()->with('success', $msg);
     }
@@ -348,6 +418,13 @@ class AnjabController extends Controller
                 Storage::disk('public')->delete($anjab->file_dokumen);
             }
             $anjab->update(['file_dokumen' => $path]);
+
+            ActivityLoggerService::logUpload(
+                'AnalisisJabatan',
+                $anjab->id,
+                'file_dokumen',
+                basename($path)
+            );
         }
 
         return back()->with('success', 'Dokumen pendukung Analisis Jabatan berhasil diunggah.');
@@ -390,6 +467,11 @@ class AnjabController extends Controller
 
         $kelasJabatan = self::konversiNilaiKeKelas($totalNilai);
 
+        $oldFes = [
+            'fes_total_poin' => $anjab->fes_total_poin,
+            'kelas_jabatan'  => $anjab->kelas_jabatan,
+        ];
+
         $anjab->update([
             'fes_faktor_1'     => $validated['faktor_1'],
             'fes_faktor_2'     => $validated['faktor_2'],
@@ -411,7 +493,19 @@ class AnjabController extends Controller
             ]);
         }
 
-        \Illuminate\Support\Facades\Cache::forget('dashboard_abk_summary_v2');
+        Cache::forget('dashboard_abk_summary_v2');
+
+        $anjab->loadMissing('jabatan');
+        ActivityLoggerService::logUpdate(
+            'AnalisisJabatan',
+            $anjab->id,
+            "Evaluasi Jabatan FES {$anjab->jabatan?->nama_jabatan}: Total {$totalNilai} poin -> Kelas {$kelasJabatan}",
+            $oldFes,
+            [
+                'fes_total_poin' => $totalNilai,
+                'kelas_jabatan'  => $kelasJabatan,
+            ]
+        );
 
         return redirect()->route('anjab.show', $anjab)
             ->with('success', "Evaluasi jabatan berhasil disimpan! Total Nilai Jabatan: {$totalNilai} -> Ditetapkan Kelas Jabatan: Grade {$kelasJabatan}.");

@@ -4,15 +4,19 @@ namespace App\Http\Controllers;
 
 use App\Models\MutasiPegawai;
 use App\Models\Pegawai;
+use App\Models\SuccessionPlan;
 use App\Models\UnitKerja;
 use App\Models\Jabatan;
 use App\Http\Requests\StoreMutasiRequest;
 use App\Http\Requests\UpdateMutasiRequest; // Menggunakan UpdateMutasiRequest baru
+use App\Services\ActivityLoggerService;
 use App\Services\PegawaiStorageService;
 use App\Traits\AuthorizesRiwayatOwner;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Str;
 
 class MutasiPegawaiController extends Controller
 {
@@ -32,7 +36,7 @@ class MutasiPegawaiController extends Controller
         return view('mutasi-pegawai.index', compact('data'));
     }
 
-    public function create()
+    public function create(Request $request)
     {
         $pegawai = Pegawai::orderByRaw("CASE WHEN status_pegawai = 'Aktif' THEN 0 ELSE 1 END")->orderBy('nama')->get();
         $unitKerja = UnitKerja::orderBy('urutan')->orderBy('nama_unit')->get();
@@ -51,14 +55,81 @@ class MutasiPegawaiController extends Controller
             WHEN kelompok_jabatan = 'Pelaksana & Administrasi' THEN 12
             ELSE 13 END, kelas_jabatan DESC, nama_jabatan ASC")->get();
 
-        return view('mutasi-pegawai.create', compact('pegawai', 'unitKerja', 'jabatan'));
+        $successionPlan = null;
+        $prefill = [];
+
+        if ($request->filled('succession_plan_id')) {
+            $successionPlan = SuccessionPlan::with([
+                'pegawai.unitKerja',
+                'pegawai.jabatan',
+                'jabatanTarget.unitKerja',
+            ])->findOrFail($request->integer('succession_plan_id'));
+
+            if ($blockReason = $successionPlan->getExecutionBlockReason()) {
+                return redirect()
+                    ->route('manajemen-talenta.suksesi.jabatan', [
+                        'jabatan' => $successionPlan->jabatan_target_id,
+                        'tahun'   => $successionPlan->tahun,
+                    ])
+                    ->with('error', $blockReason);
+            }
+
+            $kandidat = $successionPlan->pegawai;
+            $prefill = [
+                'succession_plan_id' => $successionPlan->id,
+                'pegawai_id'         => $successionPlan->pegawai_id,
+                'unit_lama_id'       => $kandidat?->unit_kerja_id,
+                'unit_lama_nama'     => $kandidat?->unitKerja?->nama_unit ?? '-',
+                'jabatan_lama_id'    => $kandidat?->jabatan_id,
+                'jabatan_lama_nama'  => $kandidat?->jabatan?->nama_jabatan ?? '-',
+                'unit_baru_id'       => $successionPlan->resolveTargetUnitKerjaId(),
+                'jabatan_baru_id'    => $successionPlan->jabatan_target_id,
+                'tmt'                => now()->toDateString(),
+                'keterangan'         => Str::limit(
+                    "Pelantikan/Mutasi Suksesi #{$successionPlan->id} ({$successionPlan->status_nominasi} {$successionPlan->tahun}) ke {$successionPlan->jabatanTarget?->nama_jabatan}",
+                    245,
+                    ''
+                ),
+            ];
+        }
+
+        return view('mutasi-pegawai.create', compact('pegawai', 'unitKerja', 'jabatan', 'successionPlan', 'prefill'));
     }
 
     public function store(StoreMutasiRequest $request)
     {
         try {
-            DB::transaction(function () use ($request) {
-                
+            $result = DB::transaction(function () use ($request) {
+                $pegawai = Pegawai::with(['unitKerja', 'jabatan'])->findOrFail($request->pegawai_id);
+
+                $successionPlan = null;
+                if ($request->filled('succession_plan_id')) {
+                    $successionPlan = SuccessionPlan::with(['pegawai', 'jabatanTarget'])
+                        ->lockForUpdate()
+                        ->findOrFail($request->integer('succession_plan_id'));
+
+                    if ((int) $successionPlan->pegawai_id !== (int) $pegawai->id) {
+                        throw new \RuntimeException('Pegawai pada formulir tidak sesuai dengan kandidat pada rencana suksesi.');
+                    }
+
+                    if ($blockReason = $successionPlan->getExecutionBlockReason()) {
+                        throw new \RuntimeException($blockReason);
+                    }
+                }
+
+                $unitLamaId = $request->unit_lama_id ?: $pegawai->unit_kerja_id;
+                $jabatanLamaId = $request->jabatan_lama_id ?: $pegawai->jabatan_id;
+
+                $keterangan = trim((string) $request->keterangan);
+                if ($successionPlan) {
+                    $tag = "Suksesi #{$successionPlan->id}";
+                    if ($keterangan === '') {
+                        $keterangan = "Pelantikan/Mutasi {$tag} ({$successionPlan->status_nominasi})";
+                    } elseif (! str_contains($keterangan, $tag)) {
+                        $keterangan = Str::limit("[{$tag}] {$keterangan}", 255, '');
+                    }
+                }
+
                 $file = null;
                 if ($request->hasFile('file_sk')) {
                     $file = PegawaiStorageService::store(
@@ -70,24 +141,22 @@ class MutasiPegawaiController extends Controller
                 }
 
                 // 1. Simpan Log Riwayat Mutasi
-                MutasiPegawai::create([
+                $mutasi = MutasiPegawai::create([
                     'pegawai_id'       => $request->pegawai_id,
-                    'unit_lama_id'     => $request->unit_lama_id,
+                    'unit_lama_id'     => $unitLamaId,
                     'unit_baru_id'     => $request->unit_baru_id,
-                    'jabatan_lama_id'  => $request->jabatan_lama_id,
+                    'jabatan_lama_id'  => $jabatanLamaId,
                     'jabatan_baru_id'  => $request->jabatan_baru_id,
                     'tmt'              => $request->tmt,
                     'nomor_sk'         => $request->nomor_sk,
                     'file_sk'          => $file,
-                    'keterangan'       => $request->keterangan,
+                    'keterangan'       => $keterangan !== '' ? $keterangan : null,
                 ]);
 
                 // 2. Sinkronkan ke RiwayatJabatan & master tabel Pegawai
-                $pegawai = Pegawai::findOrFail($request->pegawai_id);
-
                 \App\Models\RiwayatJabatan::where('pegawai_id', $pegawai->id)
                     ->whereIn('status', ['aktif', 'Aktif'])
-                    ->update(['status' => 'Tidak Aktif']);
+                    ->update(['status' => 'nonaktif']);
 
                 \App\Models\RiwayatJabatan::create([
                     'pegawai_id'    => $pegawai->id,
@@ -97,7 +166,7 @@ class MutasiPegawaiController extends Controller
                     'nomor_sk'      => $request->nomor_sk,
                     'file_sk'       => $file,
                     'status'        => 'Aktif',
-                    'keterangan'    => $request->keterangan ?: 'Sinkronisasi otomatis dari Mutasi Pegawai',
+                    'keterangan'    => $keterangan !== '' ? $keterangan : 'Sinkronisasi otomatis dari Mutasi Pegawai',
                 ]);
 
                 $pegawai->update([
@@ -105,20 +174,58 @@ class MutasiPegawaiController extends Controller
                     'jabatan_id'    => $request->jabatan_baru_id,
                 ]);
 
+                if ($successionPlan) {
+                    $jejakEksekusi = '[Dieksekusi Mutasi/Pelantikan #' . $mutasi->id . ' pd ' . now()->format('d/m/Y H:i')
+                        . ($request->nomor_sk ? ', SK: ' . $request->nomor_sk : '') . ']';
+                    $successionPlan->update([
+                        'catatan_komite' => trim(($successionPlan->catatan_komite ? $successionPlan->catatan_komite . "\n" : '') . $jejakEksekusi),
+                    ]);
+                }
+
                 app(\App\Services\PegawaiService::class)->syncPegawaiFromHistories($pegawai->fresh());
 
-                \Illuminate\Support\Facades\Cache::forget('dashboard_abk_summary_v2');
-                \Illuminate\Support\Facades\Cache::forget('dashboard_statistics');
-                \Illuminate\Support\Facades\Cache::forget('dashboard_grafik_unit');
+                Cache::forget('dashboard_abk_summary_v2');
+                Cache::forget('dashboard_statistics');
+                Cache::forget('dashboard_grafik_unit');
+                Cache::forget('total_succession_plans');
+                Cache::forget('talent_summary_' . date('Y'));
 
                 if ($request->hasFile('file_sk')) {
                     app(\App\Services\GoogleDriveGasService::class)->uploadDokumen($pegawai, $request->file('file_sk'), 'SK_MUTASI', '02_RIWAYAT_SK', 'Riwayat Mutasi Pegawai');
                 }
+
+                return [
+                    'mutasi'          => $mutasi->load(['jabatanBaru', 'unitBaru']),
+                    'pegawai'         => $pegawai,
+                    'succession_plan' => $successionPlan,
+                    'unit_lama_id'    => $unitLamaId,
+                    'jabatan_lama_id' => $jabatanLamaId,
+                ];
             });
+
+            $mutasi = $result['mutasi'];
+            $pegawai = $result['pegawai'];
+            $sumberLog = $result['succession_plan'] ? " dari Rencana Suksesi #{$result['succession_plan']->id}" : '';
+
+            ActivityLoggerService::logCreate(
+                'MutasiPegawai',
+                $mutasi->id,
+                "Proses mutasi/pelantikan pegawai {$pegawai->nama} ke {$mutasi->jabatanBaru?->nama_jabatan} ({$mutasi->unitBaru?->nama_unit}){$sumberLog}",
+                [
+                    'pegawai_id'         => $pegawai->id,
+                    'jabatan_lama_id'    => $result['jabatan_lama_id'],
+                    'jabatan_baru_id'    => $mutasi->jabatan_baru_id,
+                    'unit_lama_id'       => $result['unit_lama_id'],
+                    'unit_baru_id'       => $mutasi->unit_baru_id,
+                    'tmt'                => $mutasi->tmt,
+                    'nomor_sk'           => $mutasi->nomor_sk,
+                    'succession_plan_id' => $result['succession_plan']?->id,
+                ]
+            );
 
             return redirect()
                 ->route('mutasi-pegawai.index')
-                ->with('success', 'Mutasi pegawai berhasil disimpan dan data pegawai disinkronkan.');
+                ->with('success', 'Mutasi/pelantikan pegawai berhasil disimpan dan data kepegawaian disinkronkan.');
 
         } catch (\Exception $e) {
             return redirect()
@@ -161,9 +268,16 @@ class MutasiPegawaiController extends Controller
     public function update(UpdateMutasiRequest $request, string $id)
     {
         try {
-            DB::transaction(function () use ($request, $id) {
+            $logPayload = DB::transaction(function () use ($request, $id) {
                 $mutasi = MutasiPegawai::findOrFail($id);
                 $this->authorizeOwnerOrAdmin($mutasi);
+
+                $oldData = [
+                    'jabatan_baru_id' => $mutasi->jabatan_baru_id,
+                    'unit_baru_id'    => $mutasi->unit_baru_id,
+                    'tmt'             => $mutasi->tmt,
+                    'nomor_sk'        => $mutasi->nomor_sk,
+                ];
 
                 $file = $mutasi->file_sk;
 
@@ -197,7 +311,7 @@ class MutasiPegawaiController extends Controller
 
                 \App\Models\RiwayatJabatan::where('pegawai_id', $pegawai->id)
                     ->whereIn('status', ['aktif', 'Aktif'])
-                    ->update(['status' => 'Tidak Aktif']);
+                    ->update(['status' => 'nonaktif']);
 
                 \App\Models\RiwayatJabatan::updateOrCreate(
                     [
@@ -221,14 +335,36 @@ class MutasiPegawaiController extends Controller
 
                 app(\App\Services\PegawaiService::class)->syncPegawaiFromHistories($pegawai->fresh());
 
-                \Illuminate\Support\Facades\Cache::forget('dashboard_abk_summary_v2');
-                \Illuminate\Support\Facades\Cache::forget('dashboard_statistics');
-                \Illuminate\Support\Facades\Cache::forget('dashboard_grafik_unit');
+                Cache::forget('dashboard_abk_summary_v2');
+                Cache::forget('dashboard_statistics');
+                Cache::forget('dashboard_grafik_unit');
+                Cache::forget('total_succession_plans');
+                Cache::forget('talent_summary_' . date('Y'));
 
                 if ($request->hasFile('file_sk')) {
                     app(\App\Services\GoogleDriveGasService::class)->uploadDokumen($pegawai, $request->file('file_sk'), 'SK_MUTASI', '02_RIWAYAT_SK', 'Update Riwayat Mutasi Pegawai');
                 }
+
+                return [
+                    'mutasi_id' => $mutasi->id,
+                    'pegawai'   => $pegawai,
+                    'old'       => $oldData,
+                    'new'       => [
+                        'jabatan_baru_id' => $mutasi->jabatan_baru_id,
+                        'unit_baru_id'    => $mutasi->unit_baru_id,
+                        'tmt'             => $mutasi->tmt,
+                        'nomor_sk'        => $mutasi->nomor_sk,
+                    ],
+                ];
             });
+
+            ActivityLoggerService::logUpdate(
+                'MutasiPegawai',
+                $logPayload['mutasi_id'],
+                "Memperbarui data mutasi/pelantikan pegawai {$logPayload['pegawai']->nama}",
+                $logPayload['old'],
+                $logPayload['new']
+            );
 
             return redirect()
                 ->route('mutasi-pegawai.index')
@@ -244,12 +380,14 @@ class MutasiPegawaiController extends Controller
     public function destroy(string $id)
     {
         try {
-            DB::transaction(function () use ($id) {
+            $logPayload = DB::transaction(function () use ($id) {
                 $mutasi = MutasiPegawai::findOrFail($id);
                 $this->authorizeOwnerOrAdmin($mutasi);
 
                 // Kembalikan posisi unit kerja dan jabatan pegawai ke "Unit Lama" & "Jabatan Lama" sebelum dihapus
                 $pegawai = Pegawai::findOrFail($mutasi->pegawai_id);
+                $mutasiId = $mutasi->id;
+                $pegawaiNama = $pegawai->nama;
 
                 // Hapus riwayat jabatan yang dibuat dari mutasi ini (jika ada) & aktifkan kembali jabatan sebelumnya
                 \App\Models\RiwayatJabatan::where('pegawai_id', $pegawai->id)
@@ -274,16 +412,26 @@ class MutasiPegawaiController extends Controller
 
                 app(\App\Services\PegawaiService::class)->syncPegawaiFromHistories($pegawai->fresh());
 
-                \Illuminate\Support\Facades\Cache::forget('dashboard_abk_summary_v2');
-                \Illuminate\Support\Facades\Cache::forget('dashboard_statistics');
-                \Illuminate\Support\Facades\Cache::forget('dashboard_grafik_unit');
+                Cache::forget('dashboard_abk_summary_v2');
+                Cache::forget('dashboard_statistics');
+                Cache::forget('dashboard_grafik_unit');
+                Cache::forget('total_succession_plans');
+                Cache::forget('talent_summary_' . date('Y'));
 
                 if ($mutasi->file_sk) {
                     PegawaiStorageService::delete($mutasi->file_sk);
                 }
 
                 $mutasi->delete();
+
+                return ['mutasi_id' => $mutasiId, 'pegawai_nama' => $pegawaiNama];
             });
+
+            ActivityLoggerService::logDelete(
+                'MutasiPegawai',
+                $logPayload['mutasi_id'],
+                "Menghapus data mutasi/pelantikan #{$logPayload['mutasi_id']} ({$logPayload['pegawai_nama']}) dan mengembalikan posisi ke unit asal"
+            );
 
             return redirect()
                 ->route('mutasi-pegawai.index')
