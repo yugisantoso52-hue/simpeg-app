@@ -98,24 +98,27 @@ class AnalyticsController extends Controller
         $retirementRadar = $this->analyticsService->getRetirementProjections();
         $staffComposition = $this->analyticsService->getStaffComposition();
 
-        // Anjab & ABK Kebutuhan Formasi vs Bezetting
-        $allAnjabs = \App\Models\AnalisisJabatan::with(['jabatan', 'unitKerja'])->get();
+        // Anjab & ABK Kebutuhan Formasi vs Bezetting (diselaraskan dengan Dashboard & ABK)
+        $allAnjabs = \App\Models\AnalisisJabatan::with(['jabatan', 'unitKerja', 'uraianTugas'])->get();
         $totalKebutuhanFormasi = $allAnjabs->sum(fn($a) => $a->formasi_pembulatan);
         $totalBezetting = $allAnjabs->sum(fn($a) => $a->bezetting);
-        $defisitJabatan = $allAnjabs->filter(fn($a) => ($a->bezetting - $a->formasi_pembulatan) < 0)->values();
-        $surplusJabatan = $allAnjabs->filter(fn($a) => ($a->bezetting - $a->formasi_pembulatan) > 0)->values();
-        $idealJabatan = $allAnjabs->filter(fn($a) => ($a->bezetting - $a->formasi_pembulatan) == 0)->values();
+        $defisitJabatan = $allAnjabs->filter(fn($a) => $a->is_abk_calculated && $a->selisih_formasi < 0)->values();
+        $surplusJabatan = $allAnjabs->filter(fn($a) => $a->is_abk_calculated && $a->selisih_formasi > 0)->values();
+        $idealJabatan = $allAnjabs->filter(fn($a) => $a->is_abk_calculated && $a->selisih_formasi === 0)->values();
 
-        // Data Talenta
-        $tahunTalenta = date('Y');
-        $talentMappings = \App\Models\TalentMapping::where('tahun', $tahunTalenta)->get();
+        // Data Talenta (hanya ASN Aktif + batas Talent Pool terpusat)
+        $tahunTalenta = (int) date('Y');
+        $baseTalentQuery = fn (int $yr) => \App\Models\TalentMapping::where('tahun', $yr)
+            ->whereHas('pegawai', fn ($q) => $q->where('status_pegawai', 'Aktif')->hanyaAsn());
+
+        $talentMappings = $baseTalentQuery($tahunTalenta)->get();
         if ($talentMappings->isEmpty()) {
             $latestYear = \App\Models\TalentMapping::max('tahun') ?? $tahunTalenta;
-            $talentMappings = \App\Models\TalentMapping::where('tahun', $latestYear)->get();
-            $tahunTalenta = $latestYear;
+            $tahunTalenta = (int) $latestYear;
+            $talentMappings = $baseTalentQuery($tahunTalenta)->get();
         }
 
-        $talentPoolCount = $talentMappings->whereIn('kuadran_box', [7, 8, 9])->count();
+        $talentPoolCount = $talentMappings->whereIn('kuadran_box', \App\Services\TalentScoringService::TALENT_POOL_BOXES)->count();
         $talentMiddleCount = $talentMappings->whereIn('kuadran_box', [4, 5, 6])->count();
         $talentLowCount = $talentMappings->whereIn('kuadran_box', [1, 2, 3])->count();
         $talentTotal = $talentMappings->count();

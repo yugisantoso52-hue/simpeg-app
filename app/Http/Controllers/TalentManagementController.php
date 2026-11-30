@@ -153,7 +153,11 @@ class TalentManagementController extends Controller
             ->first();
 
         if (!$mapping) {
-            $mapping = $this->scoringService->calculatePegawaiTalent($pegawai, $tahun);
+            $mapping = $this->scoringService->syncIfEligibleAsn($pegawai, $tahun);
+            if (!$mapping) {
+                return redirect()->route('manajemen-talenta.index', ['tahun' => $tahun])
+                    ->with('error', "Pegawai {$pegawai->nama} bukan ASN aktif sehingga tidak termasuk populasi Matriks 9-Kotak Talenta ASN.");
+            }
         }
 
         // Riwayat pemetaan tahun-tahun lainnya
@@ -237,7 +241,7 @@ class TalentManagementController extends Controller
         }
 
         if (!$pegawai && $canSelectPegawai) {
-            $pegawai = Pegawai::where('status_pegawai', 'Aktif')->orderBy('nama')->first();
+            $pegawai = Pegawai::where('status_pegawai', 'Aktif')->hanyaAsn()->orderBy('nama')->first();
         }
 
         if (!$pegawai) {
@@ -251,7 +255,11 @@ class TalentManagementController extends Controller
             ->first();
 
         if (!$mapping) {
-            $mapping = $this->scoringService->calculatePegawaiTalent($pegawai, $tahun);
+            $mapping = $this->scoringService->syncIfEligibleAsn($pegawai, $tahun);
+            if (!$mapping) {
+                return redirect()->route('dashboard')
+                    ->with('error', 'Pemetaan Talenta 9-Box hanya tersedia untuk pegawai ASN aktif (PNS & PPPK).');
+            }
         }
 
         $historyMappings = TalentMapping::where('pegawai_id', $pegawai->id)
@@ -266,7 +274,7 @@ class TalentManagementController extends Controller
         $diklatRecords = $pegawai->riwayatDiklat()->orderBy('tanggal_selesai', 'desc')->take(5)->get();
 
         $pegawaiList = $canSelectPegawai
-            ? Pegawai::where('status_pegawai', 'Aktif')->orderBy('nama')->get(['id', 'nama', 'nip', 'gelar_depan', 'gelar_belakang'])
+            ? Pegawai::where('status_pegawai', 'Aktif')->hanyaAsn()->orderBy('nama')->get(['id', 'nama', 'nip', 'gelar_depan', 'gelar_belakang'])
             : collect();
 
         return view('talent.my-talent', compact('pegawai', 'mapping', 'tahun', 'historyMappings', 'assessments', 'skpRecords', 'diklatRecords', 'canSelectPegawai', 'pegawaiList'));
@@ -310,6 +318,7 @@ class TalentManagementController extends Controller
         }
 
         $pegawais = Pegawai::where('status_pegawai', 'Aktif')
+            ->hanyaAsn()
             ->orderBy('nama')
             ->get(['id', 'nip', 'nama', 'gelar_depan', 'gelar_belakang']);
 
@@ -845,7 +854,11 @@ class TalentManagementController extends Controller
 
         $mapping = TalentMapping::where('pegawai_id', $pegawai->id)->where('tahun', $tahun)->first();
         if (!$mapping) {
-            $mapping = $this->scoringService->calculatePegawaiTalent($pegawai, $tahun);
+            $mapping = $this->scoringService->syncIfEligibleAsn($pegawai, $tahun);
+            if (!$mapping) {
+                return redirect()->route('manajemen-talenta.idp.index', ['tahun' => $tahun])
+                    ->with('error', "Pegawai {$pegawai->nama} bukan ASN aktif sehingga tidak termasuk populasi IDP & Matriks 9-Kotak Talenta ASN.");
+            }
         }
 
         $totalJp = $this->scoringService->getTotalJpForYear($pegawai, $tahun);

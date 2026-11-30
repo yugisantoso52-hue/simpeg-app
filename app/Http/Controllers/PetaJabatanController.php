@@ -93,8 +93,11 @@ class PetaJabatanController extends Controller
         $pensiun1Thn = 0;
         foreach ($jabatan->pegawai as $peg) {
             $tglPensiun = $peg->tanggal_pensiun_calculated;
-            if ($tglPensiun && $now->diffInMonths($tglPensiun, false) <= 12) {
-                $pensiun1Thn++;
+            if ($tglPensiun) {
+                $sisaBulan = (int) $now->diffInMonths($tglPensiun, false);
+                if ($sisaBulan <= 12 && $sisaBulan >= -6) {
+                    $pensiun1Thn++;
+                }
             }
         }
 

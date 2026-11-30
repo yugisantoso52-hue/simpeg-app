@@ -424,7 +424,7 @@
                 @if(Auth::user()->canManageAnjabAbk())
                     <x-dropdown-link :href="route('anjab.create')" class="flex items-center gap-2">
                         <x-icon name="plus" class="w-4 h-4 text-emerald-600 shrink-0" />
-                        <span>+ Tambah Dokumen Anjab Baru</span>
+                        <span>Tambah Dokumen Anjab Baru</span>
                     </x-dropdown-link>
                 @endif
                 <div class="border-t border-slate-100 my-1"></div>

@@ -309,7 +309,7 @@ class SatyalancanaController extends Controller
                 ]);
 
                 try {
-                    app(\App\Services\TalentScoringService::class)->calculatePegawaiTalent($usulan->pegawai->fresh());
+                    app(\App\Services\TalentScoringService::class)->syncIfEligibleAsn($usulan->pegawai->fresh());
                 } catch (\Throwable $e) {
                     // Ignore talent scoring sync errors
                 }

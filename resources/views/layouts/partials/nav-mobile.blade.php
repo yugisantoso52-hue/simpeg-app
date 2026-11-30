@@ -405,7 +405,7 @@
                     @if(Auth::user()->canManageAnjabAbk())
                         <x-responsive-nav-link :href="route('anjab.create')" class="flex items-center gap-2 text-xs rounded-lg">
                             <x-icon name="plus" class="w-3.5 h-3.5 text-emerald-600" />
-                            <span>+ Tambah Dokumen Anjab Baru</span>
+                            <span>Tambah Dokumen Anjab Baru</span>
                         </x-responsive-nav-link>
                     @endif
                 @endif

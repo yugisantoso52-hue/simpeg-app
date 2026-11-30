@@ -88,7 +88,9 @@ class JabatanController extends Controller
             $validated['kode_jabatan'] = 'JAB-' . strtoupper(substr(uniqid(), -6));
         }
 
-        Jabatan::create($validated);
+        $jabatan = Jabatan::create($validated);
+
+        \App\Models\StandarKompetensiJabatan::ensureDefaultForJabatan($jabatan);
 
         \Illuminate\Support\Facades\Cache::forget('dashboard_abk_summary_v2');
         \Illuminate\Support\Facades\Cache::forget('dashboard_statistics');
@@ -149,6 +151,7 @@ class JabatanController extends Controller
 
             \Illuminate\Support\Facades\Cache::forget('dashboard_abk_summary_v2');
             \Illuminate\Support\Facades\Cache::forget('dashboard_statistics');
+            \Illuminate\Support\Facades\Cache::forget('total_succession_plans');
         } catch (\Illuminate\Database\QueryException $e) {
             if ($e->getCode() == 23000) {
                 return redirect()->back()
@@ -171,6 +174,7 @@ class JabatanController extends Controller
 
             \Illuminate\Support\Facades\Cache::forget('dashboard_abk_summary_v2');
             \Illuminate\Support\Facades\Cache::forget('dashboard_statistics');
+            \Illuminate\Support\Facades\Cache::forget('total_succession_plans');
 
             return redirect()
                 ->route('jabatan.index')

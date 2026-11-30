@@ -79,7 +79,7 @@ class KpService
             if ($freshPegawai) {
                 app(PegawaiService::class)->syncPegawaiFromHistories($freshPegawai);
                 try {
-                    app(TalentScoringService::class)->calculatePegawaiTalent($freshPegawai->fresh());
+                    app(TalentScoringService::class)->syncIfEligibleAsn($freshPegawai->fresh());
                 } catch (\Throwable $e) {
                     // Ignore talent scoring sync errors
                 }

@@ -349,7 +349,7 @@ class LogbookService
             try {
                 if ($logbook->pegawai) {
                     $tahun = $logbook->tanggal ? (int) Carbon::parse($logbook->tanggal)->format('Y') : (int) date('Y');
-                    app(TalentScoringService::class)->calculatePegawaiTalent($logbook->pegawai, $tahun);
+                    app(TalentScoringService::class)->syncIfEligibleAsn($logbook->pegawai, $tahun);
                 }
             } catch (\Throwable $e) {
                 // Ignore talent scoring sync errors
@@ -389,7 +389,7 @@ class LogbookService
             try {
                 $uniquePegawais = $logbooks->pluck('pegawai')->filter()->unique('id');
                 foreach ($uniquePegawais as $pegawai) {
-                    app(TalentScoringService::class)->calculatePegawaiTalent($pegawai);
+                    app(TalentScoringService::class)->syncIfEligibleAsn($pegawai);
                 }
             } catch (\Throwable $e) {
                 // Ignore talent scoring sync errors

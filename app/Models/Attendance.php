@@ -66,6 +66,50 @@ class Attendance extends Model
         ];
     }
 
+    protected static function booted(): void
+    {
+        $syncTalentForAttendance = function (Attendance $attendance, ?int $overrideUserId = null): void {
+            $userId = $overrideUserId ?? $attendance->user_id;
+            if (! $userId) {
+                return;
+            }
+
+            $pegawaiId = ($overrideUserId === null && $attendance->relationLoaded('user'))
+                ? $attendance->user?->pegawai_id
+                : User::whereKey($userId)->value('pegawai_id');
+
+            if (! $pegawaiId) {
+                return;
+            }
+
+            $year = $attendance->attendance_date
+                ? (int) \Carbon\Carbon::parse($attendance->attendance_date)->format('Y')
+                : (int) date('Y');
+
+            \App\Services\TalentScoringService::syncByPegawaiId((int) $pegawaiId, $year);
+        };
+
+        static::created(function (Attendance $attendance) use ($syncTalentForAttendance) {
+            $syncTalentForAttendance($attendance);
+        });
+
+        static::updated(function (Attendance $attendance) use ($syncTalentForAttendance) {
+            if (! $attendance->wasChanged(['user_id', 'attendance_date', 'status'])) {
+                return;
+            }
+
+            if ($attendance->wasChanged('user_id') && $attendance->getOriginal('user_id')) {
+                $syncTalentForAttendance($attendance, (int) $attendance->getOriginal('user_id'));
+            }
+
+            $syncTalentForAttendance($attendance);
+        });
+
+        static::deleted(function (Attendance $attendance) use ($syncTalentForAttendance) {
+            $syncTalentForAttendance($attendance);
+        });
+    }
+
     public function user(): BelongsTo
     {
         return $this->belongsTo(User::class, 'user_id');

@@ -334,19 +334,19 @@ class ExecutiveAnalyticsService
             $gelarDepan = strtoupper(trim((string)$d->gelar_depan));
             $gelarBelakang = strtoupper(trim((string)$d->gelar_belakang));
 
-            $hasS3 = $pends->filter(fn($p) => str_contains(strtoupper($p->tingkat_pendidikan ?? ''), 'S3') || str_contains(strtoupper($p->tingkat_pendidikan ?? ''), 'DOKTOR'))->isNotEmpty()
+            $hasS3 = $pends->filter(fn($p) => str_contains(strtoupper(($p->jenjang ?? $p->tingkat_pendidikan ?? '') ?? ''), 'S3') || str_contains(strtoupper(($p->jenjang ?? $p->tingkat_pendidikan ?? '') ?? ''), 'DOKTOR'))->isNotEmpty()
                 || str_contains($pendStr, 'S3')
                 || str_contains($pendStr, 'DOKTOR')
                 || str_contains($gelarDepan, 'DR.')
                 || str_contains($gelarDepan, 'DR ')
                 || str_contains($gelarBelakang, 'PH.D');
 
-            $hasSpesialis = $pends->filter(fn($p) => str_contains(strtoupper($p->tingkat_pendidikan ?? ''), 'SP') || str_contains(strtoupper($p->tingkat_pendidikan ?? ''), 'SPESIALIS'))->isNotEmpty()
+            $hasSpesialis = $pends->filter(fn($p) => str_contains(strtoupper(($p->jenjang ?? $p->tingkat_pendidikan ?? '') ?? ''), 'SP') || str_contains(strtoupper(($p->jenjang ?? $p->tingkat_pendidikan ?? '') ?? ''), 'SPESIALIS'))->isNotEmpty()
                 || str_contains($pendStr, 'SP-')
                 || str_contains($pendStr, 'SP.')
                 || str_contains($pendStr, 'SPESIALIS');
 
-            $hasS2 = $pends->filter(fn($p) => str_contains(strtoupper($p->tingkat_pendidikan ?? ''), 'S2') || str_contains(strtoupper($p->tingkat_pendidikan ?? ''), 'MAGISTER'))->isNotEmpty()
+            $hasS2 = $pends->filter(fn($p) => str_contains(strtoupper(($p->jenjang ?? $p->tingkat_pendidikan ?? '') ?? ''), 'S2') || str_contains(strtoupper(($p->jenjang ?? $p->tingkat_pendidikan ?? '') ?? ''), 'MAGISTER'))->isNotEmpty()
                 || str_contains($pendStr, 'S2')
                 || str_contains($pendStr, 'MAGISTER')
                 || str_contains($gelarBelakang, 'M.')

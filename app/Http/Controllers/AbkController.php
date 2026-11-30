@@ -223,7 +223,8 @@ class AbkController extends Controller
 
         // Hitung proyeksi pensiun per jabatan & simulasi usulan formasi
         $simulationData = $anjabs->map(function ($anjab) use ($now) {
-            $pegawais = $anjab->jabatan?->pegawai ?? collect();
+            $pegawais = ($anjab->jabatan?->pegawai ?? collect())
+                ->when($anjab->unit_kerja_id, fn ($c) => $c->where('unit_kerja_id', $anjab->unit_kerja_id));
             
             $pensiun1Thn = 0;
             $pensiun3Thn = 0;
