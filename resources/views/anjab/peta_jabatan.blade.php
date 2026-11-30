@@ -313,19 +313,21 @@
             ];
         };
 
-        $formatPegawaiWithSk = function($pegawais, $peranDefault = 'Pejabat') {
+        $formatPegawaiWithSk = function($pegawais, $peranDefault = 'Pejabat', ?callable $peranResolver = null) {
             if (!$pegawais) return collect();
             $collection = $pegawais instanceof \Illuminate\Support\Collection ? $pegawais : collect([$pegawais]);
-            return $collection->filter()->map(function($p) use ($peranDefault) {
+            return $collection->filter()->map(function($p) use ($peranDefault, $peranResolver) {
                 if (is_array($p)) {
+                    $resolved = $peranResolver ? ($peranResolver($p) ?: $peranDefault) : ($p['peran'] ?? $peranDefault);
                     return array_merge([
                         'peran' => $peranDefault,
                         'nomor_sk' => null,
                         'tmt_jabatan' => null,
-                    ], $p);
+                    ], $p, ['peran' => $resolved]);
                 }
                 $namaGelar = trim(($p->gelar_depan ? $p->gelar_depan . ' ' : '') . $p->nama . ($p->gelar_belakang ? ', ' . $p->gelar_belakang : ''));
                 $rJab = method_exists($p, 'riwayatJabatan') ? $p->riwayatJabatan()->whereRaw("LOWER(status) = 'aktif'")->latest('tmt_jabatan')->first() : null;
+                $peran = $peranResolver ? ($peranResolver($p) ?: $peranDefault) : $peranDefault;
                 return [
                     'id'             => $p->id,
                     'nama'           => $p->nama,
@@ -334,7 +336,7 @@
                     'nama_lengkap'   => $namaGelar ?: $p->nama,
                     'nip'            => $p->nip,
                     'foto'           => $p->foto,
-                    'peran'          => $peranDefault,
+                    'peran'          => $peran,
                     'nomor_sk'       => $rJab?->nomor_sk,
                     'tmt_jabatan'    => $rJab?->tmt_jabatan ? $rJab->tmt_jabatan->format('d/m/Y') : null,
                     'keterangan'     => null,
@@ -342,7 +344,7 @@
             })->unique('id')->values();
         };
 
-        $getPejabatByAnjabOrKeywords = function ($anjabObj, array $includeKeywords, array $excludeKeywords = [], string $peranDefault = 'Pejabat', array $kelompokKeywords = []) use ($formatPegawaiWithSk, $kelompokPenugasan) {
+        $getPejabatByAnjabOrKeywords = function ($anjabObj, array $includeKeywords, array $excludeKeywords = [], string $peranDefault = 'Pejabat', array $kelompokKeywords = [], bool $preferCurrentJabatanOnly = false) use ($formatPegawaiWithSk, $kelompokPenugasan) {
             $jabatanId = is_object($anjabObj) ? ($anjabObj->jabatan_id ?? null) : null;
 
             $fromKelompok = collect();
@@ -381,38 +383,81 @@
                 }
             }
 
-            $pegawais = \App\Models\Pegawai::where('status_pegawai', 'Aktif')
-                ->where(function ($main) use ($jabatanId, $includeKeywords, $excludeKeywords) {
-                    if ($jabatanId) {
-                        $main->orWhere('jabatan_id', $jabatanId);
+            $applyIncludeExclude = function ($q) use ($includeKeywords, $excludeKeywords) {
+                $q->where(function ($sq) use ($includeKeywords) {
+                    foreach ($includeKeywords as $kw) {
+                        $sq->orWhere('nama_jabatan', 'like', "%{$kw}%");
                     }
-                    if (!empty($includeKeywords)) {
-                        $main->orWhereHas('jabatan', function ($q) use ($includeKeywords, $excludeKeywords) {
-                            $q->where(function ($sq) use ($includeKeywords) {
-                                foreach ($includeKeywords as $kw) {
-                                    $sq->orWhere('nama_jabatan', 'like', "%{$kw}%");
+                });
+                foreach ($excludeKeywords as $exc) {
+                    $q->where('nama_jabatan', 'not like', "%{$exc}%");
+                }
+            };
+
+            $currentJabatanScope = function ($main) use ($jabatanId, $includeKeywords, $excludeKeywords, $applyIncludeExclude) {
+                if ($jabatanId) {
+                    $main->orWhere(function ($q) use ($jabatanId, $excludeKeywords) {
+                        $q->where('jabatan_id', $jabatanId);
+                        if (!empty($excludeKeywords)) {
+                            $q->whereHas('jabatan', function ($jq) use ($excludeKeywords) {
+                                foreach ($excludeKeywords as $exc) {
+                                    $jq->where('nama_jabatan', 'not like', "%{$exc}%");
                                 }
                             });
-                            foreach ($excludeKeywords as $exc) {
-                                $q->where('nama_jabatan', 'not like', "%{$exc}%");
-                            }
-                        })->orWhereHas('riwayatJabatan', function ($rq) use ($includeKeywords, $excludeKeywords) {
-                            $rq->whereRaw("LOWER(status) = 'aktif'")
-                               ->whereHas('jabatan', function ($q) use ($includeKeywords, $excludeKeywords) {
-                                   $q->where(function ($sq) use ($includeKeywords) {
-                                       foreach ($includeKeywords as $kw) {
-                                           $sq->orWhere('nama_jabatan', 'like', "%{$kw}%");
-                                       }
-                                   });
-                                   foreach ($excludeKeywords as $exc) {
-                                       $q->where('nama_jabatan', 'not like', "%{$exc}%");
-                                   }
-                               });
-                        });
+                        }
+                    });
+                }
+                if (!empty($includeKeywords)) {
+                    $main->orWhereHas('jabatan', $applyIncludeExclude);
+                }
+            };
+
+            $riwayatJabatanScope = function ($main) use ($jabatanId, $includeKeywords, $applyIncludeExclude) {
+                $main->whereHas('riwayatJabatan', function ($rq) use ($jabatanId, $includeKeywords, $applyIncludeExclude) {
+                    $rq->whereRaw("LOWER(status) = 'aktif'")
+                       ->where(function ($rjSub) use ($jabatanId, $includeKeywords, $applyIncludeExclude) {
+                           if ($jabatanId) {
+                               $rjSub->orWhere('jabatan_id', $jabatanId);
+                           }
+                           if (!empty($includeKeywords)) {
+                               $rjSub->orWhereHas('jabatan', $applyIncludeExclude);
+                           }
+                       });
+                });
+            };
+
+            $pegawais = collect();
+            if ($jabatanId || !empty($includeKeywords)) {
+                if ($preferCurrentJabatanOnly) {
+                    $pegawais = \App\Models\Pegawai::where('status_pegawai', 'Aktif')
+                        ->where(function ($main) use ($currentJabatanScope) {
+                            $currentJabatanScope($main);
+                        })
+                        ->orderBy('nama')
+                        ->get(['id', 'nama', 'gelar_depan', 'gelar_belakang', 'nip', 'foto']);
+
+                    if ($pegawais->isEmpty()) {
+                        $pegawais = \App\Models\Pegawai::where('status_pegawai', 'Aktif')
+                            ->where(function ($main) use ($riwayatJabatanScope) {
+                                $riwayatJabatanScope($main);
+                            })
+                            ->orderBy('nama')
+                            ->get(['id', 'nama', 'gelar_depan', 'gelar_belakang', 'nip', 'foto']);
                     }
-                })
-                ->orderBy('nama')
-                ->get(['id', 'nama', 'gelar_depan', 'gelar_belakang', 'nip', 'foto']);
+                } else {
+                    $pegawais = \App\Models\Pegawai::where('status_pegawai', 'Aktif')
+                        ->where(function ($main) use ($currentJabatanScope, $riwayatJabatanScope, $includeKeywords) {
+                            $currentJabatanScope($main);
+                            if (!empty($includeKeywords)) {
+                                $main->orWhere(function ($sub) use ($riwayatJabatanScope) {
+                                    $riwayatJabatanScope($sub);
+                                });
+                            }
+                        })
+                        ->orderBy('nama')
+                        ->get(['id', 'nama', 'gelar_depan', 'gelar_belakang', 'nip', 'foto']);
+                }
+            }
 
             $formattedJab = $formatPegawaiWithSk($pegawais, $peranDefault);
             $pegawaiList = $fromKelompok->concat($formattedJab)->unique('id')->values();
@@ -1335,8 +1380,10 @@
                                     $kabagFormasi = $getPejabatByAnjabOrKeywords(
                                         $kabagAnjab,
                                         ['Kepala Bagian Umum', 'Kabag Umum'],
+                                        ['Wakil', 'Wadek', 'Pokja'],
+                                        'Kepala Bagian Umum',
                                         [],
-                                        'Kepala Bagian Umum'
+                                        true
                                     );
                                     $kabagPejabat = $kabagFormasi->pejabatUtama;
                                     $kabagList = $kabagFormasi->pegawaiList;
@@ -1383,16 +1430,48 @@
 
                                 {{-- 3 Kotak Ka. POKJA --}}
                                 @php
+                                    $excludeStrukturalAtasan = fn ($q) => $q->where(function ($jq) {
+                                        $jq->where('nama_jabatan', 'like', '%Kepala Bagian%')
+                                           ->orWhere('nama_jabatan', 'like', '%Kabag%')
+                                           ->orWhere('nama_jabatan', 'like', '%Dekan%')
+                                           ->orWhere('nama_jabatan', 'like', '%Wakil Dekan%')
+                                           ->orWhere('nama_jabatan', 'like', '%Wadek%');
+                                    });
+
+                                    $isPokjaChair = function ($p): bool {
+                                        $jName = strtolower((string) ($p->jabatan?->nama_jabatan ?? ''));
+                                        if (
+                                            $jName === ''
+                                            || str_contains($jName, 'staff')
+                                            || str_contains($jName, 'staf')
+                                            || str_contains($jName, 'kepala bagian')
+                                            || str_contains($jName, 'kabag')
+                                            || str_contains($jName, 'dekan')
+                                            || str_contains($jName, 'wadek')
+                                        ) {
+                                            return false;
+                                        }
+
+                                        return str_contains($jName, 'ketua pokja')
+                                            || str_contains($jName, 'ka pokja')
+                                            || str_contains($jName, 'ka. pokja')
+                                            || str_contains($jName, 'kepala pokja');
+                                    };
+
                                     // 1. Pokja Akademik
                                     $pokjaAkadFormasi = $getPejabatByAnjabOrKeywords(
                                         $pokjaAkadAnjab,
-                                        ['Ketua Pokja Akademik', 'Ka Pokja Akademik'],
-                                        ['Sarana', 'Staff', 'Staf'],
-                                        'Ketua Pokja Akademik'
+                                        ['Ketua Pokja Akademik', 'Ka Pokja Akademik', 'Ka. Pokja Akademik', 'Kepala Pokja Akademik'],
+                                        ['Sarana', 'Staff', 'Staf', 'Kepala Bagian', 'Kabag'],
+                                        'Ka. Pokja Akademik dan Kemahasiswaan',
+                                        [],
+                                        true
                                     );
                                     $pokjaAkadPejabat = $pokjaAkadFormasi->pejabatUtama;
+                                    $pokjaAkadChairIds = $pokjaAkadFormasi->pegawaiList->pluck('id')->all();
                                     $pokjaAkadListRaw = \App\Models\Pegawai::with('jabatan')
                                         ->where('status_pegawai', 'Aktif')
+                                        ->whereDoesntHave('jabatan', $excludeStrukturalAtasan)
                                         ->where(function ($main) use ($pokjaAkadAnjab) {
                                             if ($pokjaAkadAnjab->jabatan_id) {
                                                 $main->orWhere('jabatan_id', $pokjaAkadAnjab->jabatan_id);
@@ -1410,20 +1489,33 @@
                                         })
                                         ->orderBy('nama')
                                         ->get(['id', 'nama', 'gelar_depan', 'gelar_belakang', 'nip', 'foto', 'jabatan_id']);
-                                    $pokjaAkadList = $pokjaAkadListRaw->sortByDesc(fn($p) => str_contains(strtolower($p->jabatan?->nama_jabatan ?? ''), 'pokja') ? 1 : 0)->values();
+                                    $pokjaAkadList = $pokjaAkadListRaw
+                                        ->sortBy(fn($p) => (($isPokjaChair($p) || in_array($p->id, $pokjaAkadChairIds, true)) ? '0_' : '1_') . strtolower((string) $p->nama))
+                                        ->values();
+                                    $pokjaAkadModalList = $formatPegawaiWithSk(
+                                        $pokjaAkadList,
+                                        'Personil Pokja Akademik',
+                                        fn($p) => ($isPokjaChair($p) || in_array($p->id, $pokjaAkadChairIds, true))
+                                            ? 'Ka. Pokja Akademik dan Kemahasiswaan'
+                                            : ($p->jabatan?->nama_jabatan ?: 'Personil Pokja Akademik')
+                                    );
                                     $pokjaAkadBezetting = max($pokjaAkadFormasi->bezetting, $pokjaAkadAnjab->bezetting);
-                                    $pokjaAkadStatus = $pokjaAkadBezetting >= 1 ? 'Ideal' : 'Kurang 1';
+                                    $pokjaAkadStatus = $pokjaAkadBezetting < 1 ? '🔴 Kurang 1' : ($pokjaAkadBezetting > 1 ? ('🟡 Lebih +' . ($pokjaAkadBezetting - 1)) : '🟢 Ideal');
 
                                     // 2. Pokja Keuangan & Kepegawaian
                                     $pokjaKeuFormasi = $getPejabatByAnjabOrKeywords(
                                         $pokjaKeuAnjab,
-                                        ['Ketua Pokja Keuangan', 'Ka Pokja Keu'],
-                                        ['Staff', 'Staf'],
-                                        'Ketua Pokja Keuangan'
+                                        ['Ketua Pokja Keuangan', 'Ka Pokja Keu', 'Ka. Pokja Keu', 'Kepala Pokja Keu'],
+                                        ['Staff', 'Staf', 'Kepala Bagian', 'Kabag'],
+                                        'Ka. Pokja Keuangan dan Kepegawaian',
+                                        [],
+                                        true
                                     );
                                     $pokjaKeuPejabat = $pokjaKeuFormasi->pejabatUtama;
+                                    $pokjaKeuChairIds = $pokjaKeuFormasi->pegawaiList->pluck('id')->all();
                                     $pokjaKeuListRaw = \App\Models\Pegawai::with('jabatan')
                                         ->where('status_pegawai', 'Aktif')
+                                        ->whereDoesntHave('jabatan', $excludeStrukturalAtasan)
                                         ->where(function ($main) use ($pokjaKeuAnjab) {
                                             if ($pokjaKeuAnjab->jabatan_id) {
                                                 $main->orWhere('jabatan_id', $pokjaKeuAnjab->jabatan_id);
@@ -1438,20 +1530,33 @@
                                         })
                                         ->orderBy('nama')
                                         ->get(['id', 'nama', 'gelar_depan', 'gelar_belakang', 'nip', 'foto', 'jabatan_id']);
-                                    $pokjaKeuList = $pokjaKeuListRaw->sortByDesc(fn($p) => str_contains(strtolower($p->jabatan?->nama_jabatan ?? ''), 'pokja') ? 1 : 0)->values();
+                                    $pokjaKeuList = $pokjaKeuListRaw
+                                        ->sortBy(fn($p) => (($isPokjaChair($p) || in_array($p->id, $pokjaKeuChairIds, true)) ? '0_' : '1_') . strtolower((string) $p->nama))
+                                        ->values();
+                                    $pokjaKeuModalList = $formatPegawaiWithSk(
+                                        $pokjaKeuList,
+                                        'Personil Pokja Keuangan',
+                                        fn($p) => ($isPokjaChair($p) || in_array($p->id, $pokjaKeuChairIds, true))
+                                            ? 'Ka. Pokja Keuangan dan Kepegawaian'
+                                            : ($p->jabatan?->nama_jabatan ?: 'Personil Pokja Keuangan')
+                                    );
                                     $pokjaKeuBezetting = max($pokjaKeuFormasi->bezetting, $pokjaKeuAnjab->bezetting);
-                                    $pokjaKeuStatus = $pokjaKeuBezetting >= 1 ? 'Ideal' : 'Kurang 1';
+                                    $pokjaKeuStatus = $pokjaKeuBezetting < 1 ? '🔴 Kurang 1' : ($pokjaKeuBezetting > 1 ? ('🟡 Lebih +' . ($pokjaKeuBezetting - 1)) : '🟢 Ideal');
 
                                     // 3. Pokja Umum & Sarana Akademik
                                     $pokjaUmumFormasi = $getPejabatByAnjabOrKeywords(
                                         $pokjaUmumAnjab,
-                                        ['Ketua Pokja Umum', 'Ka Pokja Umum'],
-                                        ['Staff', 'Staf'],
-                                        'Ketua Pokja Umum'
+                                        ['Ketua Pokja Umum', 'Ka Pokja Umum', 'Ka. Pokja Umum', 'Kepala Pokja Umum'],
+                                        ['Staff', 'Staf', 'Kepala Bagian', 'Kabag'],
+                                        'Ka. Pokja Umum dan Sarana Akademik',
+                                        [],
+                                        true
                                     );
                                     $pokjaUmumPejabat = $pokjaUmumFormasi->pejabatUtama;
+                                    $pokjaUmumChairIds = $pokjaUmumFormasi->pegawaiList->pluck('id')->all();
                                     $pokjaUmumListRaw = \App\Models\Pegawai::with('jabatan')
                                         ->where('status_pegawai', 'Aktif')
+                                        ->whereDoesntHave('jabatan', $excludeStrukturalAtasan)
                                         ->where(function ($main) use ($pokjaUmumAnjab) {
                                             if ($pokjaUmumAnjab->jabatan_id) {
                                                 $main->orWhere('jabatan_id', $pokjaUmumAnjab->jabatan_id);
@@ -1466,9 +1571,18 @@
                                         })
                                         ->orderBy('nama')
                                         ->get(['id', 'nama', 'gelar_depan', 'gelar_belakang', 'nip', 'foto', 'jabatan_id']);
-                                    $pokjaUmumList = $pokjaUmumListRaw->sortByDesc(fn($p) => str_contains(strtolower($p->jabatan?->nama_jabatan ?? ''), 'pokja') ? 1 : 0)->values();
+                                    $pokjaUmumList = $pokjaUmumListRaw
+                                        ->sortBy(fn($p) => (($isPokjaChair($p) || in_array($p->id, $pokjaUmumChairIds, true)) ? '0_' : '1_') . strtolower((string) $p->nama))
+                                        ->values();
+                                    $pokjaUmumModalList = $formatPegawaiWithSk(
+                                        $pokjaUmumList,
+                                        'Personil Pokja Umum',
+                                        fn($p) => ($isPokjaChair($p) || in_array($p->id, $pokjaUmumChairIds, true))
+                                            ? 'Ka. Pokja Umum dan Sarana Akademik'
+                                            : ($p->jabatan?->nama_jabatan ?: 'Personil Pokja Umum')
+                                    );
                                     $pokjaUmumBezetting = max($pokjaUmumFormasi->bezetting, $pokjaUmumAnjab->bezetting);
-                                    $pokjaUmumStatus = $pokjaUmumBezetting >= 1 ? 'Ideal' : 'Kurang 1';
+                                    $pokjaUmumStatus = $pokjaUmumBezetting < 1 ? '🔴 Kurang 1' : ($pokjaUmumBezetting > 1 ? ('🟡 Lebih +' . ($pokjaUmumBezetting - 1)) : '🟢 Ideal');
                                 @endphp
                                 <div class="w-full space-y-2 mt-1">
                                     {{-- Pokja 1: Akademik & Kemahasiswaan --}}
@@ -1480,7 +1594,7 @@
                                              {{ $pokjaAkadBezetting }},
                                              1,
                                              '{{ $pokjaAkadStatus }}',
-                                             {{ $formatPegawaiWithSk($pokjaAkadList, 'Personil Pokja Akademik') }},
+                                             {{ $pokjaAkadModalList }},
                                              '{{ addslashes($pokjaAkadAnjab->ikhtisar) }}',
                                              '{{ $pokjaAkadAnjab->anjab_url }}',
                                              '{{ $pokjaAkadAnjab->abk_url }}'
@@ -1510,7 +1624,7 @@
                                              {{ $pokjaKeuBezetting }},
                                              1,
                                              '{{ $pokjaKeuStatus }}',
-                                             {{ $formatPegawaiWithSk($pokjaKeuList, 'Personil Pokja Keuangan') }},
+                                             {{ $pokjaKeuModalList }},
                                              '{{ addslashes($pokjaKeuAnjab->ikhtisar) }}',
                                              '{{ $pokjaKeuAnjab->anjab_url }}',
                                              '{{ $pokjaKeuAnjab->abk_url }}'
@@ -1540,7 +1654,7 @@
                                              {{ $pokjaUmumBezetting }},
                                              1,
                                              '{{ $pokjaUmumStatus }}',
-                                             {{ $formatPegawaiWithSk($pokjaUmumList, 'Personil Pokja Umum') }},
+                                             {{ $pokjaUmumModalList }},
                                              '{{ addslashes($pokjaUmumAnjab->ikhtisar) }}',
                                              '{{ $pokjaUmumAnjab->anjab_url }}',
                                              '{{ $pokjaUmumAnjab->abk_url }}'
@@ -1699,7 +1813,8 @@
                         $plpMudaAnjab = $getAnjab('Pranata Laboratorium Pendidikan Ahli Muda', 'ANJAB-PLP-001');
                         $plpTerampilAnjab = $getAnjab('Pranata Laboratorium Pendidikan Terampil', 'ANJAB-PLP-002');
 
-                        $labStaffRaw = \App\Models\Pegawai::where('status_pegawai', 'Aktif')
+                        $labStaffRaw = \App\Models\Pegawai::with('jabatan')
+                            ->where('status_pegawai', 'Aktif')
                             ->whereHas('jabatan', fn($q) =>
                                 $q->where('nama_jabatan', 'like', '%Kepala UPT Laboratorium%')
                                   ->orWhere('nama_jabatan', 'like', '%Kepala Laboratorium%')
@@ -1708,8 +1823,14 @@
                                   ->orWhere('nama_jabatan', 'like', '%PLP%')
                             )
                             ->orderBy('nama')
-                            ->get(['id', 'nama', 'gelar_depan', 'gelar_belakang', 'nip', 'foto']);
-                        $labStaffList = $formatPegawaiWithSk($labStaffRaw, 'PLP / Laboratorium');
+                            ->get(['id', 'nama', 'gelar_depan', 'gelar_belakang', 'nip', 'foto', 'jabatan_id'])
+                            ->sortBy(fn($p) => (str_contains(strtolower((string) ($p->jabatan?->nama_jabatan ?? '')), 'kepala') ? '0_' : '1_') . strtolower((string) $p->nama))
+                            ->values();
+                        $labStaffList = $formatPegawaiWithSk(
+                            $labStaffRaw,
+                            'PLP / Laboratorium',
+                            fn($p) => $p->jabatan?->nama_jabatan ?: 'PLP / Laboratorium'
+                        );
                         $labTotalBezetting = $labStaffList->count();
                         $labTotalKebutuhan = ($kepalaLabAnjab->kebutuhan ?? 0) + ($plpMudaAnjab->kebutuhan ?? 0) + ($plpTerampilAnjab->kebutuhan ?? 0);
                         $labSelisih = $labTotalBezetting - $labTotalKebutuhan;
@@ -1979,7 +2100,7 @@
                 </button>
 
                 <div class="pr-6">
-                    <span class="px-2.5 py-0.5 text-[10px] font-black uppercase rounded bg-blue-100 text-blue-800" x-text="activeNode ? activeNode.subtitle : ''"></span>
+                    <span class="inline-block px-2.5 py-0.5 text-[10px] font-black uppercase rounded bg-blue-100 text-blue-800 leading-snug" x-text="activeNode ? activeNode.subtitle : ''"></span>
                     <h3 class="text-lg font-black text-gray-900 mt-1" x-text="activeNode ? activeNode.title : ''"></h3>
                 </div>
 
@@ -2019,11 +2140,11 @@
                                             </template>
                                         </div>
                                         <div class="flex-1 min-w-0">
-                                            <div class="flex items-center justify-between gap-1">
-                                                <span class="font-bold text-gray-900 truncate" x-text="(p.gelar_depan ? p.gelar_depan + ' ' : '') + (p.nama || p.nama_lengkap || '') + (p.gelar_belakang ? ', ' + p.gelar_belakang : '')"></span>
+                                            <div class="flex flex-wrap items-center justify-between gap-x-2 gap-y-1">
+                                                <span class="font-bold text-gray-900 leading-snug" x-text="(p.gelar_depan ? p.gelar_depan + ' ' : '') + (p.nama || p.nama_lengkap || '') + (p.gelar_belakang ? ', ' + p.gelar_belakang : '')"></span>
                                                 <template x-if="p.peran">
                                                     <span class="px-2 py-0.5 text-[9.5px] font-bold rounded shrink-0"
-                                                          :class="p.peran === 'Koordinator' || p.peran === 'Ketua' || p.peran === 'Pejabat' ? 'bg-amber-100 text-amber-800 border border-amber-300' : 'bg-blue-100 text-blue-800 border border-blue-200'"
+                                                          :class="['Koordinator', 'Ketua', 'Pejabat', 'Dekan'].includes(p.peran) || /^(Ka\.?\s+Pokja|Ketua|Kepala|Wakil Dekan|Sekretaris|Koordinator)/i.test(p.peran || '') ? 'bg-amber-100 text-amber-800 border border-amber-300' : 'bg-blue-100 text-blue-800 border border-blue-200'"
                                                           x-text="p.peran"></span>
                                                 </template>
                                             </div>
