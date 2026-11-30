@@ -210,7 +210,11 @@
                                     {{ $row['bezetting'] }}
                                 </td>
                                 <td class="px-3 py-3 text-center">
-                                    @if($row['selisih'] < 0)
+                                    @if(!$row['anjab']->is_abk_calculated)
+                                        <span class="px-2 py-0.5 rounded-full font-bold text-[10px] bg-slate-100 text-slate-600 border border-slate-300">
+                                            Belum Dihitung ABK
+                                        </span>
+                                    @elseif($row['selisih'] < 0)
                                         <span class="px-2 py-0.5 rounded-full font-bold text-[10px] bg-rose-100 text-rose-800">
                                             Kurang ({{ abs($row['selisih']) }})
                                         </span>

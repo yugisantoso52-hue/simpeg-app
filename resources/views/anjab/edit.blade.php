@@ -71,10 +71,10 @@
                         </div>
                     </div>
 
-                    {{-- Bagian 3: Bahan & Perangkat Kerja --}}
+                    {{-- Bagian 3: Bahan, Perangkat & Hasil Kerja --}}
                     <div class="border-b border-gray-200 pb-4">
-                        <h2 class="text-base font-bold text-gray-900 mb-3">3. Bahan & Perangkat Kerja</h2>
-                        <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
+                        <h2 class="text-base font-bold text-gray-900 mb-3">3. Bahan, Perangkat & Hasil Kerja</h2>
+                        <div class="grid grid-cols-1 md:grid-cols-3 gap-4">
                             <div>
                                 <label class="block text-xs font-bold text-gray-700 uppercase mb-1">Bahan Kerja</label>
                                 <textarea name="bahan_kerja" rows="4" class="w-full text-sm rounded-lg border-gray-300">{{ old('bahan_kerja', $anjab->bahan_kerja) }}</textarea>
@@ -82,6 +82,10 @@
                             <div>
                                 <label class="block text-xs font-bold text-gray-700 uppercase mb-1">Perangkat Kerja</label>
                                 <textarea name="perangkat_kerja" rows="4" class="w-full text-sm rounded-lg border-gray-300">{{ old('perangkat_kerja', $anjab->perangkat_kerja) }}</textarea>
+                            </div>
+                            <div>
+                                <label class="block text-xs font-bold text-gray-700 uppercase mb-1">Hasil Kerja (Output Jabatan)</label>
+                                <textarea name="hasil_kerja" rows="4" class="w-full text-sm rounded-lg border-gray-300">{{ old('hasil_kerja', $anjab->hasil_kerja) }}</textarea>
                             </div>
                         </div>
                     </div>

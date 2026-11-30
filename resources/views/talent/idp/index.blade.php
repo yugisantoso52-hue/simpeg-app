@@ -116,9 +116,16 @@
 
         {{-- Filter & Pencarian --}}
         <div class="bg-white rounded-2xl p-4 border border-gray-200 shadow-sm">
-            <form method="GET" action="{{ route('manajemen-talenta.idp') }}" class="grid grid-cols-1 sm:grid-cols-4 gap-3">
-                <input type="hidden" name="tahun" value="{{ $tahun }}">
-                
+            <form method="GET" action="{{ route('manajemen-talenta.idp') }}" class="grid grid-cols-1 sm:grid-cols-5 gap-3">
+                <div>
+                    <label class="text-[11px] font-bold text-gray-500 block mb-1">Tahun Evaluasi (20 JP):</label>
+                    <select name="tahun" class="w-full text-xs rounded-xl border-gray-300 shadow-sm focus:border-teal-500 focus:ring-teal-500 font-bold text-teal-900">
+                        @foreach(range(date('Y'), date('Y') - 4) as $yr)
+                            <option value="{{ $yr }}" {{ (int) $tahun === (int) $yr ? 'selected' : '' }}>Tahun {{ $yr }}</option>
+                        @endforeach
+                    </select>
+                </div>
+
                 <div>
                     <label class="text-[11px] font-bold text-gray-500 block mb-1">Cari Pegawai:</label>
                     <input type="text" name="search" value="{{ $search }}" placeholder="Nama / NIP pegawai..." class="w-full text-xs rounded-xl border-gray-300 shadow-sm focus:border-teal-500 focus:ring-teal-500">

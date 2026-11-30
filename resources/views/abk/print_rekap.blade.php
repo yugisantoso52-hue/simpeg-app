@@ -150,8 +150,12 @@
                     <td style="text-align: center;">{{ $item->kebutuhan_pegawai }}</td>
                     <td style="text-align: center; font-weight: bold; background: #e0f2fe;">{{ $item->formasi_pembulatan }}</td>
                     <td style="text-align: center; font-weight: bold;">{{ $item->bezetting }}</td>
-                    <td style="text-align: center; font-weight: bold; color: {{ $item->selisih_formasi < 0 ? '#b91c1c' : ($item->selisih_formasi > 0 ? '#b45309' : '#047857') }};">
-                        {{ $item->selisih_formasi > 0 ? '+' : '' }}{{ $item->selisih_formasi }}
+                    <td style="text-align: center; font-weight: bold; color: {{ !$item->is_abk_calculated ? '#64748b' : ($item->selisih_formasi < 0 ? '#b91c1c' : ($item->selisih_formasi > 0 ? '#b45309' : '#047857')) }};">
+                        @if(!$item->is_abk_calculated)
+                            Belum Dihitung ABK
+                        @else
+                            {{ $item->selisih_formasi > 0 ? '+' : '' }}{{ $item->selisih_formasi }}
+                        @endif
                     </td>
                 </tr>
             @empty

@@ -75,13 +75,28 @@ class PetaJabatanController extends Controller
         $jabatan->load([
             'unitKerja',
             'analisisJabatan.uraianTugas',
+            'standarKompetensi',
+            'successionPlans' => function ($q) {
+                $q->where('tahun', (int) date('Y'))->orderBy('peringkat_prioritas');
+            },
             'pegawai' => function ($q) {
                 $q->where('status_pegawai', 'Aktif')
-                  ->select('id', 'nama', 'gelar_depan', 'gelar_belakang', 'nip', 'jabatan_id', 'unit_kerja_id', 'no_hp', 'email', 'foto');
+                  ->select('id', 'nama', 'gelar_depan', 'gelar_belakang', 'nip', 'jabatan_id', 'unit_kerja_id', 'no_hp', 'email', 'foto', 'tanggal_lahir', 'batas_usia_pensiun', 'tanggal_pensiun');
             }
         ]);
 
         $anjab = $jabatan->analisisJabatan;
+        $skj = $jabatan->standarKompetensi;
+
+        // Hitung pegawai yang memasuki BUP <= 12 bulan
+        $now = \Carbon\Carbon::now();
+        $pensiun1Thn = 0;
+        foreach ($jabatan->pegawai as $peg) {
+            $tglPensiun = $peg->tanggal_pensiun_calculated;
+            if ($tglPensiun && $now->diffInMonths($tglPensiun, false) <= 12) {
+                $pensiun1Thn++;
+            }
+        }
 
         // PRIVASI ASN: Sembunyikan kontak pribadi (no_hp, email) jika bukan Administrator/Pimpinan
         $isExecutive = auth()->user()?->canAccessExecutiveKepegawaianMenus();
@@ -93,13 +108,23 @@ class PetaJabatanController extends Controller
             'success'          => true,
             'jabatan'          => $jabatan,
             'bezetting'        => $jabatan->pegawai->count(),
-            'kebutuhan'        => $anjab ? $anjab->formasi_pembulatan : 1,
-            'status_formasi'   => $anjab ? $anjab->status_formasi : 'Belum Ditentukan',
+            'kebutuhan'        => $anjab ? $anjab->formasi_pembulatan : 0,
+            'status_formasi'   => $anjab ? $anjab->status_formasi : 'Belum Ada Anjab',
             'status_color'     => $anjab ? $anjab->status_color : 'gray',
             'total_jam_beban'  => $anjab ? $anjab->total_jam_beban : 0,
             'pegawai_list'     => $jabatan->pegawai,
             'ikhtisar'         => $anjab->ikhtisar_jabatan ?? $jabatan->ikhtisar_jabatan ?? '-',
-            'kualifikasi'      => $anjab->kualifikasi_pendidikan ?? '-',
+            'kualifikasi'      => $anjab->kualifikasi_pendidikan ?? ($skj->min_pendidikan ?? '-'),
+            'skj'              => $skj ? [
+                'kategori_jabatan_asn' => $skj->kategori_jabatan_asn,
+                'level_manajerial'     => $skj->rata_level_manajerial,
+                'level_sosio_kultural' => $skj->lvl_perekat_bangsa,
+                'level_teknis'         => $skj->lvl_teknis,
+                'min_pangkat_pns'      => $skj->min_pangkat_pns,
+                'min_golongan_pppk'    => $skj->min_golongan_pppk,
+            ] : null,
+            'suksesor_count'   => $jabatan->successionPlans->count(),
+            'pensiun_1_thn'    => $pensiun1Thn,
         ]);
     }
 }

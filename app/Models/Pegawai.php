@@ -134,6 +134,7 @@ class Pegawai extends Model
 
         static::saved(function (Pegawai $pegawai) {
             \App\Services\PegawaiCompletenessService::clearCache();
+            \Illuminate\Support\Facades\Cache::forget('dashboard_abk_summary_v2');
             \Illuminate\Support\Facades\Cache::forget('dashboard_statistics');
             \Illuminate\Support\Facades\Cache::forget('dashboard_grafik_golongan');
             \Illuminate\Support\Facades\Cache::forget('dashboard_grafik_pendidikan');
@@ -145,6 +146,7 @@ class Pegawai extends Model
 
         static::deleted(function (Pegawai $pegawai) {
             \App\Services\PegawaiCompletenessService::clearCache();
+            \Illuminate\Support\Facades\Cache::forget('dashboard_abk_summary_v2');
             \Illuminate\Support\Facades\Cache::forget('dashboard_statistics');
             \Illuminate\Support\Facades\Cache::forget('dashboard_grafik_golongan');
             \Illuminate\Support\Facades\Cache::forget('dashboard_grafik_pendidikan');
@@ -896,6 +898,34 @@ class Pegawai extends Model
     public function scopeAsn(Builder $query): Builder
     {
         return $query->where('status_asn', 'ASN');
+    }
+
+    /**
+     * Scope: Filter khusus Pegawai ASN (PNS & PPPK), mengecualikan tenaga PHL / Honorer / Non-ASN
+     */
+    public function scopeHanyaAsn(Builder $query): Builder
+    {
+        return $query->where(function ($q) {
+            $q->whereNull('jenis_pegawai')
+              ->orWhereNotIn('jenis_pegawai', ['PHL', 'Honorer', 'Tenaga Kontrak', 'Pegawai Harian Lepas']);
+        })->where(function ($q) {
+            $q->whereNull('status_asn')
+              ->orWhereNotIn('status_asn', ['Non ASN', 'PHL']);
+        })->where(function ($q) {
+            $q->whereNull('jenis_jabatan')
+              ->orWhere('jenis_jabatan', '!=', 'Tenaga Kontrak');
+        })->where(function ($q) {
+            $q->whereNull('jenis_kontrak')
+              ->orWhere('jenis_kontrak', '');
+        });
+    }
+
+    /**
+     * Cek apakah pegawai adalah ASN (PNS atau PPPK, bukan PHL/Honorer)
+     */
+    public function isAsn(): bool
+    {
+        return $this->kategori_kepegawaian !== 'PHL';
     }
 
     public function scopeNonAsn(Builder $query): Builder

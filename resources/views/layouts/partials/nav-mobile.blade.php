@@ -398,6 +398,10 @@
                         <x-icon name="file-text" class="w-3.5 h-3.5 text-teal-600" />
                         <span>Katalog Dokumen Anjab</span>
                     </x-responsive-nav-link>
+                    <x-responsive-nav-link :href="route('anjab.skj.index')" :active="request()->routeIs('anjab.skj.*')" class="flex items-center gap-2 text-xs rounded-lg">
+                        <x-icon name="shield-check" class="w-3.5 h-3.5 text-indigo-600" />
+                        <span>Standar Kompetensi (SKJ)</span>
+                    </x-responsive-nav-link>
                     @if(Auth::user()->canManageAnjabAbk())
                         <x-responsive-nav-link :href="route('anjab.create')" class="flex items-center gap-2 text-xs rounded-lg">
                             <x-icon name="plus" class="w-3.5 h-3.5 text-emerald-600" />

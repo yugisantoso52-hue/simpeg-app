@@ -469,9 +469,12 @@ Route::middleware(['auth', 'force.password.change'])->group(function () {
         Route::get('/abk/{anjab}/edit', [\App\Http\Controllers\AbkController::class, 'edit'])->name('abk.edit');
         Route::get('/abk/print/rekap', [\App\Http\Controllers\AbkController::class, 'printRekap'])->name('abk.print.rekap');
 
-        // Analisis Jabatan (E-Anjab - 17 Butir PermenPAN-RB No. 1/2020) — Read/Monitoring
+        // Analisis Jabatan (E-Anjab - 17 Butir PermenPAN-RB No. 1/2020 & SKJ PermenPAN-RB No. 38/2017) — Read/Monitoring
         Route::get('/anjab', [\App\Http\Controllers\AnjabController::class, 'index'])->name('anjab.index');
+        Route::get('/anjab/skj', [\App\Http\Controllers\AnjabController::class, 'skjIndex'])->name('anjab.skj.index');
         Route::middleware('can:canManageAnjabAbk')->group(function () {
+            Route::get('/anjab/skj/{jabatan}/edit', [\App\Http\Controllers\AnjabController::class, 'skjEdit'])->name('anjab.skj.edit');
+            Route::put('/anjab/skj/{jabatan}', [\App\Http\Controllers\AnjabController::class, 'skjUpdate'])->name('anjab.skj.update');
             Route::get('/anjab/create', [\App\Http\Controllers\AnjabController::class, 'create'])->name('anjab.create');
             Route::post('/anjab', [\App\Http\Controllers\AnjabController::class, 'store'])->name('anjab.store');
             Route::get('/anjab/{anjab}/edit', [\App\Http\Controllers\AnjabController::class, 'edit'])->name('anjab.edit');

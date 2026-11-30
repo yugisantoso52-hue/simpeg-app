@@ -11,10 +11,40 @@ use App\Models\Attendance;
 use App\Models\Logbook;
 use Carbon\Carbon;
 use Illuminate\Support\Collection;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
 
 class TalentScoringService
 {
+    /**
+     * Konstanta terpusat Kuadran Talent Pool & Kandidat Suksesi (PermenPAN-RB No. 3 Tahun 2020)
+     * Mencakup Kotak 9, 8, dan 7.
+     */
+    public const TALENT_POOL_BOXES = [9, 8, 7];
+
+    /**
+     * Hitung total Jam Pelajaran (JP) diklat pegawai khusus pada 1 tahun evaluasi ($year)
+     * Sesuai PP No. 11/2017 jo. PP No. 17/2020 (Kewajiban & Hak Minimal 20 JP / Tahun).
+     */
+    public function getTotalJpForYear(Pegawai $pegawai, int $year): float
+    {
+        if ($pegawai->relationLoaded('riwayatDiklat')) {
+            return (float) $pegawai->riwayatDiklat->filter(function ($d) use ($year) {
+                return ($d->tanggal_selesai && (int) Carbon::parse($d->tanggal_selesai)->format('Y') === $year)
+                    || ($d->tanggal_mulai && (int) Carbon::parse($d->tanggal_mulai)->format('Y') === $year)
+                    || ($d->tanggal_sertifikat && (int) Carbon::parse($d->tanggal_sertifikat)->format('Y') === $year);
+            })->sum('jumlah_jam');
+        }
+
+        return (float) $pegawai->riwayatDiklat()
+            ->where(function ($q) use ($year) {
+                $q->whereYear('tanggal_selesai', $year)
+                  ->orWhereYear('tanggal_mulai', $year)
+                  ->orWhereYear('tanggal_sertifikat', $year);
+            })
+            ->sum('jumlah_jam');
+    }
+
     /**
      * Hitung dan simpan snapshot evaluasi talenta seorang pegawai untuk tahun tertentu.
      */
@@ -66,6 +96,8 @@ class TalentScoringService
                 'is_suksesi_eligible'         => $boxData['is_suksesi_eligible'],
             ]
         );
+
+        Cache::forget("talent_summary_{$year}");
 
         return $mapping;
     }
@@ -150,15 +182,8 @@ class TalentScoringService
         };
 
         // 2. Pengembangan Kompetensi (PP 11/2017 jo PP 17/2020: Hak 20 JP per tahun)
-        // Hitung total jam diklat dalam 2 tahun terakhir
-        $totalJP = (int) $pegawai->riwayatDiklat()
-            ->where(function ($q) use ($year) {
-                $q->whereYear('tanggal_selesai', $year)
-                  ->orWhereYear('tanggal_mulai', $year)
-                  ->orWhereYear('tanggal_sertifikat', $year)
-                  ->orWhereYear('tanggal_selesai', $year - 1);
-            })
-            ->sum('jumlah_jam');
+        // Hitung total jam diklat khusus pada 1 tahun evaluasi ($year)
+        $totalJP = (int) round($this->getTotalJpForYear($pegawai, $year));
 
         $skorDiklat = match (true) {
             $totalJP >= 20 => 100.00,
@@ -343,7 +368,7 @@ class TalentScoringService
                 'box_name'            => 'Kotak IX: Kinerja Tinggi & Potensi Tinggi',
                 'status_talenta'      => 'Talenta Unggul (Siap Dipromosikan)',
                 'rekomendasi'         => 'Masuk kelompok rencana suksesi (Talent Pool Prioritas 1), promosi jabatan struktural/fungsional target, rotasi pengayaan tugas, program retensi talenta.',
-                'is_suksesi_eligible' => true,
+                'is_suksesi_eligible' => in_array(9, self::TALENT_POOL_BOXES, true),
             ];
         }
 
@@ -354,7 +379,7 @@ class TalentScoringService
                 'box_name'            => 'Kotak VIII: Kinerja Tinggi & Potensi Sedang',
                 'status_talenta'      => 'Kinerja Di Atas Ekspektasi (Suksesi Cadangan)',
                 'rekomendasi'         => 'Masuk kelompok rencana suksesi prioritas 2, pengayaan tugas dan rotasi lintas unit, akselerasi pengembangan kompetensi untuk mendorong potensi ke Kotak IX.',
-                'is_suksesi_eligible' => true,
+                'is_suksesi_eligible' => in_array(8, self::TALENT_POOL_BOXES, true),
             ];
         }
 
@@ -363,9 +388,9 @@ class TalentScoringService
             return [
                 'box_number'          => 7,
                 'box_name'            => 'Kotak VII: Kinerja Tinggi & Potensi Rendah',
-                'status_talenta'      => 'Spesialis / Solid Performer',
-                'rekomendasi'         => 'Dipertahankan pada jabatan saat ini, pengayaan peran teknis, sertifikasi profesi lanjutan, bimbingan berkala, dan apresiasi kinerja.',
-                'is_suksesi_eligible' => false,
+                'status_talenta'      => 'Spesialis / Solid Performer (Talent Pool)',
+                'rekomendasi'         => 'Masuk kelompok rencana suksesi prioritas 3 / spesialis, pengayaan peran teknis, sertifikasi profesi lanjutan, bimbingan berkala, dan apresiasi kinerja.',
+                'is_suksesi_eligible' => in_array(7, self::TALENT_POOL_BOXES, true),
             ];
         }
 
@@ -435,13 +460,19 @@ class TalentScoringService
     }
 
     /**
-     * Hitung evaluasi seluruh pegawai aktif sekaligus (Batch Processing)
+     * Hitung evaluasi seluruh pegawai ASN aktif (PNS & PPPK) sekaligus (Batch Processing)
      */
     public function batchCalculate(?int $year = null, ?int $unitKerjaId = null): array
     {
         $year = $year ?? (int) date('Y');
 
-        $query = Pegawai::where('status_pegawai', 'Aktif');
+        // Bersihkan snapshot lama milik pegawai Non-ASN (PHL/Honorer) jika pernah terhitung sebelumnya
+        $nonAsnIds = Pegawai::phl()->pluck('id');
+        if ($nonAsnIds->isNotEmpty()) {
+            TalentMapping::where('tahun', $year)->whereIn('pegawai_id', $nonAsnIds)->delete();
+        }
+
+        $query = Pegawai::where('status_pegawai', 'Aktif')->hanyaAsn();
         if ($unitKerjaId) {
             $query->where('unit_kerja_id', $unitKerjaId);
         }
@@ -455,6 +486,8 @@ class TalentScoringService
             $this->calculatePegawaiTalent($pegawai, $year);
             $processed++;
         }
+
+        Cache::forget("talent_summary_{$year}");
 
         return [
             'total_pegawai' => $pegawais->count(),
@@ -470,7 +503,8 @@ class TalentScoringService
     {
         $year = $year ?? (int) date('Y');
 
-        $query = TalentMapping::where('tahun', $year);
+        $query = TalentMapping::where('tahun', $year)
+            ->whereHas('pegawai', fn ($q) => $q->where('status_pegawai', 'Aktif')->hanyaAsn());
         if ($unitKerjaId) {
             $query->where('unit_kerja_saat_ini_id', $unitKerjaId);
         }

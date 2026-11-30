@@ -103,6 +103,23 @@
                 />
             </x-enterprise.stat-grid>
 
+            {{-- Info Master Jabatan yang Belum Memiliki Dokumen Anjab --}}
+            @if(isset($jabatanTanpaAnjab) && $jabatanTanpaAnjab->isNotEmpty())
+                <div class="rounded-2xl border border-amber-200 bg-amber-50/70 p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3 text-xs text-amber-900">
+                    <div>
+                        <span class="font-bold">⚠️ Terdapat {{ $jabatanTanpaAnjab->count() }} Master Jabatan yang belum memiliki Dokumen Analisis Jabatan (Anjab):</span>
+                        <span class="text-amber-800 block mt-0.5">
+                            {{ $jabatanTanpaAnjab->take(5)->pluck('nama_jabatan')->implode(', ') }}{{ $jabatanTanpaAnjab->count() > 5 ? ', dll.' : '' }}
+                        </span>
+                    </div>
+                    @if(Auth::user()->canManageAnjabAbk())
+                        <a href="{{ route('anjab.create') }}" class="px-3.5 py-2 rounded-xl bg-amber-600 text-white font-bold hover:bg-amber-700 transition shrink-0 text-center">
+                            + Buat Dokumen Anjab
+                        </a>
+                    @endif
+                </div>
+            @endif
+
             {{-- Filter Unit Kerja --}}
             <div class="bg-white rounded-xl shadow-sm border border-gray-200 p-4">
                 <form method="GET" action="{{ route('abk.index') }}" class="flex flex-col md:flex-row md:items-center justify-between gap-4">
@@ -128,25 +145,28 @@
             @php
                 $canManage = Auth::user()->canManageAnjabAbk();
                 $itemsJson = $anjabs->values()->map(function($item, $index) use ($canManage) {
+                    $isCalculated = $item->is_abk_calculated;
                     return [
-                        'no'            => $index + 1,
-                        'id'            => $item->id,
-                        'nama_jabatan'  => $item->jabatan?->nama_jabatan ?? '-',
-                        'nama_unit'     => $item->unitKerja?->nama_unit ?? 'Fakultas Keperawatan',
-                        'grade'         => $item->kelas_jabatan ?? $item->jabatan?->kelas_jabatan ?? '-',
-                        'butir_count'   => $item->uraianTugas->count(),
-                        'total_jam'     => number_format($item->total_jam_beban, 1),
-                        'kebutuhan_abk' => $item->kebutuhan_pegawai,
-                        'formasi'       => (int) $item->formasi_pembulatan,
-                        'bezetting'     => (int) $item->bezetting,
-                        'selisih'       => (int) $item->selisih_formasi,
-                        'is_defisit'    => $item->selisih_formasi < 0,
-                        'is_ideal'      => $item->selisih_formasi == 0,
-                        'is_lebih'      => $item->selisih_formasi > 0,
-                        'rekomendasi'   => $item->rekomendasi_pengadaan,
-                        'url_edit'      => route('abk.edit', $item),
-                        'url_show'      => route('anjab.show', $item),
-                        'can_manage'    => $canManage,
+                        'no'              => $index + 1,
+                        'id'              => $item->id,
+                        'nama_jabatan'    => $item->jabatan?->nama_jabatan ?? '-',
+                        'nama_unit'       => $item->unitKerja?->nama_unit ?? 'Fakultas Keperawatan',
+                        'grade'           => $item->kelas_jabatan ?? $item->jabatan?->kelas_jabatan ?? '-',
+                        'butir_count'     => $item->uraianTugas->count(),
+                        'total_jam'       => number_format($item->total_jam_beban, 1),
+                        'kebutuhan_abk'   => $item->kebutuhan_pegawai,
+                        'formasi'         => (int) $item->formasi_pembulatan,
+                        'bezetting'       => (int) $item->bezetting,
+                        'selisih'         => (int) $item->selisih_formasi,
+                        'is_calculated'   => $isCalculated,
+                        'is_uncalculated' => !$isCalculated,
+                        'is_defisit'      => $isCalculated && $item->selisih_formasi < 0,
+                        'is_ideal'        => $isCalculated && $item->selisih_formasi == 0,
+                        'is_lebih'        => $isCalculated && $item->selisih_formasi > 0,
+                        'rekomendasi'     => $item->rekomendasi_pengadaan,
+                        'url_edit'        => route('abk.edit', $item),
+                        'url_show'        => route('anjab.show', $item),
+                        'can_manage'      => $canManage,
                     ];
                 })->values()->all();
             @endphp
@@ -177,6 +197,7 @@
                              if (sf === 'defisit') matchStatus = item.is_defisit;
                              if (sf === 'ideal') matchStatus = item.is_ideal;
                              if (sf === 'lebih') matchStatus = item.is_lebih;
+                             if (sf === 'uncalculated') matchStatus = item.is_uncalculated;
                              return matchSearch && matchStatus;
                          });
                      },
@@ -276,6 +297,13 @@
                             <span>🟡 Lebih</span>
                             <span class="opacity-80" x-text="'(' + items.filter(i => i.is_lebih).length + ')'"></span>
                         </button>
+                        <button type="button" x-show="items.filter(i => i.is_uncalculated).length > 0"
+                                @click="statusFilter = 'uncalculated'; currentPage = 1"
+                                :class="statusFilter === 'uncalculated' ? 'bg-slate-600 text-white font-bold shadow-2xs' : 'bg-white text-slate-600 hover:bg-slate-100 border border-slate-300'"
+                                class="px-3 py-1.5 rounded-lg transition flex items-center gap-1">
+                            <span>⚪ Belum Dihitung ABK</span>
+                            <span class="opacity-80" x-text="'(' + items.filter(i => i.is_uncalculated).length + ')'"></span>
+                        </button>
                     </div>
 
                     {{-- Input Pencarian Langsung (Live Search) --}}
@@ -334,9 +362,14 @@
                                     <td class="px-4 py-2.5 text-center font-mono font-black text-blue-900 bg-blue-50/60 text-base" x-text="item.formasi"></td>
                                     <td class="px-4 py-2.5 text-center font-mono font-black text-gray-900 bg-gray-50 text-base" x-text="item.bezetting"></td>
                                     <td class="px-4 py-2.5 text-center font-mono font-bold"
-                                        :class="item.selisih < 0 ? 'text-rose-600' : (item.selisih > 0 ? 'text-amber-600' : 'text-emerald-600')"
-                                        x-text="(item.selisih > 0 ? '+' : '') + item.selisih"></td>
+                                        :class="item.is_uncalculated ? 'text-slate-400' : (item.selisih < 0 ? 'text-rose-600' : (item.selisih > 0 ? 'text-amber-600' : 'text-emerald-600'))"
+                                        x-text="item.is_uncalculated ? '-' : ((item.selisih > 0 ? '+' : '') + item.selisih)"></td>
                                     <td class="px-4 py-2.5 text-center whitespace-nowrap">
+                                        <template x-if="item.is_uncalculated">
+                                            <span class="inline-flex items-center px-2 py-0.5 rounded-full text-xs font-bold bg-slate-100 text-slate-600 border border-slate-300">
+                                                ⚪ Belum Dihitung ABK
+                                            </span>
+                                        </template>
                                         <template x-if="item.is_defisit">
                                             <span class="inline-flex items-center px-2 py-0.5 rounded-full text-xs font-bold bg-rose-100 text-rose-800"
                                                   x-text="'🔴 Kurang ' + Math.abs(item.selisih)"></span>
@@ -352,6 +385,11 @@
                                         </template>
                                     </td>
                                     <td class="px-4 py-2.5 text-center whitespace-nowrap">
+                                        <template x-if="item.is_uncalculated">
+                                            <span class="inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-xs font-semibold bg-slate-50 text-slate-600 border border-slate-200">
+                                                <span>⏳</span> <span x-text="item.rekomendasi"></span>
+                                            </span>
+                                        </template>
                                         <template x-if="item.is_defisit">
                                             <span class="inline-flex items-center gap-1 px-2.5 py-1 rounded-md text-xs font-bold bg-rose-50 text-rose-700 border border-rose-200 shadow-2xs">
                                                 <span>📢</span> <span x-text="item.rekomendasi"></span>

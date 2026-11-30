@@ -79,18 +79,63 @@
                     </div>
                 </div>
 
-                {{-- Card Standar Syarat Kualifikasi Anjab --}}
+                {{-- Card Standar Kompetensi Jabatan (SKJ PermenPAN-RB 38/2017 & Anjab) --}}
+                @php
+                    $skj = $jabatan->standarKompetensi;
+                    $manajerialMeta = \App\Models\StandarKompetensiJabatan::KOMPETENSI_MANAJERIAL_LIST;
+                @endphp
                 <div class="bg-white rounded-2xl shadow-sm border border-gray-200 p-6 space-y-4">
                     <div class="pb-2 border-b border-gray-100 flex items-center justify-between">
-                        <h3 class="text-xs font-black uppercase text-gray-800 tracking-wider">Syarat Kualifikasi (Anjab)</h3>
-                        <span class="text-xs">📜</span>
+                        <div>
+                            <h3 class="text-xs font-black uppercase text-gray-800 tracking-wider">Standar Kompetensi Jabatan (SKJ)</h3>
+                            <span class="text-[10px] text-indigo-600 font-semibold">PermenPAN-RB No. 38/2017 &amp; UU No. 20/2023</span>
+                        </div>
+                        @can('canManageAnjabAbk')
+                            <a href="{{ route('anjab.skj.edit', $jabatan->id) }}" class="text-[11px] font-bold text-indigo-600 hover:underline">✏️ Atur SKJ</a>
+                        @endcan
                     </div>
 
-                    <div class="space-y-3 text-xs">
+                    @if($skj)
+                        <div class="p-3 rounded-xl bg-indigo-50/60 border border-indigo-200 text-xs space-y-1.5">
+                            <div class="font-bold text-indigo-950">{{ $skj->kategori_jabatan_asn }}</div>
+                            <div class="grid grid-cols-2 gap-1.5 text-[11px] text-gray-700 pt-1">
+                                <div>🎓 Min. Pendidikan: <b>{{ $skj->min_pendidikan }}</b></div>
+                                <div>🏅 PNS: <b>{{ $skj->min_pangkat_pns }}</b> | PPPK: <b>{{ $skj->min_golongan_pppk }}</b></div>
+                                @if($skj->min_jafung_dosen)
+                                    <div class="col-span-2">👨‍🏫 Syarat Jafung Dosen: <b class="text-purple-800">Minimal {{ $skj->min_jafung_dosen }}</b></div>
+                                @endif
+                                @if($skj->wajib_diklat_kepemimpinan)
+                                    <div class="col-span-2 text-amber-800 font-semibold">📜 Wajib Diklat Kepemimpinan (PKP/PKA/PIM)</div>
+                                @endif
+                            </div>
+                        </div>
+
+                        <div class="space-y-1.5">
+                            <div class="text-[10px] font-bold uppercase text-gray-500">Target Level Kompetensi (Skala 1–5):</div>
+                            <div class="grid grid-cols-2 gap-1.5 text-[11px]">
+                                @foreach($manajerialMeta as $col => $m)
+                                    <div class="px-2.5 py-1.5 rounded-lg bg-slate-50 border border-slate-200 flex items-center justify-between">
+                                        <span class="truncate pr-1 text-gray-700">{{ $m['nama'] }}</span>
+                                        <span class="font-mono font-bold text-indigo-700">Lv.{{ $skj->$col }}</span>
+                                    </div>
+                                @endforeach
+                                <div class="px-2.5 py-1.5 rounded-lg bg-teal-50 border border-teal-200 flex items-center justify-between">
+                                    <span class="truncate pr-1 text-teal-900 font-semibold">Sosio-Kultural</span>
+                                    <span class="font-mono font-bold text-teal-800">Lv.{{ $skj->lvl_perekat_bangsa }}</span>
+                                </div>
+                                <div class="px-2.5 py-1.5 rounded-lg bg-blue-50 border border-blue-200 flex items-center justify-between">
+                                    <span class="truncate pr-1 text-blue-900 font-semibold">Teknis Bidang</span>
+                                    <span class="font-mono font-bold text-blue-800">Lv.{{ $skj->lvl_teknis }}</span>
+                                </div>
+                            </div>
+                        </div>
+                    @endif
+
+                    <div class="space-y-3 text-xs pt-2 border-t border-gray-100">
                         <div class="p-3 rounded-xl bg-slate-50 border border-slate-200">
-                            <span class="font-bold text-gray-700 block mb-0.5">🎓 Kualifikasi Pendidikan</span>
+                            <span class="font-bold text-gray-700 block mb-0.5">🎓 Kualifikasi Pendidikan (Anjab)</span>
                             <p class="text-gray-600 leading-relaxed text-[11px]">
-                                {{ $anjab->kualifikasi_pendidikan ?? 'Sesuai rumpun ilmu keperawatan / kesehatan / manajemen' }}
+                                {{ $anjab->kualifikasi_pendidikan ?? ($skj->min_pendidikan ?? 'Sesuai rumpun ilmu keperawatan / kesehatan / manajemen') }}
                             </p>
                         </div>
 
@@ -102,9 +147,9 @@
                         </div>
 
                         <div class="p-3 rounded-xl bg-slate-50 border border-slate-200">
-                            <span class="font-bold text-gray-700 block mb-0.5">💼 Kualifikasi Pengalaman</span>
+                            <span class="font-bold text-gray-700 block mb-0.5">💼 Kualifikasi Pengalaman &amp; Teknis</span>
                             <p class="text-gray-600 leading-relaxed text-[11px]">
-                                {{ $anjab->kualifikasi_pengalaman ?? 'Memiliki pengalaman di bidang tugas terkait minimal 2-3 tahun' }}
+                                {{ $anjab->kualifikasi_pengalaman ?? ($skj->indikator_kompetensi_teknis ?? 'Memiliki pengalaman di bidang tugas terkait minimal 2-3 tahun') }}
                             </p>
                         </div>
                     </div>

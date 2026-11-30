@@ -69,7 +69,8 @@ class TalentManagementController extends Controller
         $onlySuksesi = $request->boolean('only_suksesi');
 
         $query = TalentMapping::with(['pegawai.unitKerja', 'pegawai.jabatan', 'pegawai.golongan'])
-            ->where('tahun', $tahun);
+            ->where('tahun', $tahun)
+            ->whereHas('pegawai', fn ($q) => $q->where('status_pegawai', 'Aktif')->hanyaAsn());
 
         if ($unitKerjaId) {
             $query->where('unit_kerja_saat_ini_id', $unitKerjaId);
@@ -186,6 +187,8 @@ class TalentManagementController extends Controller
             'validated_by'        => $user->id,
             'validated_at'        => now(),
         ]);
+
+        \Illuminate\Support\Facades\Cache::forget("talent_summary_" . (int) $request->input('tahun'));
 
         return back()->with('success', 'Status validasi Komite Talenta berhasil disimpan.');
     }
@@ -319,10 +322,16 @@ class TalentManagementController extends Controller
 
         $assessment = TalentAssessment::create($validated);
 
-        // Langsung refresh nilai talenta pegawai untuk tahun asesmen tersebut
+        // Langsung refresh nilai talenta pegawai untuk tahun asesmen tersebut & tahun berjalan
         $pegawai = Pegawai::findOrFail($validated['pegawai_id']);
         $year = (int) date('Y', strtotime($validated['tanggal_asesmen']));
         $this->scoringService->calculatePegawaiTalent($pegawai, $year);
+        \Illuminate\Support\Facades\Cache::forget("talent_summary_{$year}");
+        $currentYear = (int) date('Y');
+        if ($currentYear !== $year) {
+            $this->scoringService->calculatePegawaiTalent($pegawai, $currentYear);
+            \Illuminate\Support\Facades\Cache::forget("talent_summary_{$currentYear}");
+        }
 
         return redirect()->route('manajemen-talenta.asesmen.index')
             ->with('success', 'Data hasil asesmen berhasil disimpan dan posisi talenta pegawai telah dikalkulasi ulang.');
@@ -350,6 +359,12 @@ class TalentManagementController extends Controller
         // Refresh kalkulasi
         if ($pegawai) {
             $this->scoringService->calculatePegawaiTalent($pegawai, $year);
+            \Illuminate\Support\Facades\Cache::forget("talent_summary_{$year}");
+            $currentYear = (int) date('Y');
+            if ($currentYear !== $year) {
+                $this->scoringService->calculatePegawaiTalent($pegawai, $currentYear);
+                \Illuminate\Support\Facades\Cache::forget("talent_summary_{$currentYear}");
+            }
         }
 
         return back()->with('success', 'Data asesmen berhasil dihapus.');
@@ -367,21 +382,82 @@ class TalentManagementController extends Controller
 
         $tahun = (int) ($request->input('tahun', date('Y')));
         $unitKerjaId = $request->input('unit_kerja_id');
+        $prioritas = $request->input('prioritas'); // 'kritis', 'pensiun', 'lowong'
 
-        // Daftar Jabatan di Fakultas (Terutama Jabatan Struktural / Pimpinan / Pokja / Koorprodi)
-        $queryJabatan = Jabatan::with(['unitKerja', 'analisisJabatan', 'pegawai' => function ($q) {
-            $q->where('status_pegawai', 'Aktif');
-        }, 'successionPlans' => function ($q) use ($tahun) {
-            $q->where('tahun', $tahun)->with('pegawai.golongan');
-        }]);
+        // Daftar Jabatan di Fakultas beserta Anjab, SKJ, Inkumben, dan Rencana Suksesi
+        $queryJabatan = Jabatan::with([
+            'unitKerja',
+            'analisisJabatan.uraianTugas',
+            'standarKompetensi',
+            'pegawai' => function ($q) {
+                $q->where('status_pegawai', 'Aktif')->with('golongan');
+            },
+            'successionPlans' => function ($q) use ($tahun) {
+                $q->where('tahun', $tahun)->with('pegawai.golongan');
+            },
+        ]);
 
         if ($unitKerjaId) {
             $queryJabatan->where('unit_kerja_id', $unitKerjaId);
         }
 
-        $jabatansAll = $queryJabatan->get()->sortBy(function ($j) {
-            return $j->hierarchy_order;
+        $now = \Carbon\Carbon::now();
+        $jabatansAll = $queryJabatan->get()->map(function ($jab) use ($now) {
+            $anjab = $jab->analisisJabatan;
+            $bezetting = $jab->pegawai->count();
+            $kebutuhan = ($anjab && $anjab->is_abk_calculated) ? $anjab->formasi_pembulatan : 1;
+            $selisihAbk = ($anjab && $anjab->is_abk_calculated) ? ($bezetting - $kebutuhan) : 0;
+
+            $pensiun1Thn = 0;
+            $pensiun3Thn = 0;
+            $pensiunList = [];
+
+            foreach ($jab->pegawai as $peg) {
+                $tglPensiun = $peg->tanggal_pensiun_calculated;
+                if (!$tglPensiun && $peg->tanggal_lahir) {
+                    $bup = $peg->batas_usia_pensiun ?: ($peg->isDosen() ? 65 : 58);
+                    $tglPensiun = \Carbon\Carbon::parse($peg->tanggal_lahir)->addYears($bup);
+                }
+
+                if ($tglPensiun) {
+                    $sisaBulan = (int) $now->diffInMonths($tglPensiun, false);
+                    if ($sisaBulan <= 12 && $sisaBulan >= -6) {
+                        $pensiun1Thn++;
+                        $pensiunList[] = [
+                            'nama'        => $peg->nama_lengkap ?? $peg->nama,
+                            'sisa_bulan'  => max(0, $sisaBulan),
+                            'tgl_pensiun' => $tglPensiun->format('d/m/Y'),
+                        ];
+                    } elseif ($sisaBulan > 12 && $sisaBulan <= 36) {
+                        $pensiun3Thn++;
+                    }
+                }
+            }
+
+            $jab->bezetting_riil = $bezetting;
+            $jab->kebutuhan_abk = $kebutuhan;
+            $jab->selisih_abk = $selisihAbk;
+            $jab->is_lowong_atau_defisit = ($bezetting === 0 || $selisihAbk < 0);
+            $jab->pensiun_1_thn = $pensiun1Thn;
+            $jab->pensiun_3_thn = $pensiun3Thn;
+            $jab->pensiun_alerts = $pensiunList;
+            $jab->is_kritis_suksesi = ($jab->is_lowong_atau_defisit || $pensiun1Thn > 0);
+
+            return $jab;
+        })->sortByDesc(function ($j) {
+            return ($j->is_kritis_suksesi ? 10000 : 0) + $j->hierarchy_order;
         })->values();
+
+        $jabatanKritisCount = $jabatansAll->where('is_kritis_suksesi', true)->count();
+
+        if ($prioritas === 'kritis') {
+            $jabatansAll = $jabatansAll->where('is_kritis_suksesi', true)->values();
+        } elseif ($prioritas === 'pensiun') {
+            $jabatansAll = $jabatansAll->filter(fn ($j) => $j->pensiun_1_thn > 0 || $j->pensiun_3_thn > 0)->values();
+        } elseif ($prioritas === 'lowong') {
+            $jabatansAll = $jabatansAll->where('is_lowong_atau_defisit', true)->values();
+        }
+
         $page = max(1, (int) $request->input('page', 1));
         $jabatans = new \Illuminate\Pagination\LengthAwarePaginator(
             $jabatansAll->forPage($page, 10)->values(),
@@ -398,7 +474,17 @@ class TalentManagementController extends Controller
         $totalNominasi = SuccessionPlan::where('tahun', $tahun)->count();
         $readyNowCount = SuccessionPlan::where('tahun', $tahun)->where('status_kesiapan', 'Siap Sekarang')->count();
 
-        return view('talent.suksesi.index', compact('jabatans', 'tahun', 'unitKerjaId', 'unitKerjas', 'availableYears', 'totalNominasi', 'readyNowCount'));
+        return view('talent.suksesi.index', compact(
+            'jabatans',
+            'tahun',
+            'unitKerjaId',
+            'prioritas',
+            'unitKerjas',
+            'availableYears',
+            'totalNominasi',
+            'readyNowCount',
+            'jabatanKritisCount'
+        ));
     }
 
     /**
@@ -418,6 +504,7 @@ class TalentManagementController extends Controller
             $this->scoringService->batchCalculate($tahun);
         }
 
+        $jabatan->loadMissing(['unitKerja', 'analisisJabatan', 'standarKompetensi']);
         $candidates = $matchingService->findCandidatePool($jabatan, $tahun);
 
         $existingPlans = SuccessionPlan::with('pegawai.jabatan', 'pegawai.unitKerja')
@@ -519,6 +606,7 @@ class TalentManagementController extends Controller
             $this->scoringService->batchCalculate($tahun);
         }
 
+        $jabatan->loadMissing(['unitKerja', 'analisisJabatan', 'standarKompetensi']);
         $allPool = $matchingService->findCandidatePool($jabatan, $tahun);
 
         if (!empty($candidateIds)) {
@@ -539,7 +627,7 @@ class TalentManagementController extends Controller
                 'talentAssessments' => fn($q) => $q->orderBy('tanggal_asesmen', 'desc')->take(1),
                 'riwayatJabatan' => fn($q) => $q->orderBy('tmt_jabatan', 'desc')->take(3),
             ]);
-            $cand->total_jp = $cand->pegawai->riwayatDiklat->sum('jumlah_jam');
+            $cand->total_jp = $this->scoringService->getTotalJpForYear($cand->pegawai, $tahun);
             $cand->latest_assessment = $cand->pegawai->talentAssessments->first();
         }
 
@@ -565,7 +653,7 @@ class TalentManagementController extends Controller
 
         $query = Pegawai::with(['jabatan', 'unitKerja', 'golongan', 'riwayatDiklat', 'talentMappings' => function ($q) use ($tahun) {
             $q->where('tahun', $tahun);
-        }])->where('status_pegawai', 'Aktif');
+        }])->where('status_pegawai', 'Aktif')->hanyaAsn();
 
         if ($unitKerjaId) {
             $query->where('unit_kerja_id', $unitKerjaId);
@@ -580,9 +668,9 @@ class TalentManagementController extends Controller
 
         $allPegawais = $query->orderBy('nama')->get();
 
-        // Hitung pemenuhan JP untuk masing-masing pegawai
-        $pegawaiList = $allPegawais->map(function ($peg) {
-            $totalJp = (float) $peg->riwayatDiklat->sum('jumlah_jam');
+        // Hitung pemenuhan 20 JP khusus untuk tahun evaluasi ($tahun) sesuai PP No. 11/2017 jo. PP No. 17/2020
+        $pegawaiList = $allPegawais->map(function ($peg) use ($tahun) {
+            $totalJp = $this->scoringService->getTotalJpForYear($peg, $tahun);
             $targetJp = 20;
             $sisaJp = max(0, $targetJp - $totalJp);
             $persen = min(100, round(($totalJp / $targetJp) * 100));
@@ -611,6 +699,13 @@ class TalentManagementController extends Controller
             ];
         });
 
+        // Agregasi Statistik Tahun Evaluasi ($tahun)
+        $totalPegawai = $pegawaiList->count();
+        $totalMemenuhi = $pegawaiList->where('is_memenuhi', true)->count();
+        $totalKurang = $totalPegawai - $totalMemenuhi;
+        $totalJpSemua = $pegawaiList->sum('total_jp');
+        $rataRataJp = $totalPegawai > 0 ? round($totalJpSemua / $totalPegawai, 1) : 0;
+
         if ($statusJp === 'memenuhi') {
             $pegawaiList = $pegawaiList->filter(fn($p) => $p['is_memenuhi'])->values();
         } elseif ($statusJp === 'kurang') {
@@ -625,13 +720,6 @@ class TalentManagementController extends Controller
             $page,
             ['path' => $request->url(), 'query' => $request->query()]
         );
-
-        // Agregasi Statistik
-        $totalPegawai = $allPegawais->count();
-        $totalMemenuhi = $allPegawais->filter(fn($p) => $p->riwayatDiklat->sum('jumlah_jam') >= 20)->count();
-        $totalKurang = $totalPegawai - $totalMemenuhi;
-        $totalJpSemua = $allPegawais->sum(fn($p) => $p->riwayatDiklat->sum('jumlah_jam'));
-        $rataRataJp = $totalPegawai > 0 ? round($totalJpSemua / $totalPegawai, 1) : 0;
 
         $unitKerjas = UnitKerja::orderBy('nama_unit')->get();
 
@@ -667,7 +755,7 @@ class TalentManagementController extends Controller
             $mapping = $this->scoringService->calculatePegawaiTalent($pegawai, $tahun);
         }
 
-        $totalJp = (float) $pegawai->riwayatDiklat->sum('jumlah_jam');
+        $totalJp = $this->scoringService->getTotalJpForYear($pegawai, $tahun);
         $targetJp = 20;
         $sisaJp = max(0, $targetJp - $totalJp);
         $persen = min(100, round(($totalJp / $targetJp) * 100));
@@ -693,9 +781,12 @@ class TalentManagementController extends Controller
             $this->scoringService->batchCalculate($tahun);
         }
 
+        $poolBoxes = TalentScoringService::TALENT_POOL_BOXES;
+
         $query = TalentMapping::with(['pegawai.jabatan', 'pegawai.unitKerja', 'pegawai.golongan'])
             ->where('tahun', $tahun)
-            ->whereIn('kuadran_box', [9, 8, 7]); // Anggota Talent Pool Potensial
+            ->whereIn('kuadran_box', $poolBoxes)
+            ->whereHas('pegawai', fn ($q) => $q->where('status_pegawai', 'Aktif')->hanyaAsn());
 
         if ($statusValidasi) {
             $query->where('status_validasi', $statusValidasi);
@@ -711,10 +802,14 @@ class TalentManagementController extends Controller
             ->get();
 
         // Rekap status
-        $totalKandidat = TalentMapping::where('tahun', $tahun)->whereIn('kuadran_box', [9, 8, 7])->count();
-        $totalDitetapkan = TalentMapping::where('tahun', $tahun)->whereIn('kuadran_box', [9, 8, 7])->where('status_validasi', 'Ditetapkan PPK')->count();
-        $totalDitinjau = TalentMapping::where('tahun', $tahun)->whereIn('kuadran_box', [9, 8, 7])->where('status_validasi', 'Ditinjau Komite')->count();
-        $totalDraft = TalentMapping::where('tahun', $tahun)->whereIn('kuadran_box', [9, 8, 7])->where('status_validasi', 'Draft')->count();
+        $basePoolQuery = fn () => TalentMapping::where('tahun', $tahun)
+            ->whereIn('kuadran_box', $poolBoxes)
+            ->whereHas('pegawai', fn ($q) => $q->where('status_pegawai', 'Aktif')->hanyaAsn());
+
+        $totalKandidat = $basePoolQuery()->count();
+        $totalDitetapkan = $basePoolQuery()->where('status_validasi', 'Ditetapkan PPK')->count();
+        $totalDitinjau = $basePoolQuery()->where('status_validasi', 'Ditinjau Komite')->count();
+        $totalDraft = $basePoolQuery()->where('status_validasi', 'Draft')->count();
 
         return view('talent.sidang_komite', compact(
             'talentPoolCandidates',
@@ -745,12 +840,18 @@ class TalentManagementController extends Controller
             'catatan_komite'   => 'nullable|string|max:1000',
         ]);
 
+        $years = TalentMapping::whereIn('id', $validated['mapping_ids'])->pluck('tahun')->unique();
+
         TalentMapping::whereIn('id', $validated['mapping_ids'])->update([
             'status_validasi' => $validated['status_validasi'],
             'catatan_komite'  => $validated['catatan_komite'] ?? 'Disetujui dalam Sidang Komite Talenta Fakultas Keperawatan UNRI.',
             'validated_by'    => $user->id,
             'validated_at'    => now(),
         ]);
+
+        foreach ($years as $y) {
+            \Illuminate\Support\Facades\Cache::forget("talent_summary_{$y}");
+        }
 
         return back()->with('success', count($validated['mapping_ids']) . " kandidat talent pool berhasil diperbarui statusnya menjadi '{$validated['status_validasi']}'.");
     }
@@ -766,10 +867,12 @@ class TalentManagementController extends Controller
         }
 
         $tahun = (int) ($request->input('tahun', date('Y')));
+        $poolBoxes = TalentScoringService::TALENT_POOL_BOXES;
 
         $talentPool = TalentMapping::with(['pegawai.jabatan', 'pegawai.unitKerja', 'pegawai.golongan'])
             ->where('tahun', $tahun)
-            ->whereIn('kuadran_box', [9, 8, 7])
+            ->whereIn('kuadran_box', $poolBoxes)
+            ->whereHas('pegawai', fn ($q) => $q->where('status_pegawai', 'Aktif')->hanyaAsn())
             ->where('status_validasi', 'Ditetapkan PPK')
             ->orderBy('kuadran_box', 'desc')
             ->orderBy('sumbu_kinerja_nilai', 'desc')
@@ -778,7 +881,8 @@ class TalentManagementController extends Controller
         if ($talentPool->isEmpty()) {
             $talentPool = TalentMapping::with(['pegawai.jabatan', 'pegawai.unitKerja', 'pegawai.golongan'])
                 ->where('tahun', $tahun)
-                ->whereIn('kuadran_box', [9, 8, 7])
+                ->whereIn('kuadran_box', $poolBoxes)
+                ->whereHas('pegawai', fn ($q) => $q->where('status_pegawai', 'Aktif')->hanyaAsn())
                 ->orderBy('kuadran_box', 'desc')
                 ->get();
         }

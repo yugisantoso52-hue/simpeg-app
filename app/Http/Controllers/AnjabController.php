@@ -4,6 +4,7 @@ namespace App\Http\Controllers;
 
 use App\Models\AnalisisJabatan;
 use App\Models\Jabatan;
+use App\Models\StandarKompetensiJabatan;
 use App\Models\UnitKerja;
 use Illuminate\Foundation\Auth\Access\AuthorizesRequests;
 use Illuminate\Http\Request;
@@ -54,8 +55,127 @@ class AnjabController extends Controller
 
     public function show(AnalisisJabatan $anjab)
     {
-        $anjab->load(['jabatan', 'unitKerja', 'uraianTugas']);
+        $anjab->load(['jabatan.standarKompetensi', 'unitKerja', 'uraianTugas']);
         return view('anjab.show', compact('anjab'));
+    }
+
+    /**
+     * Katalog Standar Kompetensi Jabatan (SKJ) sesuai PermenPAN-RB No. 38 Tahun 2017 & UU No. 20 Tahun 2023
+     */
+    public function skjIndex(Request $request)
+    {
+        $query = Jabatan::with(['unitKerja', 'standarKompetensi', 'analisisJabatan']);
+
+        if ($request->filled('unit_kerja_id')) {
+            $query->where('unit_kerja_id', $request->unit_kerja_id);
+        }
+
+        if ($request->filled('kategori')) {
+            $kat = $request->input('kategori');
+            $query->whereHas('standarKompetensi', fn ($q) => $q->where('kategori_jabatan_asn', $kat));
+        }
+
+        if ($request->filled('search')) {
+            $search = $request->search;
+            $query->where(function ($q) use ($search) {
+                $q->where('nama_jabatan', 'like', "%{$search}%")
+                  ->orWhere('kode_jabatan', 'like', "%{$search}%");
+            });
+        }
+
+        $allJabatans = $query->get()->sortByDesc('hierarchy_order')->values();
+
+        // Statistik agregat SKJ
+        $allSkj = StandarKompetensiJabatan::all();
+        $totalSkj = $allSkj->count();
+        $totalManajerial = $allSkj->filter(fn ($s) => str_contains($s->kategori_jabatan_asn, 'Tugas Tambahan') || str_contains($s->kategori_jabatan_asn, 'Administrator') || str_contains($s->kategori_jabatan_asn, 'Pengawas'))->count();
+        $totalFungsional = $allSkj->filter(fn ($s) => str_contains($s->kategori_jabatan_asn, 'Fungsional'))->count();
+        $totalPelaksana = $allSkj->filter(fn ($s) => str_contains($s->kategori_jabatan_asn, 'Pelaksana'))->count();
+
+        $page = max(1, (int) $request->input('page', 1));
+        $perPage = 10;
+        $jabatans = new \Illuminate\Pagination\LengthAwarePaginator(
+            $allJabatans->forPage($page, $perPage)->values(),
+            $allJabatans->count(),
+            $perPage,
+            $page,
+            ['path' => $request->url(), 'query' => $request->query()]
+        );
+
+        $unitKerjas = UnitKerja::orderBy('urutan')->get();
+        $kategoriOptions = StandarKompetensiJabatan::KATEGORI_JABATAN_ASN_OPTIONS;
+
+        return view('anjab.skj.index', compact(
+            'jabatans',
+            'unitKerjas',
+            'kategoriOptions',
+            'totalSkj',
+            'totalManajerial',
+            'totalFungsional',
+            'totalPelaksana'
+        ));
+    }
+
+    /**
+     * Form Edit Standar Kompetensi Jabatan (SKJ - PermenPAN-RB No. 38/2017)
+     */
+    public function skjEdit(Jabatan $jabatan)
+    {
+        Gate::authorize('canManageAnjabAbk');
+
+        $jabatan->load(['unitKerja', 'analisisJabatan', 'standarKompetensi']);
+        $skj = $jabatan->standarKompetensi ?? StandarKompetensiJabatan::firstOrCreate(
+            ['jabatan_id' => $jabatan->id],
+            [
+                'kode_skj'             => 'SKJ-' . str_pad((string) $jabatan->id, 3, '0', STR_PAD_LEFT),
+                'kategori_jabatan_asn' => 'Jabatan Pelaksana',
+            ]
+        );
+
+        $kompetensiList = StandarKompetensiJabatan::KOMPETENSI_MANAJERIAL_LIST;
+        $kategoriOptions = StandarKompetensiJabatan::KATEGORI_JABATAN_ASN_OPTIONS;
+
+        return view('anjab.skj.edit', compact('jabatan', 'skj', 'kompetensiList', 'kategoriOptions'));
+    }
+
+    /**
+     * Simpan Pembaruan Standar Kompetensi Jabatan (SKJ)
+     */
+    public function skjUpdate(Request $request, Jabatan $jabatan)
+    {
+        Gate::authorize('canManageAnjabAbk');
+
+        $validated = $request->validate([
+            'kode_skj'                    => 'nullable|string|max:50',
+            'kategori_jabatan_asn'        => 'required|string|max:80',
+            'lvl_integritas'              => 'required|integer|min:1|max:5',
+            'lvl_kerjasama'               => 'required|integer|min:1|max:5',
+            'lvl_komunikasi'              => 'required|integer|min:1|max:5',
+            'lvl_orientasi_hasil'         => 'required|integer|min:1|max:5',
+            'lvl_pelayanan_publik'        => 'required|integer|min:1|max:5',
+            'lvl_pengembangan_diri'       => 'required|integer|min:1|max:5',
+            'lvl_mengelola_perubahan'     => 'required|integer|min:1|max:5',
+            'lvl_pengambilan_keputusan'   => 'required|integer|min:1|max:5',
+            'lvl_perekat_bangsa'          => 'required|integer|min:1|max:5',
+            'lvl_teknis'                  => 'required|integer|min:1|max:5',
+            'indikator_kompetensi_teknis' => 'nullable|string',
+            'min_pendidikan'              => 'required|string|max:50',
+            'min_pangkat_pns'             => 'required|string|max:20',
+            'min_golongan_pppk'           => 'required|string|max:20',
+            'min_jafung_dosen'            => 'nullable|string|max:50',
+            'wajib_diklat_kepemimpinan'   => 'nullable|boolean',
+            'min_skor_asesmen'            => 'required|numeric|min:0|max:100',
+        ]);
+
+        $validated['wajib_diklat_kepemimpinan'] = $request->boolean('wajib_diklat_kepemimpinan');
+
+        StandarKompetensiJabatan::updateOrCreate(
+            ['jabatan_id' => $jabatan->id],
+            $validated
+        );
+
+        return redirect()->route('anjab.skj.index')
+            ->with('success', "Standar Kompetensi Jabatan (SKJ) untuk {$jabatan->nama_jabatan} berhasil diperbarui sesuai PermenPAN-RB No. 38/2017.");
     }
 
     public function create()
@@ -86,6 +206,7 @@ class AnjabController extends Controller
             'kualifikasi_pengalaman' => 'nullable|string',
             'bahan_kerja'            => 'nullable|string',
             'perangkat_kerja'        => 'nullable|string',
+            'hasil_kerja'            => 'nullable|string',
             'tanggung_jawab'         => 'nullable|string',
             'wewenang'               => 'nullable|string',
             'korelasi_jabatan'       => 'nullable|string',
@@ -139,6 +260,7 @@ class AnjabController extends Controller
             'kualifikasi_pengalaman' => 'nullable|string',
             'bahan_kerja'            => 'nullable|string',
             'perangkat_kerja'        => 'nullable|string',
+            'hasil_kerja'            => 'nullable|string',
             'tanggung_jawab'         => 'nullable|string',
             'wewenang'               => 'nullable|string',
             'korelasi_jabatan'       => 'nullable|string',
@@ -222,12 +344,10 @@ class AnjabController extends Controller
 
         if ($request->hasFile('file_dokumen')) {
             $path = $request->file('file_dokumen')->store('anjab-docs', 'public');
-            if (\Illuminate\Support\Facades\Schema::hasColumn('analisis_jabatan', 'file_dokumen')) {
-                if ($anjab->file_dokumen) {
-                    Storage::disk('public')->delete($anjab->file_dokumen);
-                }
-                $anjab->update(['file_dokumen' => $path]);
+            if ($anjab->file_dokumen && Storage::disk('public')->exists($anjab->file_dokumen)) {
+                Storage::disk('public')->delete($anjab->file_dokumen);
             }
+            $anjab->update(['file_dokumen' => $path]);
         }
 
         return back()->with('success', 'Dokumen pendukung Analisis Jabatan berhasil diunggah.');
@@ -271,7 +391,18 @@ class AnjabController extends Controller
         $kelasJabatan = self::konversiNilaiKeKelas($totalNilai);
 
         $anjab->update([
-            'kelas_jabatan' => $kelasJabatan,
+            'fes_faktor_1'     => $validated['faktor_1'],
+            'fes_faktor_2'     => $validated['faktor_2'],
+            'fes_faktor_3'     => $validated['faktor_3'],
+            'fes_faktor_4'     => $validated['faktor_4'],
+            'fes_faktor_5'     => $validated['faktor_5'],
+            'fes_faktor_6'     => $validated['faktor_6'],
+            'fes_faktor_7'     => $validated['faktor_7'],
+            'fes_faktor_8'     => $validated['faktor_8'],
+            'fes_faktor_9'     => $validated['faktor_9'],
+            'fes_total_poin'   => $totalNilai,
+            'catatan_evaluasi' => $validated['catatan_evaluasi'] ?? null,
+            'kelas_jabatan'    => $kelasJabatan,
         ]);
 
         if ($anjab->jabatan_id) {
@@ -279,6 +410,8 @@ class AnjabController extends Controller
                 'kelas_jabatan' => $kelasJabatan
             ]);
         }
+
+        \Illuminate\Support\Facades\Cache::forget('dashboard_abk_summary_v2');
 
         return redirect()->route('anjab.show', $anjab)
             ->with('success', "Evaluasi jabatan berhasil disimpan! Total Nilai Jabatan: {$totalNilai} -> Ditetapkan Kelas Jabatan: Grade {$kelasJabatan}.");

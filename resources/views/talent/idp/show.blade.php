@@ -100,10 +100,20 @@
                     </thead>
                     <tbody class="divide-y divide-gray-100 font-medium text-gray-800">
                         @forelse($pegawai->riwayatDiklat as $idx => $d)
-                            <tr class="hover:bg-slate-50 transition">
+                            @php
+                                $inEvaluatedYear = ($d->tanggal_selesai && (int) \Carbon\Carbon::parse($d->tanggal_selesai)->format('Y') === (int) $tahun)
+                                    || ($d->tanggal_mulai && (int) \Carbon\Carbon::parse($d->tanggal_mulai)->format('Y') === (int) $tahun)
+                                    || ($d->tanggal_sertifikat && (int) \Carbon\Carbon::parse($d->tanggal_sertifikat)->format('Y') === (int) $tahun);
+                            @endphp
+                            <tr class="hover:bg-slate-50 transition {{ $inEvaluatedYear ? 'bg-teal-50/30' : 'opacity-75' }}">
                                 <td class="px-4 py-3 text-center text-gray-400 font-mono">{{ $idx + 1 }}</td>
                                 <td class="px-4 py-3">
-                                    <div class="font-bold text-gray-900">{{ $d->nama_diklat }}</div>
+                                    <div class="font-bold text-gray-900 flex items-center gap-2">
+                                        <span>{{ $d->nama_diklat }}</span>
+                                        @if($inEvaluatedYear)
+                                            <span class="px-1.5 py-0.5 rounded text-[9px] font-bold bg-teal-100 text-teal-800 border border-teal-200">Dihitung Tahun {{ $tahun }}</span>
+                                        @endif
+                                    </div>
                                     <div class="text-[10px] text-gray-500 mt-0.5">{{ $d->jenis_diklat ?? 'Diklat Teknis/Fungsional' }}</div>
                                 </td>
                                 <td class="px-3 py-3 text-gray-600">{{ $d->penyelenggara ?? '-' }}</td>

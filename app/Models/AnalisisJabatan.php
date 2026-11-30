@@ -33,8 +33,35 @@ class AnalisisJabatan extends Model
         'syarat_upaya_fisik',
         'kondisi_fisik',
         'prestasi_diharapkan',
+        'hasil_kerja',
         'kelas_jabatan',
+        'fes_faktor_1',
+        'fes_faktor_2',
+        'fes_faktor_3',
+        'fes_faktor_4',
+        'fes_faktor_5',
+        'fes_faktor_6',
+        'fes_faktor_7',
+        'fes_faktor_8',
+        'fes_faktor_9',
+        'fes_total_poin',
+        'catatan_evaluasi',
+        'file_dokumen',
         'status',
+    ];
+
+    protected $casts = [
+        'kelas_jabatan'  => 'integer',
+        'fes_faktor_1'   => 'integer',
+        'fes_faktor_2'   => 'integer',
+        'fes_faktor_3'   => 'integer',
+        'fes_faktor_4'   => 'integer',
+        'fes_faktor_5'   => 'integer',
+        'fes_faktor_6'   => 'integer',
+        'fes_faktor_7'   => 'integer',
+        'fes_faktor_8'   => 'integer',
+        'fes_faktor_9'   => 'integer',
+        'fes_total_poin' => 'integer',
     ];
 
     public function jabatan()
@@ -77,16 +104,28 @@ class AnalisisJabatan extends Model
     }
 
     /**
-     * Pembulatan Formasi BKN
+     * Apakah dokumen Anjab ini sudah memiliki perhitungan rincian tugas ABK
+     */
+    public function getIsAbkCalculatedAttribute(): bool
+    {
+        return $this->uraianTugas->isNotEmpty() && $this->total_waktu_beban_menit > 0;
+    }
+
+    /**
+     * Pembulatan Formasi BKN (0 jika belum ada rincian tugas ABK)
      */
     public function getFormasiPembulatanAttribute(): int
     {
+        if (!$this->is_abk_calculated) {
+            return 0;
+        }
+
         $kebutuhan = $this->kebutuhan_pegawai;
         return (int) max(1, round($kebutuhan));
     }
 
     /**
-     * Jumlah Pegawai Riil Saat Ini (Bezetting)
+     * Jumlah Pegawai Riil Saat Ini (Bezetting) tanpa fallback lintas unit kerja
      */
     public function getBezettingAttribute(): int
     {
@@ -94,17 +133,7 @@ class AnalisisJabatan extends Model
             ->where('status_pegawai', 'Aktif');
 
         if ($this->unit_kerja_id) {
-            $count = (clone $baseQuery)->where(function($q) {
-                $q->where('unit_kerja_id', $this->unit_kerja_id)
-                  ->orWhereNull('unit_kerja_id');
-            })->count();
-
-            // Jika tidak ditemukan di unit_kerja_id spesifik tetapi ada pegawai aktif yang memegang jabatan_id ini
-            if ($count === 0) {
-                return $baseQuery->count();
-            }
-
-            return $count;
+            return $baseQuery->where('unit_kerja_id', $this->unit_kerja_id)->count();
         }
 
         return $baseQuery->count();
@@ -115,6 +144,10 @@ class AnalisisJabatan extends Model
      */
     public function getSelisihFormasiAttribute(): int
     {
+        if (!$this->is_abk_calculated) {
+            return 0;
+        }
+
         return $this->bezetting - $this->formasi_pembulatan;
     }
 
@@ -123,6 +156,10 @@ class AnalisisJabatan extends Model
      */
     public function getStatusFormasiAttribute(): string
     {
+        if (!$this->is_abk_calculated) {
+            return 'Belum Dihitung ABK';
+        }
+
         $selisih = $this->selisih_formasi;
 
         if ($selisih < 0) {
@@ -141,6 +178,10 @@ class AnalisisJabatan extends Model
      */
     public function getStatusColorAttribute(): string
     {
+        if (!$this->is_abk_calculated) {
+            return 'slate';
+        }
+
         $selisih = $this->selisih_formasi;
 
         if ($selisih < 0) {
@@ -159,6 +200,10 @@ class AnalisisJabatan extends Model
      */
     public function getRekomendasiPengadaanAttribute(): string
     {
+        if (!$this->is_abk_calculated) {
+            return 'Belum Dihitung ABK';
+        }
+
         $selisih = $this->selisih_formasi;
 
         if ($selisih < 0) {

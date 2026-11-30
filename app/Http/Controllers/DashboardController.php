@@ -188,14 +188,15 @@ class DashboardController extends Controller
                     $totalBezetting = (int) $anjabs->sum('bezetting');
                     $rasioKeterisian = $totalKebutuhan > 0 ? round(($totalBezetting / $totalKebutuhan) * 100, 1) : 0;
 
-                    $jabatanKurang = $anjabs->filter(fn($a) => $a->selisih_formasi < 0);
+                    $jabatanKurang = $anjabs->filter(fn($a) => $a->is_abk_calculated && $a->selisih_formasi < 0);
                     $totalDefisit = (int) $jabatanKurang->sum(fn($a) => abs($a->selisih_formasi));
-                    $totalIdeal = $anjabs->filter(fn($a) => $a->selisih_formasi == 0)->count();
-                    $totalLebih = (int) $anjabs->filter(fn($a) => $a->selisih_formasi > 0)->sum('selisih_formasi');
+                    $totalIdeal = $anjabs->filter(fn($a) => $a->is_abk_calculated && $a->selisih_formasi == 0)->count();
+                    $totalLebih = (int) $anjabs->filter(fn($a) => $a->is_abk_calculated && $a->selisih_formasi > 0)->sum('selisih_formasi');
 
                     $prioritasDefisit = $jabatanKurang->sortBy(fn($a) => $a->selisih_formasi)->take(6)->values();
 
                     $allAnjabsFormatted = $anjabs->map(function($a) {
+                        $isCalculated = $a->is_abk_calculated;
                         return [
                             'id'           => $a->id,
                             'jabatan'      => $a->jabatan?->nama_jabatan ?? '-',
@@ -208,9 +209,9 @@ class DashboardController extends Controller
                             'status_color' => $a->status_color,
                             'kode_anjab'   => $a->kode_anjab ?? ('ANJAB-' . $a->id),
                             'total_jam'    => $a->total_jam_beban,
-                            'is_defisit'   => $a->selisih_formasi < 0,
-                            'is_ideal'     => $a->selisih_formasi == 0,
-                            'is_lebih'     => $a->selisih_formasi > 0,
+                            'is_defisit'   => $isCalculated && $a->selisih_formasi < 0,
+                            'is_ideal'     => $isCalculated && $a->selisih_formasi == 0,
+                            'is_lebih'     => $isCalculated && $a->selisih_formasi > 0,
                             'url_abk'      => route('abk.edit', $a->id),
                             'url_anjab'    => route('anjab.show', $a->id),
                         ];

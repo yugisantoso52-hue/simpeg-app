@@ -417,6 +417,10 @@
                     <x-icon name="file-text" class="w-4 h-4 text-teal-600 shrink-0" />
                     <span>Katalog Dokumen Anjab</span>
                 </x-dropdown-link>
+                <x-dropdown-link :href="route('anjab.skj.index')" class="flex items-center gap-2 {{ request()->routeIs('anjab.skj.*') ? 'bg-teal-50 text-teal-700 font-semibold' : '' }}">
+                    <x-icon name="shield-check" class="w-4 h-4 text-indigo-600 shrink-0" />
+                    <span>Standar Kompetensi (SKJ)</span>
+                </x-dropdown-link>
                 @if(Auth::user()->canManageAnjabAbk())
                     <x-dropdown-link :href="route('anjab.create')" class="flex items-center gap-2">
                         <x-icon name="plus" class="w-4 h-4 text-emerald-600 shrink-0" />

@@ -42,8 +42,13 @@ class AbkController extends Controller
         $totalLebih  = $anjabs->filter(fn($a) => $a->selisih_formasi > 0)->sum('selisih_formasi');
 
         $unitKerjas = UnitKerja::orderBy('urutan')->get();
+        $jabatanTanpaAnjab = \App\Models\Jabatan::whereDoesntHave('analisisJabatan')
+            ->when($request->filled('unit_kerja_id'), fn ($q) => $q->where('unit_kerja_id', $request->unit_kerja_id))
+            ->with('unitKerja')
+            ->orderBy('nama_jabatan')
+            ->get();
 
-        return view('abk.index', compact('anjabs', 'unitKerjas', 'totalKebutuhan', 'totalBezetting', 'totalKurang', 'totalLebih'));
+        return view('abk.index', compact('anjabs', 'unitKerjas', 'totalKebutuhan', 'totalBezetting', 'totalKurang', 'totalLebih', 'jabatanTanpaAnjab'));
     }
 
     /**

@@ -87,7 +87,7 @@
         @endif
 
         {{-- Filter & Statistik --}}
-        <x-enterprise.stat-grid :cols="3">
+        <x-enterprise.stat-grid :cols="4">
             <x-enterprise.stat-card
                 title="Jabatan Sasaran"
                 :value="method_exists($jabatans, 'total') ? $jabatans->total() : $jabatans->count()"
@@ -95,6 +95,16 @@
                 icon="briefcase"
                 color="slate"
                 :subtitle="'Rencana Suksesi Tahun ' . $tahun"
+            />
+            <x-enterprise.stat-card
+                title="Prioritas Kritis (Lowong / BUP)"
+                :value="$jabatanKritisCount ?? 0"
+                suffix="Jabatan"
+                icon="alert-triangle"
+                color="rose"
+                subtitle="Defisit ABK atau Pensiun ≤ 1 Thn"
+                :href="route('manajemen-talenta.suksesi.index', array_filter(['tahun' => $tahun, 'unit_kerja_id' => $unitKerjaId, 'prioritas' => ($prioritas ?? '') === 'kritis' ? null : 'kritis']))"
+                :active="($prioritas ?? '') === 'kritis'"
             />
             <x-enterprise.stat-card
                 title="Total Nominasi Suksesi"
@@ -110,7 +120,7 @@
                 suffix="Kandidat"
                 icon="check-circle"
                 color="emerald"
-                subtitle="Memenuhi Syarat Jabatan Target"
+                subtitle="Memenuhi Syarat SKJ & Anjab"
             />
         </x-enterprise.stat-grid>
 
@@ -133,6 +143,16 @@
                             @foreach($unitKerjas as $uk)
                                 <option value="{{ $uk->id }}" {{ $unitKerjaId == $uk->id ? 'selected' : '' }}>{{ $uk->nama_unit }}</option>
                             @endforeach
+                        </select>
+                    </div>
+
+                    <div>
+                        <label for="prioritas" class="block text-xs font-bold text-gray-700 mb-1">Filter Urgensi (ABK &amp; Radar BUP)</label>
+                        <select name="prioritas" id="prioritas" onchange="this.form.submit()" class="text-xs rounded-lg border-gray-300 focus:border-emerald-500 focus:ring-emerald-500 py-1.5 min-w-[200px]">
+                            <option value="">Semua Jabatan</option>
+                            <option value="kritis" {{ ($prioritas ?? '') === 'kritis' ? 'selected' : '' }}>🚨 Kritis (Lowong / Defisit / BUP ≤ 1 Thn)</option>
+                            <option value="pensiun" {{ ($prioritas ?? '') === 'pensiun' ? 'selected' : '' }}>⏳ Masuk Radar Pensiun (1–3 Thn)</option>
+                            <option value="lowong" {{ ($prioritas ?? '') === 'lowong' ? 'selected' : '' }}>🔴 Lowong / Defisit Formasi ABK</option>
                         </select>
                     </div>
                 </div>
@@ -168,11 +188,24 @@
                                     {{ (method_exists($jabatans, 'firstItem') ? $jabatans->firstItem() : 1) + $index }}
                                 </td>
                                 <td class="py-3 px-4">
-                                    <div class="font-bold text-gray-900 text-sm">
-                                        {{ $jab->nama_jabatan }}
+                                    <div class="flex flex-wrap items-center gap-1.5">
+                                        <span class="font-bold text-gray-900 text-sm">{{ $jab->nama_jabatan }}</span>
+                                        @if($jab->is_kritis_suksesi ?? false)
+                                            <span class="px-1.5 py-0.2 rounded text-[9px] font-black uppercase bg-rose-600 text-white">Prioritas Kritis</span>
+                                        @endif
                                     </div>
-                                    <div class="text-[10px] text-gray-400 font-mono">
+                                    <div class="text-[10px] text-gray-500 font-mono mt-0.5">
                                         Kode: {{ $jab->kode_jabatan ?? '-' }}
+                                        @if($jab->standarKompetensi)
+                                            &bull; <span class="text-indigo-700 font-semibold">SKJ Lv.{{ $jab->standarKompetensi->rata_level_manajerial }}</span>
+                                        @endif
+                                    </div>
+                                    <div class="mt-1 flex flex-wrap items-center gap-1">
+                                        @if($jab->analisisJabatan && $jab->analisisJabatan->is_abk_calculated)
+                                            <span class="px-1.5 py-0.2 rounded text-[9px] font-bold {{ $jab->selisih_abk < 0 ? 'bg-rose-50 text-rose-700 border border-rose-200' : 'bg-slate-100 text-slate-600' }}">
+                                                ABK: B={{ $jab->bezetting_riil }} / K={{ $jab->kebutuhan_abk }} ({{ $jab->analisisJabatan->status_formasi }})
+                                            </span>
+                                        @endif
                                     </div>
                                 </td>
                                 <td class="py-3 px-4">
@@ -191,9 +224,20 @@
                                             <div class="font-semibold text-gray-900">{{ $p->nama_lengkap ?? $p->nama }}</div>
                                             <div class="text-[10px] text-gray-500 font-mono">NIP. {{ $p->nip }}</div>
                                         @endforeach
+                                        @if(!empty($jab->pensiun_alerts))
+                                            @foreach($jab->pensiun_alerts as $pa)
+                                                <div class="mt-1 inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-[10px] font-bold bg-amber-100 text-amber-900 border border-amber-300">
+                                                    <span>🚨 BUP ≤ 1 Thn ({{ $pa['sisa_bulan'] }} bln — {{ $pa['tgl_pensiun'] }})</span>
+                                                </div>
+                                            @endforeach
+                                        @elseif(($jab->pensiun_3_thn ?? 0) > 0)
+                                            <div class="mt-1 inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-[10px] font-semibold bg-amber-50 text-amber-800 border border-amber-200">
+                                                <span>⏳ Siaga BUP 1–3 Thn ({{ $jab->pensiun_3_thn }} Org)</span>
+                                            </div>
+                                        @endif
                                     @else
                                         <span class="inline-block px-2 py-0.5 rounded text-[10px] font-bold bg-rose-100 text-rose-800">
-                                            Lowong (Kosong)
+                                            🔴 Lowong (Kosong)
                                         </span>
                                     @endif
                                 </td>

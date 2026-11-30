@@ -70,37 +70,56 @@
                     <input type="text" name="metode_asesmen" id="metode_asesmen" value="{{ old('metode_asesmen', 'Assessment Center Komprehensif (BKN)') }}" required class="w-full text-xs rounded-xl border-gray-300 focus:border-indigo-500 focus:ring-indigo-500 py-2.5">
                 </div>
 
-                {{-- Dimensi Nilai (0 - 100) --}}
-                <div class="p-5 rounded-2xl bg-slate-50 border border-slate-200 space-y-4">
-                    <span class="text-xs font-extrabold text-slate-800 uppercase tracking-wider block">
-                        Dimensi Kompetensi (Skala 0 - 100)
-                    </span>
+                {{-- Dimensi Nilai (0 - 100) dengan Auto-Kalkulasi Skor Komposit --}}
+                <div class="p-5 rounded-2xl bg-slate-50 border border-slate-200 space-y-4"
+                     x-data="{
+                         m: '{{ old('skor_manajerial', '') }}',
+                         s: '{{ old('skor_sosio_kultural', '') }}',
+                         t: '{{ old('skor_teknis', '') }}',
+                         p: '{{ old('skor_potensi', '') }}',
+                         total: '{{ old('skor_total', '') }}',
+                         recalc() {
+                             const vals = [this.m, this.s, this.t, this.p]
+                                 .filter(v => v !== '' && v !== null && !isNaN(parseFloat(v)))
+                                 .map(v => parseFloat(v));
+                             if (vals.length > 0) {
+                                 const avg = vals.reduce((a, b) => a + b, 0) / vals.length;
+                                 this.total = avg.toFixed(2);
+                             }
+                         }
+                     }">
+                    <div class="flex items-center justify-between">
+                        <span class="text-xs font-extrabold text-slate-800 uppercase tracking-wider block">
+                            Dimensi Kompetensi PermenPAN-RB No. 38/2017 (Skala 0 - 100)
+                        </span>
+                        <span class="text-[11px] text-indigo-600 font-semibold">Otomatis menghitung rata-rata komposit</span>
+                    </div>
                     <div class="grid grid-cols-2 md:grid-cols-4 gap-3">
                         <div>
-                            <label for="skor_manajerial" class="block text-[11px] font-bold text-gray-600 mb-1">Manajerial</label>
-                            <input type="number" step="0.01" min="0" max="100" name="skor_manajerial" id="skor_manajerial" value="{{ old('skor_manajerial') }}" placeholder="0-100" class="w-full text-xs rounded-lg border-gray-300 focus:border-indigo-500 focus:ring-indigo-500 py-2">
+                            <label for="skor_manajerial" class="block text-[11px] font-bold text-gray-600 mb-1">Manajerial (8 Aspek)</label>
+                            <input type="number" step="0.01" min="0" max="100" name="skor_manajerial" id="skor_manajerial" x-model="m" @input="recalc()" placeholder="0-100" class="w-full text-xs rounded-lg border-gray-300 focus:border-indigo-500 focus:ring-indigo-500 py-2">
                         </div>
 
                         <div>
                             <label for="skor_sosio_kultural" class="block text-[11px] font-bold text-gray-600 mb-1">Sosio Kultural</label>
-                            <input type="number" step="0.01" min="0" max="100" name="skor_sosio_kultural" id="skor_sosio_kultural" value="{{ old('skor_sosio_kultural') }}" placeholder="0-100" class="w-full text-xs rounded-lg border-gray-300 focus:border-indigo-500 focus:ring-indigo-500 py-2">
+                            <input type="number" step="0.01" min="0" max="100" name="skor_sosio_kultural" id="skor_sosio_kultural" x-model="s" @input="recalc()" placeholder="0-100" class="w-full text-xs rounded-lg border-gray-300 focus:border-indigo-500 focus:ring-indigo-500 py-2">
                         </div>
 
                         <div>
                             <label for="skor_teknis" class="block text-[11px] font-bold text-gray-600 mb-1">Teknis Jabatan</label>
-                            <input type="number" step="0.01" min="0" max="100" name="skor_teknis" id="skor_teknis" value="{{ old('skor_teknis') }}" placeholder="0-100" class="w-full text-xs rounded-lg border-gray-300 focus:border-indigo-500 focus:ring-indigo-500 py-2">
+                            <input type="number" step="0.01" min="0" max="100" name="skor_teknis" id="skor_teknis" x-model="t" @input="recalc()" placeholder="0-100" class="w-full text-xs rounded-lg border-gray-300 focus:border-indigo-500 focus:ring-indigo-500 py-2">
                         </div>
 
                         <div>
                             <label for="skor_potensi" class="block text-[11px] font-bold text-gray-600 mb-1">Potensi / Psikometri</label>
-                            <input type="number" step="0.01" min="0" max="100" name="skor_potensi" id="skor_potensi" value="{{ old('skor_potensi') }}" placeholder="0-100" class="w-full text-xs rounded-lg border-gray-300 focus:border-indigo-500 focus:ring-indigo-500 py-2">
+                            <input type="number" step="0.01" min="0" max="100" name="skor_potensi" id="skor_potensi" x-model="p" @input="recalc()" placeholder="0-100" class="w-full text-xs rounded-lg border-gray-300 focus:border-indigo-500 focus:ring-indigo-500 py-2">
                         </div>
                     </div>
 
                     <div class="grid grid-cols-1 md:grid-cols-2 gap-4 pt-2 border-t border-slate-200">
                         <div>
                             <label for="skor_total" class="block text-xs font-bold text-indigo-900 mb-1">Total Skor Komposit Asesmen (0 - 100) <span class="text-rose-500">*</span></label>
-                            <input type="number" step="0.01" min="0" max="100" name="skor_total" id="skor_total" value="{{ old('skor_total') }}" required placeholder="Contoh: 88.50" class="w-full text-xs rounded-lg border-indigo-300 focus:border-indigo-500 focus:ring-indigo-500 py-2 font-bold text-indigo-900">
+                            <input type="number" step="0.01" min="0" max="100" name="skor_total" id="skor_total" x-model="total" required placeholder="Contoh: 88.50" class="w-full text-xs rounded-lg border-indigo-300 focus:border-indigo-500 focus:ring-indigo-500 py-2 font-bold text-indigo-900">
                         </div>
 
                         <div>

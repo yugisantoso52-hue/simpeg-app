@@ -121,7 +121,7 @@
                 <x-enterprise.stat-card
                     title="Kebutuhan Pegawai (ABK)"
                     :value="$anjab->kebutuhan_pegawai"
-                    :suffix="'≈ ' . $anjab->formasi_pembulatan . ' Orang'"
+                    :suffix="$anjab->is_abk_calculated ? ('≈ ' . $anjab->formasi_pembulatan . ' Orang') : 'Belum Dihitung ABK'"
                     icon="users"
                     color="indigo"
                 />
@@ -130,9 +130,9 @@
                     :value="$anjab->bezetting"
                     suffix="Orang"
                     icon="user-check"
-                    :color="$anjab->selisih_formasi < 0 ? 'rose' : ($anjab->selisih_formasi > 0 ? 'amber' : 'emerald')"
+                    :color="$anjab->status_color"
                     :trend="$anjab->status_formasi"
-                    :trendDirection="$anjab->selisih_formasi < 0 ? 'down' : ($anjab->selisih_formasi > 0 ? 'neutral' : 'up')"
+                    :trendDirection="!$anjab->is_abk_calculated ? 'neutral' : ($anjab->selisih_formasi < 0 ? 'down' : ($anjab->selisih_formasi > 0 ? 'neutral' : 'up'))"
                 />
             </x-enterprise.stat-grid>
 
@@ -231,8 +231,8 @@
                         </div>
                     </div>
 
-                    {{-- 6 & 7. Bahan & Perangkat Kerja --}}
-                    <div class="p-6 grid grid-cols-1 md:grid-cols-2 gap-6 bg-gray-50/50">
+                    {{-- 6, 7 & Hasil Kerja --}}
+                    <div class="p-6 grid grid-cols-1 md:grid-cols-3 gap-6 bg-gray-50/50">
                         <div>
                             <div class="font-bold text-gray-700 mb-2">6. Bahan Kerja</div>
                             <div class="text-gray-800 whitespace-pre-line bg-white p-3 rounded border border-gray-200 text-xs">
@@ -243,6 +243,12 @@
                             <div class="font-bold text-gray-700 mb-2">7. Perangkat / Alat Kerja</div>
                             <div class="text-gray-800 whitespace-pre-line bg-white p-3 rounded border border-gray-200 text-xs">
                                 {{ $anjab->perangkat_kerja ?? 'Belum diisi.' }}
+                            </div>
+                        </div>
+                        <div>
+                            <div class="font-bold text-gray-700 mb-2">7b. Hasil Kerja (Output Jabatan)</div>
+                            <div class="text-gray-800 whitespace-pre-line bg-white p-3 rounded border border-gray-200 text-xs">
+                                {{ $anjab->hasil_kerja ?? ($anjab->uraianTugas->isNotEmpty() ? $anjab->uraianTugas->pluck('satuan_hasil')->unique()->implode("\n") : 'Belum diisi.') }}
                             </div>
                         </div>
                     </div>
@@ -323,9 +329,92 @@
                             <div class="text-xs text-gray-800">{{ $anjab->prestasi_diharapkan ?? '-' }}</div>
                         </div>
                         <div>
-                            <div class="font-bold text-gray-700 mb-1">15. Kelas Jabatan (Job Grading)</div>
-                            <div class="text-sm font-bold text-amber-700">Grade {{ $anjab->kelas_jabatan ?? $anjab->jabatan?->kelas_jabatan ?? '-' }}</div>
+                            <div class="font-bold text-gray-700 mb-1">15. Kelas Jabatan (Job Grading FES)</div>
+                            <div class="text-sm font-bold text-amber-700">
+                                Grade {{ $anjab->kelas_jabatan ?? $anjab->jabatan?->kelas_jabatan ?? '-' }}
+                                @if($anjab->fes_total_poin)
+                                    <span class="ml-1.5 text-xs font-mono font-semibold text-amber-800 bg-amber-100 px-2 py-0.5 rounded-full">
+                                        {{ number_format($anjab->fes_total_poin, 0, ',', '.') }} Poin FES
+                                    </span>
+                                @endif
+                            </div>
+                            @if($anjab->catatan_evaluasi)
+                                <div class="mt-1 text-xs text-gray-600 italic">"{{ $anjab->catatan_evaluasi }}"</div>
+                            @endif
                         </div>
+                    </div>
+
+                    {{-- 16. Standar Kompetensi Jabatan (SKJ - PermenPAN-RB No. 38 Tahun 2017) --}}
+                    @php
+                        $skj = $anjab->jabatan?->standarKompetensi;
+                        $manajerialMeta = \App\Models\StandarKompetensiJabatan::KOMPETENSI_MANAJERIAL_LIST;
+                    @endphp
+                    <div class="p-6 space-y-4">
+                        <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+                            <div>
+                                <div class="font-bold text-gray-800">16. Standar Kompetensi Jabatan (SKJ — PermenPAN-RB No. 38 Tahun 2017 &amp; UU No. 20/2023)</div>
+                                <div class="text-xs text-gray-500">
+                                    Klasifikasi: <span class="font-semibold text-indigo-700">{{ $skj?->kategori_jabatan_asn ?? 'Jabatan Pelaksana' }}</span>
+                                    &bull; Min. Pendidikan: <b>{{ $skj?->min_pendidikan ?? 'S-1/D-IV' }}</b>
+                                    &bull; Min. Pangkat PNS: <b>{{ $skj?->min_pangkat_pns ?? 'III/a' }}</b> / PPPK: <b>Gol. {{ $skj?->min_golongan_pppk ?? 'IX' }}</b>
+                                    @if($skj?->min_jafung_dosen)
+                                        &bull; Min. Jafung Dosen: <b>{{ $skj->min_jafung_dosen }}</b>
+                                    @endif
+                                </div>
+                            </div>
+                            @if($anjab->jabatan_id && Auth::user()->canManageAnjabAbk())
+                                <a href="{{ route('anjab.skj.edit', $anjab->jabatan_id) }}" class="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold text-indigo-700 bg-indigo-50 border border-indigo-200 rounded-lg hover:bg-indigo-100 transition shrink-0">
+                                    <span>🛡️</span> Atur Level SKJ (1–5)
+                                </a>
+                            @endif
+                        </div>
+
+                        @if($skj)
+                            <div class="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-5 gap-2.5 text-xs">
+                                @foreach($manajerialMeta as $col => $m)
+                                    <div class="p-2.5 rounded-xl bg-slate-50 border border-slate-200 flex items-center justify-between">
+                                        <span class="font-semibold text-gray-700 truncate pr-1" title="{{ $m['nama'] }}">{{ $m['kode'] }} {{ $m['nama'] }}</span>
+                                        <span class="px-2 py-0.5 rounded-full font-black text-[10px] bg-indigo-100 text-indigo-800 shrink-0">Lv. {{ $skj->$col }}</span>
+                                    </div>
+                                @endforeach
+                                <div class="p-2.5 rounded-xl bg-teal-50/70 border border-teal-200 flex items-center justify-between">
+                                    <span class="font-semibold text-teal-900 truncate pr-1">SK.01 Perekat Bangsa</span>
+                                    <span class="px-2 py-0.5 rounded-full font-black text-[10px] bg-teal-100 text-teal-800 shrink-0">Lv. {{ $skj->lvl_perekat_bangsa }}</span>
+                                </div>
+                                <div class="p-2.5 rounded-xl bg-blue-50/70 border border-blue-200 flex items-center justify-between">
+                                    <span class="font-semibold text-blue-900 truncate pr-1">T.01 Teknis Bidang</span>
+                                    <span class="px-2 py-0.5 rounded-full font-black text-[10px] bg-blue-100 text-blue-800 shrink-0">Lv. {{ $skj->lvl_teknis }}</span>
+                                </div>
+                            </div>
+                            @if($skj->indikator_kompetensi_teknis)
+                                <div class="p-3 rounded-xl bg-blue-50/40 border border-blue-100 text-xs text-gray-700">
+                                    <strong class="text-blue-900">Indikator Kompetensi Teknis:</strong> {{ $skj->indikator_kompetensi_teknis }}
+                                </div>
+                            @endif
+                        @endif
+                    </div>
+
+                    {{-- Dokumen Pendukung Anjab --}}
+                    <div class="p-6 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+                        <div>
+                            <div class="font-bold text-gray-700 mb-0.5">Lampiran Dokumen Pendukung Anjab</div>
+                            @if($anjab->file_dokumen)
+                                <a href="{{ asset('storage/' . $anjab->file_dokumen) }}" target="_blank" class="inline-flex items-center gap-1.5 text-xs font-semibold text-blue-600 hover:underline mt-1">
+                                    <span>📄</span> Lihat / Unduh Dokumen Pendukung Tersimpan
+                                </a>
+                            @else
+                                <div class="text-xs text-gray-500">Belum ada berkas PDF/Word pendukung yang diunggah.</div>
+                            @endif
+                        </div>
+                        @can('canManageAnjabAbk')
+                            <form action="{{ route('anjab.upload-doc', $anjab) }}" method="POST" enctype="multipart/form-data" class="flex items-center gap-2">
+                                @csrf
+                                <input type="file" name="file_dokumen" accept=".pdf,.doc,.docx" required class="text-xs text-gray-600 file:mr-2 file:py-1.5 file:px-3 file:rounded-lg file:border-0 file:text-xs file:font-semibold file:bg-blue-50 file:text-blue-700 hover:file:bg-blue-100">
+                                <button type="submit" class="px-3 py-1.5 text-xs font-semibold text-white bg-blue-600 rounded-lg hover:bg-blue-700 transition shrink-0">
+                                    Unggah
+                                </button>
+                            </form>
+                        @endcan
                     </div>
 
                 </div>

@@ -24,15 +24,15 @@
 
     <div class="py-6 max-w-5xl mx-auto px-4 sm:px-6 lg:px-8 space-y-6"
          x-data="{
-            f1: 550,
-            f2: 275,
-            f3: 275,
-            f4: 150,
-            f5: 150,
-            f6: 60,
-            f7: 50,
-            f8: 20,
-            f9: 20,
+            f1: {{ (int) old('faktor_1', $anjab->fes_faktor_1 ?? 550) }},
+            f2: {{ (int) old('faktor_2', $anjab->fes_faktor_2 ?? 275) }},
+            f3: {{ (int) old('faktor_3', $anjab->fes_faktor_3 ?? 275) }},
+            f4: {{ (int) old('faktor_4', $anjab->fes_faktor_4 ?? 150) }},
+            f5: {{ (int) old('faktor_5', $anjab->fes_faktor_5 ?? 150) }},
+            f6: {{ (int) old('faktor_6', $anjab->fes_faktor_6 ?? 60) }},
+            f7: {{ (int) old('faktor_7', $anjab->fes_faktor_7 ?? 50) }},
+            f8: {{ (int) old('faktor_8', $anjab->fes_faktor_8 ?? 20) }},
+            f9: {{ (int) old('faktor_9', $anjab->fes_faktor_9 ?? 20) }},
             get totalNilai() {
                 return Number(this.f1) + Number(this.f2) + Number(this.f3) + Number(this.f4) + Number(this.f5) + Number(this.f6) + Number(this.f7) + Number(this.f8) + Number(this.f9);
             },
@@ -256,7 +256,7 @@
                 {{-- Catatan Evaluator --}}
                 <div class="p-6 space-y-2 bg-gray-50/40">
                     <label class="font-bold text-gray-800 text-sm block">Catatan Tim Evaluator / Komite Jabatan</label>
-                    <textarea name="catatan_evaluasi" rows="3" class="w-full text-xs rounded-xl border-gray-300 shadow-sm focus:border-amber-500 focus:ring-amber-500" placeholder="Tambahkan catatan pertimbangan teknis atau justifikasi kelas jabatan..."></textarea>
+                    <textarea name="catatan_evaluasi" rows="3" class="w-full text-xs rounded-xl border-gray-300 shadow-sm focus:border-amber-500 focus:ring-amber-500" placeholder="Tambahkan catatan pertimbangan teknis atau justifikasi kelas jabatan...">{{ old('catatan_evaluasi', $anjab->catatan_evaluasi) }}</textarea>
                 </div>
             </div>
 
