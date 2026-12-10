@@ -455,6 +455,16 @@ Route::middleware(['auth', 'force.password.change'])->group(function () {
             Route::delete('/{id}', [AttendanceManageController::class, 'destroy'])->name('destroy');
         });
 
+        /* Pusat Arsip & Rekapitulasi Persuratan Terpadu (TTE Elektronik + TTD Manual) */
+        Route::prefix('arsip-persuratan')->name('arsip-persuratan.')->group(function () {
+            Route::get('/', [\App\Http\Controllers\ArsipPersuratanController::class, 'index'])->name('index');
+            Route::post('/{modul}/{id}/upload-scan', [\App\Http\Controllers\ArsipPersuratanController::class, 'uploadScan'])->name('upload-scan');
+            Route::post('/{modul}/{id}/metode-ttd', [\App\Http\Controllers\ArsipPersuratanController::class, 'updateMetode'])->name('update-metode');
+            Route::get('/{modul}/{id}/preview-scan', [\App\Http\Controllers\ArsipPersuratanController::class, 'previewScan'])->name('preview-scan');
+            Route::get('/export/pdf', [\App\Http\Controllers\ArsipPersuratanController::class, 'exportPdf'])->name('export.pdf');
+            Route::get('/export/excel', [\App\Http\Controllers\ArsipPersuratanController::class, 'exportExcel'])->name('export.excel');
+        });
+
         /* ======================================================================
          * MODUL ANALISIS JABATAN (ANJAB) & ANALISIS BEBAN KERJA (ABK)
          * Acuan: PermenPAN-RB No. 1/2020 & Peraturan BKN No. 12 & 19/2011

@@ -287,6 +287,11 @@ class PengajuanCutiService
 
             $updatedCuti = $this->repository->update($id, $updateData);
 
+            // Sinkronisasi pengarsipan terpadu jika keputusan final Disetujui
+            if ($isKeputusanFinal && ($updateData['status'] ?? '') === 'Disetujui') {
+                app(\App\Services\ArsipPersuratanService::class)->syncAfterApproval($updatedCuti, 'cuti', $approverUserId);
+            }
+
             // ── Notifikasi ke Pegawai pemohon ────────────────────────────────
             try {
                 $employeeUser = \App\Models\User::where('pegawai_id', $cuti->pegawai_id)->first();

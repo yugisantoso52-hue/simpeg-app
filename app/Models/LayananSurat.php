@@ -22,6 +22,10 @@ class LayananSurat extends Model
         'tanggal_surat',
         'status',
         'metode_ttd',
+        'file_arsip_final',
+        'status_arsip',
+        'diarsipkan_at',
+        'diarsipkan_by',
         'penandatangan_nama',
         'penandatangan_nip',
         'penandatangan_jabatan',
@@ -44,6 +48,7 @@ class LayananSurat extends Model
         'paraf_kabag_at'      => 'datetime',
         'paraf_kapokja_at'    => 'datetime',
         'ttd_pimpinan_at'     => 'datetime',
+        'diarsipkan_at'       => 'datetime',
     ];
 
     public function pegawai(): BelongsTo

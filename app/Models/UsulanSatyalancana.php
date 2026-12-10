@@ -22,6 +22,10 @@ class UsulanSatyalancana extends Model
         'nomor_surat_usulan',
         'status', // draft, diajukan, diverifikasi_admin, diparaf_kabag, diparaf_kapokja, disetujui_wd2, selesai, ditolak
         'metode_ttd',
+        'file_arsip_final',
+        'status_arsip',
+        'diarsipkan_at',
+        'diarsipkan_by',
         'catatan',
         'file_drh',
         'file_sk_cpns',
@@ -50,6 +54,7 @@ class UsulanSatyalancana extends Model
         'paraf_kabag_at'      => 'datetime',
         'paraf_kapokja_at'    => 'datetime',
         'ttd_wd2_at'          => 'datetime',
+        'diarsipkan_at'       => 'datetime',
     ];
 
     public function pegawai(): BelongsTo

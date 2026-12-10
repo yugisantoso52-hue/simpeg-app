@@ -593,6 +593,10 @@ class PengajuanKarirController extends Controller
                     $updateData['nomor_surat'] = app(\App\Services\NomorSuratService::class)->formatKarir($nomorInput, (int) $tahun, $isKp);
                 }
 
+                if ($request->filled('metode_ttd') && in_array($request->input('metode_ttd'), ['elektronik', 'manual'], true)) {
+                    $updateData['metode_ttd'] = $request->input('metode_ttd');
+                }
+
                 $pengajuan->update($updateData);
                 $msg = '1. Verifikasi Screening Berkas & Penomoran oleh Admin Kepegawaian berhasil.';
             } elseif ($tahap === 'paraf_kapokja') {
@@ -670,8 +674,9 @@ class PengajuanKarirController extends Controller
 
                 $pengajuan->update($dataWd2);
 
-                // SINKRONISASI OTOMATIS: Eksekusi perubahan ke master data pegawai & riwayat
+                // SINKRONISASI OTOMATIS: Eksekusi perubahan ke master data pegawai & riwayat + pengarsipan terpadu
                 $this->sinkronisasiKeMasterPegawai($pengajuan);
+                app(\App\Services\ArsipPersuratanService::class)->syncAfterApproval($pengajuan->fresh(), 'karir', $user->id);
 
                 $msg = '4. Pengajuan resmi ditandatangani dan disetujui oleh Wakil Dekan Bidang Keuangan dan Umum, serta disinkronkan ke master data kepegawaian.';
             } elseif ($tahap === 'ttd_dekan') {
@@ -680,15 +685,21 @@ class PengajuanKarirController extends Controller
                     return back()->with('error', 'Otorisasi Ditolak: Pengesahan Dekan hanya berhak dilakukan oleh Dekan Fakultas Keperawatan.');
                 }
 
-                $pengajuan->update([
+                $dataDekan = [
                     'status'              => 'disetujui_dekan',
                     'ttd_dekan_at'        => now(),
                     'ttd_dekan_by'        => $pejabatLogin?->id,
                     'catatan_verifikator' => $catatan ?? 'Disetujui secara resmi oleh Dekan Fakultas Keperawatan.',
-                ]);
+                ];
+                if ($request->filled('metode_ttd') && in_array($request->input('metode_ttd'), ['elektronik', 'manual'], true)) {
+                    $dataDekan['metode_ttd'] = $request->input('metode_ttd');
+                }
 
-                // SINKRONISASI OTOMATIS: Eksekusi perubahan ke master data pegawai & riwayat
+                $pengajuan->update($dataDekan);
+
+                // SINKRONISASI OTOMATIS: Eksekusi perubahan ke master data pegawai & riwayat + pengarsipan terpadu
                 $this->sinkronisasiKeMasterPegawai($pengajuan);
+                app(\App\Services\ArsipPersuratanService::class)->syncAfterApproval($pengajuan->fresh(), 'karir', $user->id);
 
                 $msg = 'Pengajuan resmi disetujui oleh Dekan dan data induk pegawai telah diperbarui.';
             } elseif ($tahap === 'tolak') {

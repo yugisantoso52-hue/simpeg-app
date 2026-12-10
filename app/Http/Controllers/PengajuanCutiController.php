@@ -377,6 +377,10 @@ class PengajuanCutiController extends Controller
                 $updateData['nomor_surat'] = app(NomorSuratService::class)->formatCuti($inputNomor, (int) $tahunSurat);
             }
 
+            if ($request->filled('metode_ttd') && in_array($request->input('metode_ttd'), ['elektronik', 'manual'], true)) {
+                $updateData['metode_ttd'] = $request->input('metode_ttd');
+            }
+
             $cuti->update($updateData);
             return back()->with('success', '1. Verifikasi Screening Berkas Lampiran & Penomoran Cuti oleh Admin Kepegawaian berhasil.');
         } elseif ($tahap === 'paraf_kapokja') {

@@ -374,8 +374,14 @@
         {{-- REGULASI & TATA NASKAH --}}
         <div class="border-t border-slate-100 my-1"></div>
         <div class="px-3.5 py-1.5 text-[10px] font-bold text-slate-400 uppercase tracking-wider bg-slate-50/80 border-b border-slate-100">
-            Pedoman & Dasar Hukum
+            Pengarsipan & Pedoman
         </div>
+        @if(Auth::user()->hasRole('admin') || Auth::user()->isExecutiveKepegawaian())
+            <x-dropdown-link :href="route('arsip-persuratan.index')" class="flex items-center gap-2 {{ request()->routeIs('arsip-persuratan.*') ? 'bg-emerald-50 text-emerald-700 font-semibold' : '' }}">
+                <x-icon name="folder" class="w-4 h-4 text-emerald-600 shrink-0" />
+                <span>Pusat Arsip & Rekap Surat (TTE/Manual)</span>
+            </x-dropdown-link>
+        @endif
         <x-dropdown-link :href="route('regulasi-tata-naskah.index')" class="flex items-center gap-2 {{ request()->routeIs('regulasi-tata-naskah.*') ? 'bg-indigo-50 text-indigo-700 font-semibold' : '' }}">
             <x-icon name="scale" class="w-4 h-4 text-indigo-600 shrink-0" />
             <span>Regulasi & SOP Paraf Digital</span>

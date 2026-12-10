@@ -246,6 +246,10 @@ class LayananSuratController extends Controller
                     : rtrim($inputNomor, '/') . $suffixStandard;
             }
 
+            if ($request->filled('metode_ttd') && in_array($request->input('metode_ttd'), ['elektronik', 'manual'], true)) {
+                $updateData['metode_ttd'] = $request->input('metode_ttd');
+            }
+
             $surat->update($updateData);
             $msg = '1. Verifikasi Screening Berkas & Penomoran oleh Admin Kepegawaian berhasil.';
         } elseif ($tahap === 'paraf_kapokja') {
@@ -318,6 +322,7 @@ class LayananSuratController extends Controller
             }
 
             $surat->update($dataTtd);
+            app(\App\Services\ArsipPersuratanService::class)->syncAfterApproval($surat->fresh(), 'surat', $user->id);
             $msg = '4. Surat Keterangan Aktif Bekerja resmi disahkan dan ditandatangani oleh Pimpinan.';
         } elseif ($tahap === 'tolak') {
             $canUserReject = false;

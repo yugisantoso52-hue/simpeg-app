@@ -38,6 +38,10 @@ class PengajuanKarir extends Model
         'file_pendukung',
         'status',
         'metode_ttd',
+        'file_arsip_final',
+        'status_arsip',
+        'diarsipkan_at',
+        'diarsipkan_by',
         'catatan_pegawai',
         'catatan_verifikator',
         'verifikasi_admin_at',
@@ -60,6 +64,7 @@ class PengajuanKarir extends Model
         'paraf_kabag_at'    => 'datetime',
         'paraf_wd2_at'      => 'datetime',
         'ttd_dekan_at'      => 'datetime',
+        'diarsipkan_at'     => 'datetime',
         'gaji_pokok_lama'   => 'decimal:2',
         'gaji_pokok_baru'   => 'decimal:2',
     ];

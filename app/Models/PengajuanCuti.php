@@ -32,6 +32,10 @@ class PengajuanCuti extends Model
         'file_lampiran',
         'status',
         'metode_ttd',
+        'file_arsip_final',
+        'status_arsip',
+        'diarsipkan_at',
+        'diarsipkan_by',
         'atasan_langsung_id',
         'pertimbangan_atasan',
         'catatan_atasan_langsung',
@@ -57,6 +61,7 @@ class PengajuanCuti extends Model
         'paraf_kabag_at'         => 'datetime',
         'pertimbangan_atasan_at' => 'datetime',
         'approved_at'            => 'datetime',
+        'diarsipkan_at'          => 'datetime',
         'jumlah_hari'            => 'integer',
     ];
 

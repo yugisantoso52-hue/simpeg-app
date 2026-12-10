@@ -357,7 +357,13 @@
                 </x-responsive-nav-link>
             @endif
 
-            <div class="px-2 pt-2 pb-1 text-[10px] font-bold text-slate-400 uppercase tracking-wider">Tata Naskah & SOP</div>
+            <div class="px-2 pt-2 pb-1 text-[10px] font-bold text-slate-400 uppercase tracking-wider">Pengarsipan & Tata Naskah</div>
+            @if(Auth::user()->hasRole('admin') || Auth::user()->isExecutiveKepegawaian())
+                <x-responsive-nav-link :href="route('arsip-persuratan.index')" :active="request()->routeIs('arsip-persuratan.*')" class="flex items-center gap-2 text-xs rounded-lg">
+                    <x-icon name="folder" class="w-3.5 h-3.5 text-emerald-600" />
+                    <span>Pusat Arsip & Rekap Surat (TTE/Manual)</span>
+                </x-responsive-nav-link>
+            @endif
             <x-responsive-nav-link :href="route('regulasi-tata-naskah.index')" :active="request()->routeIs('regulasi-tata-naskah.*')" class="flex items-center gap-2 text-xs rounded-lg">
                 <x-icon name="scale" class="w-3.5 h-3.5 text-indigo-600" />
                 <span>Regulasi & SOP Paraf Digital</span>

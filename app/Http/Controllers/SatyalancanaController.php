@@ -203,6 +203,10 @@ class SatyalancanaController extends Controller
                 $updateData['nomor_surat_usulan'] = app(\App\Services\NomorSuratService::class)->formatSatyalancana($nomorInput, (int) $tahun);
             }
 
+            if ($request->filled('metode_ttd') && in_array($request->input('metode_ttd'), ['elektronik', 'manual'], true)) {
+                $updateData['metode_ttd'] = $request->input('metode_ttd');
+            }
+
             $usulan->update($updateData);
             $msg = '1. Verifikasi kelengkapan berkas & penomoran oleh Admin Kepegawaian berhasil.';
         }
@@ -271,6 +275,7 @@ class SatyalancanaController extends Controller
             }
 
             $usulan->update($dataTtd);
+            app(\App\Services\ArsipPersuratanService::class)->syncAfterApproval($usulan->fresh(), 'satya', $user->id);
 
             // SINKRONISASI OTOMATIS: Catat ke Riwayat Penghargaan & update satyalancana_terakhir di profil pegawai
             if ($usulan->pegawai) {
