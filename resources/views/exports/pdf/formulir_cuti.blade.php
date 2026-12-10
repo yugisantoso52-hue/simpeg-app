@@ -5,22 +5,22 @@
     <title>Formulir Permintaan dan Pemberian Cuti - {{ $cuti->pegawai->nama ?? 'Pegawai' }}</title>
     <style>
         @page {
-            margin: 8mm 12mm 6mm 12mm;
+            margin: 6mm 11mm 5mm 11mm;
             size: a4 portrait;
         }
         body {
             font-family: 'Times New Roman', Times, serif;
-            font-size: 9.5pt;
+            font-size: 9pt;
             color: #000;
-            line-height: 1.25;
+            line-height: 1.2;
         }
         /* STYLING KOP SURAT RESMI SESUAI PERMENDIKTI SAINTEK NO. 42 TAHUN 2025 */
         .kop-surat-table {
             width: 100%;
             border-collapse: collapse;
             border-bottom: 2.5px solid #000000;
-            padding-bottom: 5px;
-            margin-bottom: 12px;
+            padding-bottom: 4px;
+            margin-bottom: 8px;
         }
         .kop-surat-table td {
             vertical-align: middle;
@@ -175,11 +175,37 @@
 
     {{-- I. DATA PEGAWAI --}}
     @php
+        $isManualTtd = ($metodeTtd ?? ($cuti->metode_ttd ?? 'elektronik')) === 'manual';
         $isPemohonPppkPdf = $cuti->pegawai ? $cuti->pegawai->isPppk() : false;
+
+        // Fallback Masa Kerja bila mkg_tahun & mkg_bulan bernilai 0 (hitung dari tmt_sk_pertama atau segmen TMT NIP 18 digit)
+        $mkgThn = (int) ($cuti->pegawai?->mkg_tahun ?? 0);
+        $mkgBln = (int) ($cuti->pegawai?->mkg_bulan ?? 0);
+        if ($mkgThn === 0 && $mkgBln === 0 && $cuti->pegawai) {
+            $tmtMulai = null;
+            if (!empty($cuti->pegawai->tmt_sk_pertama)) {
+                try { $tmtMulai = \Carbon\Carbon::parse($cuti->pegawai->tmt_sk_pertama); } catch (\Throwable $e) {}
+            }
+            if (!$tmtMulai) {
+                $nipClean = preg_replace('/[^0-9]/', '', (string) ($cuti->pegawai->nip ?? ''));
+                if (strlen($nipClean) >= 14) {
+                    $yr = (int) substr($nipClean, 8, 4);
+                    $mo = (int) substr($nipClean, 12, 2);
+                    if ($yr >= 1970 && $yr <= (int) date('Y') && $mo >= 1 && $mo <= 12) {
+                        $tmtMulai = \Carbon\Carbon::create($yr, $mo, 1);
+                    }
+                }
+            }
+            if ($tmtMulai && $tmtMulai->lte(now())) {
+                $diff = $tmtMulai->diff(now());
+                $mkgThn = $diff->y;
+                $mkgBln = $diff->m;
+            }
+        }
     @endphp
     <table class="bkn-table">
         <tr class="section-title">
-            <td colspan="4">I. DATA PEGAWAI ({{ $isPemohonPppkPdf ? 'PPPK — LAMPIRAN II PERATURAN BKN NOMOR 7 TAHUN 2022' : 'PNS' }})</td>
+            <td colspan="4">I. DATA PEGAWAI ({{ $isPemohonPppkPdf ? 'PPPK — LAMPIRAN II PERATURAN BKN NOMOR 7 TAHUN 2022' : 'PNS — PERATURAN BKN NO. 24/2017 JO. NO. 7/2021' }})</td>
         </tr>
         <tr>
             <td style="width: 18%;">Nama</td>
@@ -191,7 +217,7 @@
             <td>Jabatan</td>
             <td>{{ $cuti->pegawai?->jabatan_tampil ?? ($cuti->pegawai?->jabatan?->nama_jabatan ?? '-') }}</td>
             <td>Masa Kerja</td>
-            <td>{{ $cuti->pegawai?->mkg_tahun ?? 0 }} Thn {{ $cuti->pegawai?->mkg_bulan ?? 0 }} Bln</td>
+            <td>{{ $mkgThn }} Thn {{ $mkgBln }} Bln</td>
         </tr>
         <tr>
             <td>Unit Kerja</td>
@@ -215,19 +241,19 @@
         @if($isPemohonPppkPdf)
             {{-- Format Lampiran II Peraturan BKN Nomor 7 Tahun 2022 khusus PPPK --}}
             <tr>
-                <td colspan="3" style="width: 85%;">1. Cuti Tahunan</td>
-                <td style="width: 15%;" class="text-center checkbox-mark">{{ $cuti->jenis_cuti === 'Cuti Tahunan' ? '✓' : '' }}</td>
+                <td style="width: 40%;">1. Cuti Tahunan</td>
+                <td style="width: 10%;" class="text-center checkbox-mark">{{ $cuti->jenis_cuti === 'Cuti Tahunan' ? '✓' : '' }}</td>
+                <td style="width: 40%;">2. Cuti Sakit</td>
+                <td style="width: 10%;" class="text-center checkbox-mark">{{ $cuti->jenis_cuti === 'Cuti Sakit' ? '✓' : '' }}</td>
             </tr>
             <tr>
-                <td colspan="3">2. Cuti Sakit</td>
-                <td class="text-center checkbox-mark">{{ $cuti->jenis_cuti === 'Cuti Sakit' ? '✓' : '' }}</td>
-            </tr>
-            <tr>
-                <td colspan="3">3. Cuti Melahirkan</td>
+                <td>3. Cuti Melahirkan</td>
                 <td class="text-center checkbox-mark">{{ $cuti->jenis_cuti === 'Cuti Melahirkan' ? '✓' : '' }}</td>
+                <td>4. Cuti Bersama</td>
+                <td class="text-center checkbox-mark">{{ $cuti->jenis_cuti === 'Cuti Bersama' ? '✓' : '' }}</td>
             </tr>
         @else
-            {{-- Format PNS (6 Jenis Cuti) --}}
+            {{-- Format PNS (Peraturan BKN No. 24/2017 jo. No. 7/2021 + Cuti Bersama) --}}
             <tr>
                 <td style="width: 40%;">1. Cuti Tahunan</td>
                 <td style="width: 10%;" class="text-center checkbox-mark">{{ $cuti->jenis_cuti === 'Cuti Tahunan' ? '✓' : '' }}</td>
@@ -246,6 +272,12 @@
                 <td>6. Cuti di Luar Tanggungan Negara</td>
                 <td class="text-center checkbox-mark">{{ $cuti->jenis_cuti === 'Cuti di Luar Tanggungan Negara' ? '✓' : '' }}</td>
             </tr>
+            @if($cuti->jenis_cuti === 'Cuti Bersama')
+                <tr>
+                    <td colspan="3">7. Cuti Bersama (Sesuai Keputusan Presiden)</td>
+                    <td class="text-center checkbox-mark">✓</td>
+                </tr>
+            @endif
         @endif
     </table>
 
@@ -299,9 +331,17 @@
             <td class="text-center">{{ $catatanCuti['N']['label_tahun'] }}</td>
             <td class="text-center text-bold">{{ $catatanCuti['N']['sisa_formatted'] }}</td>
             <td>{{ $catatanCuti['N']['keterangan'] }}</td>
-            <td colspan="2" rowspan="3" style="vertical-align: middle;">
-                {{ $cuti->alamat_selama_cuti ?: '-' }}<br>
-                <small>No. Telp/WA: {{ $cuti->nomor_telepon ?: '-' }}</small>
+            <td colspan="2" rowspan="3" style="vertical-align: top; padding: 4px 6px;">
+                <div>{{ $cuti->alamat_selama_cuti ?: '-' }}</div>
+                <div style="font-size: 8pt;">Telp/WA: {{ $cuti->nomor_telepon ?: '-' }}</div>
+                @if($isManualTtd)
+                    <div style="margin-top: 4px; text-align: center; font-size: 8pt; line-height: 1.15;">
+                        <div>Hormat saya,</div>
+                        <div style="height: 26px;">&nbsp;</div>
+                        <div style="font-weight: bold; text-decoration: underline;">{{ $cuti->pegawai?->nama_lengkap ?? $cuti->pegawai?->nama ?? '-' }}</div>
+                        <div style="font-size: 7.5pt;">NIP. {{ $cuti->pegawai?->nip ?? '-' }}</div>
+                    </div>
+                @endif
             </td>
         </tr>
         <tr>
@@ -395,12 +435,37 @@
     @endphp
     <table class="bkn-table">
         <tr class="section-title">
-            <td style="width: 50%;">VI. PERTIMBANGAN ATASAN LANGSUNG</td>
-            <td style="width: 50%;">VII. KEPUTUSAN PEJABAT YANG BERWENANG</td>
+            <td style="width: 50%;">VI. PERTIMBANGAN ATASAN LANGSUNG**</td>
+            <td style="width: 50%;">VII. KEPUTUSAN PEJABAT YANG BERWENANG**</td>
         </tr>
+        @if($isManualTtd)
+            {{-- Mode MANUAL: 4 kotak pilihan keputusan baku BKN untuk dicentang/dicoret basah --}}
+            <tr style="font-size: 6.8pt; text-align: center; font-weight: bold;">
+                <td style="padding: 0;">
+                    <table style="width: 100%; border-collapse: collapse; border: none;">
+                        <tr>
+                            <td style="width: 24%; border: none; border-right: 1px solid #000; padding: 2px 1px;"><span style="display:inline-block;width:6px;height:6px;border:1px solid #000;margin-right:2px;vertical-align:middle;"></span>DISETUJUI</td>
+                            <td style="width: 24%; border: none; border-right: 1px solid #000; padding: 2px 1px;"><span style="display:inline-block;width:6px;height:6px;border:1px solid #000;margin-right:2px;vertical-align:middle;"></span>PERUBAHAN</td>
+                            <td style="width: 26%; border: none; border-right: 1px solid #000; padding: 2px 1px;"><span style="display:inline-block;width:6px;height:6px;border:1px solid #000;margin-right:2px;vertical-align:middle;"></span>DITANGGUHKAN</td>
+                            <td style="width: 26%; border: none; padding: 2px 1px;"><span style="display:inline-block;width:6px;height:6px;border:1px solid #000;margin-right:2px;vertical-align:middle;"></span>TIDAK DISETUJUI</td>
+                        </tr>
+                    </table>
+                </td>
+                <td style="padding: 0;">
+                    <table style="width: 100%; border-collapse: collapse; border: none;">
+                        <tr>
+                            <td style="width: 24%; border: none; border-right: 1px solid #000; padding: 2px 1px;"><span style="display:inline-block;width:6px;height:6px;border:1px solid #000;margin-right:2px;vertical-align:middle;"></span>DISETUJUI</td>
+                            <td style="width: 24%; border: none; border-right: 1px solid #000; padding: 2px 1px;"><span style="display:inline-block;width:6px;height:6px;border:1px solid #000;margin-right:2px;vertical-align:middle;"></span>PERUBAHAN</td>
+                            <td style="width: 26%; border: none; border-right: 1px solid #000; padding: 2px 1px;"><span style="display:inline-block;width:6px;height:6px;border:1px solid #000;margin-right:2px;vertical-align:middle;"></span>DITANGGUHKAN</td>
+                            <td style="width: 26%; border: none; padding: 2px 1px;"><span style="display:inline-block;width:6px;height:6px;border:1px solid #000;margin-right:2px;vertical-align:middle;"></span>TIDAK DISETUJUI</td>
+                        </tr>
+                    </table>
+                </td>
+            </tr>
+        @endif
         <tr>
-            {{-- VI: Jabatan atas → TTE / spasi ttd → nama → NIP → Status+Catatan pojok bawah kiri --}}
-            <td style="vertical-align: top; padding: 5px 6px;">
+            {{-- VI: Jabatan atas → TTE / spasi ttd → nama → NIP --}}
+            <td style="vertical-align: top; padding: 4px 6px;">
                 {{-- Komponen Terisolasi TTE Atasan Langsung --}}
                 <x-pdf.tte-signature
                     :jabatan="$atasanJabatan"
@@ -412,17 +477,19 @@
                     :qrDataUri="$qrAtasanDataUri"
                     align="center"
                     :showDraftBadge="false"
-                    manualSpaceHeight="58px"
+                    manualSpaceHeight="48px"
                     :isManual="$isManualTtd"
                 />
-                {{-- Status dan Catatan di pojok bawah kiri --}}
-                <div style="margin-top: 6px; font-size: 8.5pt; text-align: left;">
-                    <div>Status: <strong>{{ $cuti->pertimbangan_atasan ?: ($cuti->status === 'Menunggu Persetujuan' ? 'Menunggu Pertimbangan' : $cuti->status) }}</strong></div>
-                    <div>Catatan: {{ $cuti->catatan_atasan_langsung ?: ($cuti->catatan_pimpinan ?: '-') }}</div>
-                </div>
+                @if(!$isManualTtd)
+                    {{-- Status dan Catatan sistem hanya untuk jalur Elektronik --}}
+                    <div style="margin-top: 5px; font-size: 8pt; text-align: left;">
+                        <div>Status: <strong>{{ $cuti->pertimbangan_atasan ?: ($cuti->status === 'Menunggu Persetujuan' ? 'Menunggu Pertimbangan' : $cuti->status) }}</strong></div>
+                        <div>Catatan: {{ $cuti->catatan_atasan_langsung ?: ($cuti->catatan_pimpinan ?: '-') }}</div>
+                    </div>
+                @endif
             </td>
-            {{-- VII: Jabatan atas → TTE / spasi ttd → nama → NIP → Status+No.SK pojok bawah kiri --}}
-            <td style="vertical-align: top; padding: 5px 6px;">
+            {{-- VII: Jabatan atas → TTE / spasi ttd → nama → NIP --}}
+            <td style="vertical-align: top; padding: 4px 6px;">
                 {{-- Komponen Terisolasi TTE Pejabat Yang Berwenang --}}
                 <x-pdf.tte-signature
                     :jabatan="$pybmcJabatan"
@@ -434,13 +501,15 @@
                     :qrDataUri="$qrPejabatDataUri"
                     align="center"
                     :showDraftBadge="false"
-                    manualSpaceHeight="58px"
+                    manualSpaceHeight="48px"
                     :isManual="$isManualTtd"
                 />
-                {{-- Status dan No. SK di pojok bawah kiri --}}
-                <div style="margin-top: 6px; font-size: 8.5pt; text-align: left;">
-                    <div>Status: <strong>{{ in_array(strtolower($cuti->status ?? ''), ['disetujui', 'ditolak', 'disetujui_wd2', 'disetujui_dekan']) || !empty($cuti->approved_at) ? ($cuti->status ?: 'Disetujui') : 'Menunggu Keputusan' }}</strong></div>
-                </div>
+                @if(!$isManualTtd)
+                    {{-- Status keputusan sistem hanya untuk jalur Elektronik --}}
+                    <div style="margin-top: 5px; font-size: 8pt; text-align: left;">
+                        <div>Status: <strong>{{ in_array(strtolower($cuti->status ?? ''), ['disetujui', 'ditolak', 'disetujui_wd2', 'disetujui_dekan']) || !empty($cuti->approved_at) ? ($cuti->status ?: 'Disetujui') : 'Menunggu Keputusan' }}</strong></div>
+                    </div>
+                @endif
             </td>
         </tr>
     </table>
@@ -483,9 +552,13 @@
 
     @if(!$isManualTtd && $isPejabatSigned)
         @include('exports.pdf.partials.otentikasi_dokumen')
-    @elseif(!$isPejabatSigned)
-        <div style="border: 1px dashed #f59e0b; background-color: #fffbeb; padding: 4px 8px; margin-top: 6px; font-size: 7pt; color: #b45309; text-align: center; font-style: italic;">
+    @elseif(!$isManualTtd && !$isPejabatSigned)
+        <div style="border: 1px dashed #f59e0b; background-color: #fffbeb; padding: 4px 8px; margin-top: 5px; font-size: 7pt; color: #b45309; text-align: center; font-style: italic;">
             [ DOKUMEN DRAF FORMULIR CUTI / BELUM DISETUJUI PEJABAT YANG BERWENANG - TTE AKAN TERBIT SETELAH PERMOHONAN CUTI DISETUJUI ]
+        </div>
+    @elseif($isManualTtd)
+        <div style="margin-top: 4px; font-size: 6.8pt; color: #334155; font-style: italic;">
+            Catatan: ** Beri tanda centang (<span class="checkbox-mark" style="font-size: 7pt;">&#10003;</span>) pada kotak pilihan atau coret yang tidak perlu. Formulir ini disahkan menggunakan paraf dan tanda tangan basah beserta stempel dinas.
         </div>
     @endif
 

@@ -422,17 +422,41 @@ class Pegawai extends Model
     /**
      * Dapatkan ringkasan V. Catatan Cuti Tahunan untuk 3 tahun:
      * N (Tahun Berjalan), N-1 (1 Tahun Sebelumnya), dan N-2 (2 Tahun Lalu)
-     * sesuai Peraturan BKN Nomor 7 Tahun 2022 (Tata Cara Pemberian Cuti PPPK & ASN).
+     * PNS: Peraturan BKN No. 24 Tahun 2017 jo. Peraturan BKN No. 7 Tahun 2021
+     * PPPK: Peraturan BKN No. 7 Tahun 2022 (Pasal 5 s.d. 11)
      */
     public function getCatatanCutiTahunan(?int $baseYear = null): array
     {
         $tahunN  = $baseYear ?: (int) now()->year;
         $tahunN1 = $tahunN - 1;
         $tahunN2 = $tahunN - 2;
+        $isPppk  = $this->isPppk();
 
-        $sisaN  = $this->getSisaCutiTahunanByYear($tahunN, false) ?? 12;
-        $sisaN1 = $this->getSisaCutiTahunanByYear($tahunN1, true);
-        $sisaN2 = $this->getSisaCutiTahunanByYear($tahunN2, true);
+        $sisaN     = $this->getSisaCutiTahunanByYear($tahunN, false) ?? 12;
+        $rawSisaN1 = $this->getSisaCutiTahunanByYear($tahunN1, true);
+        $rawSisaN2 = $this->getSisaCutiTahunanByYear($tahunN2, true);
+
+        // Cek apakah ada penangguhan resmi pada N-1 atau N-2 (catatan_penyesuaian memuat kata 'tangguh')
+        $isDitangguhkan = function (int $yr): bool {
+            $rec = $this->relationLoaded('kuotaCuti')
+                ? $this->kuotaCuti->firstWhere('tahun', $yr)
+                : $this->kuotaCuti()->where('tahun', $yr)->first();
+            return $rec && str_contains(strtolower((string) ($rec->catatan_penyesuaian ?? '')), 'tangguh');
+        };
+
+        $tangguhN1 = $rawSisaN1 !== null && $isDitangguhkan($tahunN1);
+        $tangguhN2 = $rawSisaN2 !== null && $isDitangguhkan($tahunN2);
+
+        // Sesuai ketentuan BKN: sisa cuti N-1 & N-2 yang dapat dibawa maks. 6 hari kerja (kecuali ditangguhkan resmi)
+        $sisaN1 = $rawSisaN1 !== null ? ($tangguhN1 ? min($rawSisaN1, 12) : min($rawSisaN1, 6)) : null;
+        $sisaN2 = $rawSisaN2 !== null ? ($tangguhN2 ? min($rawSisaN2, 12) : min($rawSisaN2, 6)) : null;
+
+        $ketN1 = $tangguhN1
+            ? 'Sisa Cuti Ditangguhkan (N-1)'
+            : ($isPppk ? 'Sisa N-1 (Maks. 6 Hari, PK > 2 Thn)' : 'Sisa Cuti N-1 (Maks. 6 Hari)');
+        $ketN2 = $tangguhN2
+            ? 'Sisa Cuti Ditangguhkan (N-2)'
+            : ($isPppk ? 'Sisa N-2 (Maks. 6 Hari, PK > 3 Thn)' : 'Sisa Cuti N-2 (Maks. 6 Hari)');
 
         return [
             'N' => [
@@ -449,7 +473,7 @@ class Pegawai extends Model
                 'label_tahun'    => "{$tahunN1} (N-1)",
                 'sisa'           => $sisaN1,
                 'sisa_formatted' => $sisaN1 !== null ? "{$sisaN1} Hari" : '-',
-                'keterangan'     => 'Sisa Cuti 1 Tahun Sebelumnya (N-1)',
+                'keterangan'     => $ketN1,
             ],
             'N-2' => [
                 'kode'           => 'N-2',
@@ -457,7 +481,7 @@ class Pegawai extends Model
                 'label_tahun'    => "{$tahunN2} (N-2)",
                 'sisa'           => $sisaN2,
                 'sisa_formatted' => $sisaN2 !== null ? "{$sisaN2} Hari" : '-',
-                'keterangan'     => 'Sisa Cuti 2 Tahun Lalu (N-2)',
+                'keterangan'     => $ketN2,
             ],
         ];
     }
