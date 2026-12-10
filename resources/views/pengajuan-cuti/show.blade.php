@@ -172,8 +172,8 @@
                     <x-workflow-tracker :model="$cuti" type="cuti" />
                 </div>
 
-                @if(Auth::user()->isScreeningAdmin())
-                    {{-- PANEL KHUSUS ADMIN: INPUT / UPDATE NOMOR SURAT RESMI INSTANSI --}}
+                @if(Auth::user()->isScreeningAdmin() && (!empty($cuti->verifikasi_admin_at) || in_array($cuti->status, ['Disetujui', 'Ditolak', 'Dibatalkan'])))
+                    {{-- PANEL KHUSUS ADMIN: REVISI / UPDATE NOMOR SURAT RESMI INSTANSI (Tampil setelah Screening Admin selesai agar tidak duplikat dengan Tahap 1) --}}
                     <div class="mt-4 p-4 rounded-xl border border-emerald-200 bg-emerald-50/40">
                         <div class="flex items-center justify-between pb-2 border-b border-emerald-200/60 mb-2.5">
                             <h4 class="text-xs font-bold uppercase tracking-wider text-emerald-950 flex items-center gap-1.5">
@@ -572,6 +572,17 @@
                                             </span>
                                         </div>
                                         <p class="text-[11px] text-slate-500 mt-1">Nomor urut surat izin cuti resmi Fakultas Keperawatan.</p>
+                                    </div>
+                                    <div>
+                                        <label for="metode_ttd_admin" class="block text-xs font-bold text-slate-700 mb-1">
+                                            Metode Tanda Tangan &amp; Paraf Pengesahan:
+                                        </label>
+                                        <select name="metode_ttd" id="metode_ttd_admin"
+                                                class="w-full max-w-md rounded-lg border-slate-300 text-xs font-semibold text-slate-800 focus:ring-amber-500 focus:border-amber-500">
+                                            <option value="elektronik" @selected(old('metode_ttd', $cuti->metode_ttd ?? 'elektronik') === 'elektronik')>⚡ Elektronik (TTE QR Code &amp; Paraf Digital)</option>
+                                            <option value="manual" @selected(old('metode_ttd', $cuti->metode_ttd ?? 'elektronik') === 'manual')>✍️ Manual (Paraf &amp; Tanda Tangan Basah + Stempel)</option>
+                                        </select>
+                                        <p class="text-[11px] text-slate-500 mt-1">Dapat ditetapkan sejak awal screening dan tetap dapat disesuaikan pada tahap pengesahan akhir.</p>
                                     </div>
                                 @endif
 
