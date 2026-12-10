@@ -46,19 +46,90 @@
                             'N-1' => ['kode' => 'N-1', 'tahun' => $tahunBerjalan - 1, 'label_tahun' => ($tahunBerjalan - 1) . ' (N-1)', 'sisa' => null, 'sisa_formatted' => '-',       'keterangan' => 'Sisa Cuti 1 Tahun Sebelumnya (N-1)'],
                             'N-2' => ['kode' => 'N-2', 'tahun' => $tahunBerjalan - 2, 'label_tahun' => ($tahunBerjalan - 2) . ' (N-2)', 'sisa' => null, 'sisa_formatted' => '-',       'keterangan' => 'Sisa Cuti 2 Tahun Lalu (N-2)'],
                         ];
+
+                    $alasanCutiPresets = [
+                        'Cuti Tahunan' => [
+                            'Keperluan Pribadi dan Keluarga',
+                            'Mengunjungi Orang Tua / Keluarga di Luar Kota',
+                            'Menghadiri Acara Keluarga / Pernikahan Kerabat',
+                            'Mengurus Keperluan Administrasi Pribadi / Keluarga',
+                            'Istirahat / Pemulihan Kondisi Keluarga',
+                            'Keperluan Mendesak Keluarga (Pasal 9 PerBKN No. 7/2022 - PPPK)',
+                        ],
+                        'Cuti Besar' => [
+                            'Menunaikan Ibadah Haji (Pertama Kali)',
+                            'Menunaikan Ibadah Umrah / Keagamaan',
+                            'Kelahiran Anak Keempat dan Seterusnya',
+                            'Istirahat / Keperluan Pribadi Jangka Panjang (Masa Kerja >= 5 Tahun)',
+                        ],
+                        'Cuti Sakit' => [
+                            'Sakit / Rawat Jalan Sesuai Surat Keterangan Dokter',
+                            'Rawat Inap di Rumah Sakit / Fasilitas Kesehatan',
+                            'Masa Pemulihan Pasca Operasi / Tindakan Medis',
+                            'Pemeriksaan / Kontrol Kesehatan Rutin ke Dokter Spesialis',
+                            'Mengalami Gugur Kandungan (Surat Keterangan Dokter / Bidan)',
+                        ],
+                        'Cuti Melahirkan' => [
+                            'Persiapan dan Pelaksanaan Persalinan Anak Pertama',
+                            'Persiapan dan Pelaksanaan Persalinan Anak Kedua',
+                            'Persiapan dan Pelaksanaan Persalinan Anak Ketiga',
+                            'Masa Pemulihan Pasca Persalinan (Maks. 3 Bulan)',
+                        ],
+                        'Cuti Alasan Penting' => [
+                            'Ibu / Bapak / Istri / Suami / Anak / Mertua Sakit Keras',
+                            'Ibu / Bapak / Istri / Suami / Anak / Mertua / Adik / Kakak Meninggal Dunia',
+                            'Melangsungkan Perkawinan Pertama',
+                            'Mendampingi Istri Melahirkan / Operasi Caesar',
+                            'Mengalami Musibah Kebakaran Rumah atau Bencana Alam',
+                        ],
+                        'Cuti di Luar Tanggungan Negara' => [
+                            'Mengikuti / Mendampingi Suami atau Istri Tugas Negara / Tugas Belajar',
+                            'Mendampingi Suami / Istri Bekerja di Dalam atau Luar Negeri',
+                            'Menjalani Program untuk Mendapatkan Keturunan',
+                            'Mendampingi Anak yang Berkebutuhan Khusus',
+                            'Mendampingi / Merawat Orang Tua atau Mertua yang Sakit / Uzur',
+                        ],
+                        'Cuti Bersama' => [
+                            'Cuti Bersama Hari Raya Idul Fitri Sesuai Keputusan Presiden',
+                            'Cuti Bersama Hari Raya Natal / Tahun Baru Sesuai Keputusan Presiden',
+                            'Cuti Bersama Hari Besar Keagamaan / Nasional Sesuai Keputusan Presiden',
+                            'Penyesuaian Cuti Bersama Instansi Pemerintah',
+                        ],
+                    ];
+                    $oldJenisCuti = old('jenis_cuti', 'Cuti Tahunan');
+                    $oldAlasan = old('alasan', '');
+                    $oldPresets = $alasanCutiPresets[$oldJenisCuti] ?? [];
+                    $oldAlasanPreset = $oldAlasan === ''
+                        ? ''
+                        : (in_array($oldAlasan, $oldPresets, true) ? $oldAlasan : '__LAINNYA__');
+                    $oldAlasanCustom = $oldAlasanPreset === '__LAINNYA__' ? $oldAlasan : '';
                 @endphp
 
                 <form action="{{ route('pengajuan-cuti.store') }}" method="POST" enctype="multipart/form-data" class="space-y-6"
                       x-data="{
-                          jenisCuti: '{{ old('jenis_cuti', 'Cuti Tahunan') }}',
-                          tglMulai: '{{ old('tanggal_mulai') }}',
-                          tglSelesai: '{{ old('tanggal_selesai') }}',
+                          jenisCuti: @js($oldJenisCuti),
+                          alasanPresets: @js($alasanCutiPresets),
+                          alasanSelect: @js($oldAlasanPreset),
+                          alasanCustom: @js($oldAlasanCustom),
+                          tglMulai: @js(old('tanggal_mulai', '')),
+                          tglSelesai: @js(old('tanggal_selesai', '')),
                           isPppk: {{ $isPemohonPppk ? 'true' : 'false' }},
-                          statusAsnLabel: '{{ $statusAsnLabel }}',
+                          statusAsnLabel: @js($statusAsnLabel),
                           sisaCuti: {{ $catatanCutiPemohon['N']['sisa'] ?? 12 }},
-                          sisaNFormatted: '{{ $catatanCutiPemohon['N']['sisa_formatted'] }}',
-                          sisaN1Formatted: '{{ $catatanCutiPemohon['N-1']['sisa_formatted'] }}',
-                          sisaN2Formatted: '{{ $catatanCutiPemohon['N-2']['sisa_formatted'] }}',
+                          sisaNFormatted: @js($catatanCutiPemohon['N']['sisa_formatted']),
+                          sisaN1Formatted: @js($catatanCutiPemohon['N-1']['sisa_formatted']),
+                          sisaN2Formatted: @js($catatanCutiPemohon['N-2']['sisa_formatted']),
+                          get daftarAlasan() {
+                              return this.alasanPresets[this.jenisCuti] || [];
+                          },
+                          get alasanFinal() {
+                              return this.alasanSelect === '__LAINNYA__' ? this.alasanCustom : this.alasanSelect;
+                          },
+                          onJenisCutiChange() {
+                              if (this.alasanSelect !== '__LAINNYA__' && !this.daftarAlasan.includes(this.alasanSelect)) {
+                                  this.alasanSelect = '';
+                              }
+                          },
                           updatePegawaiQuota(event) {
                               let opt = event.target.selectedOptions[0];
                               if (opt && opt.dataset.sisaN !== undefined) {
@@ -70,6 +141,7 @@
                                   this.statusAsnLabel = opt.dataset.statusAsn || (this.isPppk ? 'PPPK' : 'PNS');
                                   if (this.isPppk && ['Cuti Alasan Penting', 'Cuti Besar', 'Cuti di Luar Tanggungan Negara'].includes(this.jenisCuti)) {
                                       this.jenisCuti = 'Cuti Tahunan';
+                                      this.onJenisCutiChange();
                                   }
                               }
                           },
@@ -189,14 +261,15 @@
                                 ⚖️ Pemohon PPPK: Hanya Cuti Tahunan, Cuti Sakit &amp; Cuti Melahirkan (Pasal 4 Perbkn No. 7/2022)
                             </span>
                         </div>
-                        <select name="jenis_cuti" id="jenis_cuti" x-model="jenisCuti" required
+                        <select name="jenis_cuti" id="jenis_cuti" x-model="jenisCuti" @change="onJenisCutiChange()" required
                                 class="w-full rounded-lg border-gray-300 text-sm focus:ring-emerald-500 focus:border-emerald-500">
                             <option value="Cuti Tahunan">1. Cuti Tahunan (Maks. 12 Hari Kerja / Pasal 9 PPPK Maks. 6 Hari Kerja)</option>
-                            <option value="Cuti Sakit">2. Cuti Sakit (Wajib Surat Dokter jika &gt; 1 hari)</option>
-                            <option value="Cuti Melahirkan">3. Cuti Melahirkan (Maks. 3 Bulan — Anak ke-1 s.d. ke-3)</option>
-                            <option value="Cuti Alasan Penting" :disabled="isPppk" x-text="isPppk ? '4. Cuti Karena Alasan Penting (Khusus PNS — PPPK gunakan Cuti Tahunan Pasal 9)' : '4. Cuti Karena Alasan Penting (CAP - Khusus PNS)'">4. Cuti Karena Alasan Penting</option>
-                            <option value="Cuti Besar" :disabled="isPppk" x-text="isPppk ? '5. Cuti Besar (Khusus PNS — Tidak berlaku bagi PPPK)' : '5. Cuti Besar (Khusus PNS — Masa Kerja ≥ 5 Tahun)'">5. Cuti Besar (Masa Kerja &gt; 5 Tahun)</option>
-                            <option value="Cuti di Luar Tanggungan Negara" :disabled="isPppk" x-text="isPppk ? '6. Cuti di Luar Tanggungan Negara / CLTN (Khusus PNS — Tidak berlaku bagi PPPK)' : '6. Cuti di Luar Tanggungan Negara (CLTN - Khusus PNS)'">6. Cuti di Luar Tanggungan Negara (CLTN)</option>
+                            <option value="Cuti Besar" :disabled="isPppk" x-text="isPppk ? '2. Cuti Besar (Khusus PNS — Tidak berlaku bagi PPPK)' : '2. Cuti Besar (Khusus PNS — Masa Kerja ≥ 5 Tahun)'">2. Cuti Besar (Masa Kerja ≥ 5 Tahun)</option>
+                            <option value="Cuti Sakit">3. Cuti Sakit (Wajib Surat Dokter jika &gt; 1 hari)</option>
+                            <option value="Cuti Melahirkan">4. Cuti Melahirkan (Maks. 3 Bulan — Anak ke-1 s.d. ke-3)</option>
+                            <option value="Cuti Alasan Penting" :disabled="isPppk" x-text="isPppk ? '5. Cuti Alasan Penting / CAP (Khusus PNS — PPPK gunakan Cuti Tahunan Pasal 9)' : '5. Cuti Alasan Penting / CAP (Khusus PNS)'">5. Cuti Alasan Penting / CAP</option>
+                            <option value="Cuti di Luar Tanggungan Negara" :disabled="isPppk" x-text="isPppk ? '6. CLTN — Cuti di Luar Tanggungan Negara (Khusus PNS — Tidak berlaku bagi PPPK)' : '6. CLTN — Cuti di Luar Tanggungan Negara (Khusus PNS)'">6. CLTN — Cuti di Luar Tanggungan Negara</option>
+                            <option value="Cuti Bersama">7. Cuti Bersama (Sesuai Keputusan Presiden — Berlaku PNS &amp; PPPK)</option>
                         </select>
 
                         {{-- Kotak Panduan Syarat & Ketentuan Dinamis Sesuai Jenis Cuti Terpilih --}}
@@ -283,6 +356,19 @@
                                     </ul>
                                 </div>
                             </template>
+
+                            <template x-if="jenisCuti === 'Cuti Bersama'">
+                                <div>
+                                    <div class="font-bold mb-1 flex items-center gap-1.5">
+                                        <span>🗓️</span>
+                                        <span>Syarat &amp; Ketentuan Cuti Bersama (PNS &amp; PPPK — Pasal 20 PerBKN No. 7 Tahun 2022):</span>
+                                    </div>
+                                    <ul class="list-disc list-inside space-y-0.5 text-[11px]">
+                                        <li>Ditetapkan oleh Presiden melalui Keputusan Presiden dan <strong>tidak mengurangi hak Cuti Tahunan</strong>.</li>
+                                        <li>Berlaku bagi <strong>PNS maupun PPPK</strong>; pegawai yang karena jabatannya tidak diberikan cuti bersama akan mendapatkan tambahan hak cuti tahunan sejumlah cuti bersama yang tidak diberikan.</li>
+                                    </ul>
+                                </div>
+                            </template>
                         </div>
                     </div>
 
@@ -320,14 +406,38 @@
                         </template>
                     </div>
 
-                    {{-- Alasan Cuti --}}
-                    <div>
-                        <label for="alasan" class="block text-sm font-semibold text-gray-700 mb-1">
-                            Alasan Permohonan Cuti <span class="text-red-500">*</span>
-                        </label>
-                        <textarea name="alasan" id="alasan" rows="3" required
-                                  placeholder="Contoh: Keperluan keluarga di luar kota / Menjalani persalinan anak kedua..."
-                                  class="w-full rounded-lg border-gray-300 text-sm focus:ring-emerald-500 focus:border-emerald-500">{{ old('alasan') }}</textarea>
+                    {{-- Alasan Cuti (Select Dropdown Dinamis per 7 Jenis Cuti + Opsi Alasan Khusus) --}}
+                    <div class="space-y-2.5">
+                        <div class="flex flex-wrap items-center justify-between gap-2">
+                            <label for="alasan_select" class="block text-sm font-semibold text-gray-700">
+                                Alasan Permohonan Cuti <span class="text-red-500">*</span>
+                            </label>
+                            <span class="text-[11px] text-emerald-700 font-medium bg-emerald-50 border border-emerald-200 px-2 py-0.5 rounded"
+                                  x-text="'Pilihan otomatis untuk: ' + jenisCuti"></span>
+                        </div>
+
+                        <select id="alasan_select" x-model="alasanSelect" required
+                                class="w-full rounded-lg border-gray-300 text-sm focus:ring-emerald-500 focus:border-emerald-500">
+                            <option value="">-- Pilih Alasan Permohonan Cuti --</option>
+                            <template x-for="item in daftarAlasan" :key="item">
+                                <option :value="item" x-text="item"></option>
+                            </template>
+                            <option value="__LAINNYA__">Lainnya (Tulis Alasan Sendiri...)</option>
+                        </select>
+
+                        {{-- Input hidden yang mengirim nilai final ke field 'alasan' saat memilih dari dropdown --}}
+                        <input type="hidden" name="alasan" :value="alasanFinal">
+
+                        {{-- Textarea kustom hanya muncul bila memilih 'Lainnya' --}}
+                        <div x-show="alasanSelect === '__LAINNYA__'" x-cloak>
+                            <label for="alasan_custom" class="block text-xs font-semibold text-gray-600 mb-1">
+                                Tuliskan Alasan Khusus Anda <span class="text-red-500">*</span>
+                            </label>
+                            <textarea id="alasan_custom" rows="3" x-model="alasanCustom"
+                                      :required="alasanSelect === '__LAINNYA__'"
+                                      placeholder="Tuliskan alasan permohonan cuti secara jelas (minimal 5 karakter)..."
+                                      class="w-full rounded-lg border-gray-300 text-sm focus:ring-emerald-500 focus:border-emerald-500"></textarea>
+                        </div>
                     </div>
 
                     {{-- Alamat & Nomor Telepon Selama Cuti --}}

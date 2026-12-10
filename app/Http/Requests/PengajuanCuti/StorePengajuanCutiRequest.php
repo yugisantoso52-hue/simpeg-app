@@ -14,7 +14,7 @@ class StorePengajuanCutiRequest extends FormRequest
     public function rules(): array
     {
         $rules = [
-            'jenis_cuti'         => 'required|in:Cuti Tahunan,Cuti Sakit,Cuti Melahirkan,Cuti Alasan Penting,Cuti Besar,Cuti di Luar Tanggungan Negara',
+            'jenis_cuti'         => 'required|in:Cuti Tahunan,Cuti Besar,Cuti Sakit,Cuti Melahirkan,Cuti Alasan Penting,Cuti di Luar Tanggungan Negara,Cuti Bersama',
             'tanggal_mulai'      => 'required|date',
             'tanggal_selesai'    => 'required|date|after_or_equal:tanggal_mulai',
             'alasan'             => 'required|string|min:5',
