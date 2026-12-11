@@ -20,7 +20,7 @@
     }
 @endphp
 
-<div style="text-align: {{ $align }}; font-weight: normal; margin-bottom: 0; line-height: 1.25;">
+<div style="text-align: {{ $align }}; font-weight: normal; margin-bottom: 0; line-height: 1.25; min-height: 24px;">
     @if(!empty($resolvedMandat))
         {{ $resolvedMandat }}<br>
     @endif

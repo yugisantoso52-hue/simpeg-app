@@ -7,7 +7,21 @@
 
 @php
     $isCuti = ($type === 'cuti') || ($model instanceof \App\Models\PengajuanCuti);
-    
+    $isManualMetode = strtolower((string) ($model->metode_ttd ?? 'elektronik')) === 'manual';
+    $effectiveTitle = ($title === 'Alur Tracking Verifikasi Berjenjang & TTE Resmi' && $isManualMetode)
+        ? 'Alur Tracking Verifikasi Berjenjang & TTD Manual'
+        : $title;
+
+    // Resolusi nama pejabat dinamis (tidak hardcoded)
+    $pejabatSvc   = app(\App\Services\PejabatService::class);
+    $kaPokjaNama  = $model->verifikatorKaPokja?->nama_lengkap
+        ?? $model->parafKaPokjaBy?->nama_lengkap
+        ?? ($pejabatSvc->getKaPokja()['nama'] ?? 'Ka. Pokja Keu-Kepeg');
+    $kabagNama    = $model->verifikatorKabag?->nama_lengkap
+        ?? $model->parafKabagBy?->nama_lengkap
+        ?? ($pejabatSvc->getKabag()['nama'] ?? 'Kepala Bagian Umum');
+    $wd2Nama      = $pejabatSvc->getWadek2()['nama'] ?? 'Wakil Dekan II';
+
     // Status umum
     $statusRaw = strtolower($model->status ?? '');
     $isRejected = in_array($statusRaw, ['ditolak', 'reject', 'rejected']);
@@ -29,13 +43,22 @@
         // 2. Verifikasi Admin Kepegawaian
         // 3. Paraf Ka. Pokja Keu-Kepeg
         // 4. Pertimbangan Atasan Langsung (Kajur / Kabag)
-        // 5. Keputusan & TTE PYBMC (Wadek II / Dekan)
+        // 5. Keputusan & TTE / TTD PYBMC (Wadek II / Dekan)
         
         $step1Done = !empty($model->created_at);
         $step2Done = !empty($model->verifikasi_admin_at);
         $step3Done = !empty($model->paraf_kapokja_at);
-        $step4Done = !empty($model->pertimbangan_atasan_at) || (!empty($model->pertimbangan_atasan) && $model->pertimbangan_atasan !== 'Menunggu Persetujuan');
+        $step4Done = !empty($model->pertimbangan_atasan_at)
+            || !empty($model->paraf_kabag_at)
+            || (!empty($model->pertimbangan_atasan) && $model->pertimbangan_atasan !== 'Menunggu Persetujuan');
         $step5Done = in_array($model->status, ['Disetujui', 'Ditolak']) || !empty($model->approved_at);
+
+        $atasanDisplayName = $model->atasanLangsung?->pegawai?->nama_lengkap
+            ?? $model->atasanLangsung?->name
+            ?? $kabagNama;
+        $pybmcDisplayName = $model->approvedBy?->pegawai?->nama_lengkap
+            ?? $model->approvedBy?->name
+            ?? ($wd2Nama . ' / Dekan');
 
         $steps = [
             [
@@ -57,14 +80,14 @@
                 'date' => $model->verifikasi_admin_at ? $model->verifikasi_admin_at->format('d/m/Y H:i') : null,
                 'done' => $step2Done,
                 'active' => $step1Done && !$step2Done && !$isRejected && !$isCanceled,
-                'desc' => 'Verifikasi kuota sisa cuti & naskah dinas',
+                'desc' => 'Verifikasi kuota sisa cuti & penomoran naskah dinas',
                 'icon' => '🔍',
             ],
             [
                 'number' => 3,
-                'title' => 'Paraf Koordinasi',
+                'title' => $isManualMetode ? 'Paraf Manual Pokja' : 'Paraf Koordinasi',
                 'role' => 'Ka. Pokja Keu-Kepeg',
-                'person' => 'Dolli Vita Zenitha, SE',
+                'person' => $kaPokjaNama,
                 'date' => $model->paraf_kapokja_at ? $model->paraf_kapokja_at->format('d/m/Y H:i') : null,
                 'done' => $step3Done,
                 'active' => $step2Done && !$step3Done && !$isRejected && !$isCanceled,
@@ -75,8 +98,8 @@
                 'number' => 4,
                 'title' => 'Atasan Langsung',
                 'role' => 'Kajur / Kabag Umum',
-                'person' => $model->atasanLangsung?->nama_lengkap ?? 'Atasan Langsung Unit',
-                'date' => $model->pertimbangan_atasan_at ? $model->pertimbangan_atasan_at->format('d/m/Y H:i') : null,
+                'person' => $atasanDisplayName,
+                'date' => ($model->pertimbangan_atasan_at ?? $model->paraf_kabag_at) ? ($model->pertimbangan_atasan_at ?? $model->paraf_kabag_at)->format('d/m/Y H:i') : null,
                 'done' => $step4Done,
                 'active' => $step3Done && !$step4Done && !$isRejected && !$isCanceled,
                 'desc' => 'Persetujuan pertimbangan kelayakan operasional',
@@ -84,13 +107,15 @@
             ],
             [
                 'number' => 5,
-                'title' => 'TTE Keputusan Cuti',
+                'title' => $isManualMetode ? 'TTD Basah PYBMC' : 'TTE Keputusan Cuti',
                 'role' => 'Pejabat Berwenang (PYBMC)',
-                'person' => 'Wakil Dekan II / Dekan',
+                'person' => $pybmcDisplayName,
                 'date' => $model->approved_at ? $model->approved_at->format('d/m/Y H:i') : null,
                 'done' => $step5Done && !$isRejected,
                 'active' => $step4Done && !$step5Done && !$isRejected && !$isCanceled,
-                'desc' => 'Penerbitan Surat Keputusan Izin Cuti Sah',
+                'desc' => $isManualMetode
+                    ? 'Pengesahan tanda tangan basah, stempel & upload scan arsip'
+                    : 'Penerbitan Surat Keputusan Izin Cuti Sah (TTE QR)',
                 'icon' => '🏛️',
             ],
         ];
@@ -100,7 +125,7 @@
         // 2. Admin Screening & Penomoran Naskah
         // 3. Paraf Ka. Pokja Keu-Kepeg
         // 4. Paraf Kabag Umum
-        // 5. Penetapan & TTE Wakil Dekan II
+        // 5. Penetapan & TTE / TTD Wakil Dekan II
         
         $step1Done = !empty($model->created_at);
         $step2Done = !empty($model->verifikasi_admin_at);
@@ -110,8 +135,6 @@
         $step5Done = $isSahTte;
 
         $tglWd2 = $model->paraf_wd2_at ?? $model->ttd_wd2_at ?? $model->ttd_dekan_at;
-
-        $labelLayanan = $model->jenis_pengajuan === 'SATYALANCANA' ? 'Satyalancana' : ($model->jenis_pengajuan === 'KP' ? 'Kenaikan Pangkat' : 'KGB');
 
         $steps = [
             [
@@ -138,9 +161,9 @@
             ],
             [
                 'number' => 3,
-                'title' => 'Paraf Pokja Kepeg',
+                'title' => $isManualMetode ? 'Paraf Manual Pokja' : 'Paraf Pokja Kepeg',
                 'role' => 'Ka. Pokja Keu-Kepeg',
-                'person' => 'Dolli Vita Zenitha, SE',
+                'person' => $kaPokjaNama,
                 'date' => $model->paraf_kapokja_at ? $model->paraf_kapokja_at->format('d/m/Y H:i') : null,
                 'done' => $step3Done,
                 'active' => $step2Done && !$step3Done && !$isRejected && !$isCanceled,
@@ -149,9 +172,9 @@
             ],
             [
                 'number' => 4,
-                'title' => 'Paraf Kabag Umum',
+                'title' => $isManualMetode ? 'Paraf Manual Kabag' : 'Paraf Kabag Umum',
                 'role' => 'Kepala Bagian Umum',
-                'person' => 'Bakhtiar, S.Sos., M.Si',
+                'person' => $kabagNama,
                 'date' => $model->paraf_kabag_at ? $model->paraf_kabag_at->format('d/m/Y H:i') : null,
                 'done' => $step4Done,
                 'active' => $step3Done && !$step4Done && !$isRejected && !$isCanceled,
@@ -160,13 +183,15 @@
             ],
             [
                 'number' => 5,
-                'title' => 'TTE Wakil Dekan II',
+                'title' => $isManualMetode ? 'TTD Basah WD II' : 'TTE Wakil Dekan II',
                 'role' => 'Pimpinan Fakultas',
-                'person' => 'Dr. Safri, M.Kep / WD II',
+                'person' => $wd2Nama,
                 'date' => $tglWd2 ? $tglWd2->format('d/m/Y H:i') : null,
                 'done' => $step5Done && !$isRejected,
                 'active' => $step4Done && !$step5Done && !$isRejected && !$isCanceled,
-                'desc' => 'Penetapan resmi & TTE keabsahan dokumen usulan',
+                'desc' => $isManualMetode
+                    ? 'Pengesahan tanda tangan basah, stempel & upload scan arsip'
+                    : 'Penetapan resmi & TTE keabsahan dokumen usulan',
                 'icon' => '🏛️',
             ],
         ];
@@ -196,12 +221,19 @@
     {{-- Header Tracker: Judul, Status & Persentase --}}
     <div class="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3 border-b border-slate-100 pb-4 mb-5">
         <div>
-            <h3 class="text-sm font-bold text-slate-800 flex items-center gap-2">
+            <h3 class="text-sm font-bold text-slate-800 flex flex-wrap items-center gap-2">
                 <span class="text-base">🚀</span>
-                <span>{{ $title }}</span>
+                <span>{{ $effectiveTitle }}</span>
+                @if($isManualMetode)
+                    <span class="px-2 py-0.5 rounded-full text-[10px] font-bold bg-amber-100 text-amber-800 border border-amber-300">✍️ Jalur Manual (Basah)</span>
+                @else
+                    <span class="px-2 py-0.5 rounded-full text-[10px] font-bold bg-emerald-100 text-emerald-800 border border-emerald-300">⚡ Jalur Elektronik (TTE)</span>
+                @endif
             </h3>
             <p class="text-xs text-slate-500 mt-0.5">
-                Pemantauan real-time status alur verifikasi berkas dari pengajuan awal hingga TTE resmi pimpinan
+                {{ $isManualMetode
+                    ? 'Pemantauan real-time status verifikasi berkas hingga pengesahan tanda tangan basah & pengarsipan scan final'
+                    : 'Pemantauan real-time status alur verifikasi berkas dari pengajuan awal hingga TTE resmi pimpinan' }}
             </p>
         </div>
 

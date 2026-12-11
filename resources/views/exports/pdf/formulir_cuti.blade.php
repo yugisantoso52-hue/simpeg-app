@@ -335,11 +335,11 @@
                 <div>{{ $cuti->alamat_selama_cuti ?: '-' }}</div>
                 <div style="font-size: 8pt;">Telp/WA: {{ $cuti->nomor_telepon ?: '-' }}</div>
                 @if($isManualTtd)
-                    <div style="margin-top: 4px; text-align: center; font-size: 8pt; line-height: 1.15;">
+                    <div style="margin-top: 6px; text-align: center; font-size: 8.5pt; line-height: 1.2;">
                         <div>Hormat saya,</div>
-                        <div style="height: 26px;">&nbsp;</div>
+                        <div style="height: 54px;">&nbsp;</div>
                         <div style="font-weight: bold; text-decoration: underline;">{{ $cuti->pegawai?->nama_lengkap ?? $cuti->pegawai?->nama ?? '-' }}</div>
-                        <div style="font-size: 7.5pt;">NIP. {{ $cuti->pegawai?->nip ?? '-' }}</div>
+                        <div style="font-size: 8pt;">NIP. {{ $cuti->pegawai?->nip ?? '-' }}</div>
                     </div>
                 @endif
             </td>
@@ -464,8 +464,8 @@
             </tr>
         @endif
         <tr>
-            {{-- VI: Jabatan atas → TTE / spasi ttd → nama → NIP --}}
-            <td style="vertical-align: top; padding: 4px 6px;">
+            {{-- VI: Jabatan atas → TTE / spasi ttd → nama → NIP → Catatan manual di bawah --}}
+            <td style="vertical-align: top; padding: 6px 8px;">
                 {{-- Komponen Terisolasi TTE Atasan Langsung --}}
                 <x-pdf.tte-signature
                     :jabatan="$atasanJabatan"
@@ -477,10 +477,18 @@
                     :qrDataUri="$qrAtasanDataUri"
                     align="center"
                     :showDraftBadge="false"
-                    manualSpaceHeight="48px"
+                    manualSpaceHeight="54px"
                     :isManual="$isManualTtd"
                 />
-                @if(!$isManualTtd)
+                @if($isManualTtd)
+                    {{-- Ruang Catatan Manual di bawah Nama & NIP (memaksimalkan ruang bawah A4) --}}
+                    <div style="margin-top: 10px; font-size: 8pt; text-align: left; color: #1e293b;">
+                        <div style="font-weight: bold; margin-bottom: 2px;">Catatan :</div>
+                        <div style="border-bottom: 1px dotted #475569; height: 18px;">&nbsp;</div>
+                        <div style="border-bottom: 1px dotted #475569; height: 18px;">&nbsp;</div>
+                        <div style="border-bottom: 1px dotted #475569; height: 18px;">&nbsp;</div>
+                    </div>
+                @else
                     {{-- Status dan Catatan sistem hanya untuk jalur Elektronik --}}
                     <div style="margin-top: 5px; font-size: 8pt; text-align: left;">
                         <div>Status: <strong>{{ $cuti->pertimbangan_atasan ?: ($cuti->status === 'Menunggu Persetujuan' ? 'Menunggu Pertimbangan' : $cuti->status) }}</strong></div>
@@ -488,8 +496,8 @@
                     </div>
                 @endif
             </td>
-            {{-- VII: Jabatan atas → TTE / spasi ttd → nama → NIP --}}
-            <td style="vertical-align: top; padding: 4px 6px;">
+            {{-- VII: Jabatan atas → TTE / spasi ttd → nama → NIP → Catatan manual di bawah --}}
+            <td style="vertical-align: top; padding: 6px 8px;">
                 {{-- Komponen Terisolasi TTE Pejabat Yang Berwenang --}}
                 <x-pdf.tte-signature
                     :jabatan="$pybmcJabatan"
@@ -501,10 +509,18 @@
                     :qrDataUri="$qrPejabatDataUri"
                     align="center"
                     :showDraftBadge="false"
-                    manualSpaceHeight="48px"
+                    manualSpaceHeight="54px"
                     :isManual="$isManualTtd"
                 />
-                @if(!$isManualTtd)
+                @if($isManualTtd)
+                    {{-- Ruang Catatan Manual di bawah Nama & NIP (memaksimalkan ruang bawah A4) --}}
+                    <div style="margin-top: 10px; font-size: 8pt; text-align: left; color: #1e293b;">
+                        <div style="font-weight: bold; margin-bottom: 2px;">Catatan :</div>
+                        <div style="border-bottom: 1px dotted #475569; height: 18px;">&nbsp;</div>
+                        <div style="border-bottom: 1px dotted #475569; height: 18px;">&nbsp;</div>
+                        <div style="border-bottom: 1px dotted #475569; height: 18px;">&nbsp;</div>
+                    </div>
+                @else
                     {{-- Status keputusan sistem hanya untuk jalur Elektronik --}}
                     <div style="margin-top: 5px; font-size: 8pt; text-align: left;">
                         <div>Status: <strong>{{ in_array(strtolower($cuti->status ?? ''), ['disetujui', 'ditolak', 'disetujui_wd2', 'disetujui_dekan']) || !empty($cuti->approved_at) ? ($cuti->status ?: 'Disetujui') : 'Menunggu Keputusan' }}</strong></div>
