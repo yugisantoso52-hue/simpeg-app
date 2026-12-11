@@ -139,7 +139,7 @@
                             <td class="px-4 py-3 font-semibold text-slate-900">
                                 Surat Pemberitahuan KGB (Kenaikan Gaji Berkala)
                             </td>
-                            <td class="px-4 py-3">Rektor $\rightarrow$ Didelegasikan ke Dekan</td>
+                            <td class="px-4 py-3">Rektor &rarr; Didelegasikan ke Dekan</td>
                             <td class="px-4 py-3">Wakil Dekan Bidang Keuangan dan Umum</td>
                             <td class="px-4 py-3 font-mono text-[11px] bg-slate-50">
                                 <span class="text-blue-700 font-bold">a.n. Dekan Fakultas Keperawatan</span><br>
@@ -175,7 +175,7 @@
                             <td class="px-4 py-3 font-semibold text-slate-900">
                                 Formulir Permintaan & Pemberian Cuti PNS
                             </td>
-                            <td class="px-4 py-3">Rektor $\rightarrow$ Pimpinan Unit Kerja (PyBMC)</td>
+                            <td class="px-4 py-3">Rektor &rarr; Pimpinan Unit Kerja (PyBMC)</td>
                             <td class="px-4 py-3">
                                 Kolom VI: Atasan Langsung<br>
                                 Kolom VII: PyBMC (Wadek II / Dekan)
