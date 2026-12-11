@@ -245,7 +245,17 @@
             </svg>
         </button>
         <div x-show="openSection === 'presensi-kinerja'" x-transition class="px-2 pb-2 space-y-0.5 bg-slate-50/60 border-t border-slate-100">
-            <div class="px-2 pt-2 pb-1 text-[10px] font-bold text-slate-400 uppercase tracking-wider">Presensi Kehadiran</div>
+            <div class="px-2 pt-2 pb-1 text-[10px] font-bold text-emerald-700 uppercase tracking-wider">Portal Resmi Universitas Riau</div>
+            <a href="https://logbook.unri.ac.id/login" target="_blank" rel="noopener noreferrer"
+               class="flex items-center justify-between gap-2 px-3 py-2 text-xs font-semibold text-emerald-800 bg-emerald-50/70 hover:bg-emerald-100/70 rounded-lg transition">
+                <span class="flex items-center gap-2">
+                    <x-icon name="globe" class="w-3.5 h-3.5 text-emerald-600" />
+                    <span>Presensi &amp; Logbook UNRI</span>
+                </span>
+                <span class="text-[10px] font-bold text-emerald-600">&#8599;</span>
+            </a>
+
+            <div class="px-2 pt-2 pb-1 text-[10px] font-bold text-slate-400 uppercase tracking-wider">Presensi Kehadiran (SIKAP)</div>
             @if(Auth::user()->hasRole('admin') || Auth::user()->isAtasan())
                 <x-responsive-nav-link :href="route('admin.presensi.index')" :active="request()->routeIs('admin.presensi.index')" class="flex items-center gap-2 text-xs rounded-lg">
                     <x-icon name="calendar-check" class="w-3.5 h-3.5 text-blue-600" />

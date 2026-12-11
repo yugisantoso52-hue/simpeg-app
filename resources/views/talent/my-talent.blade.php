@@ -192,20 +192,32 @@
                         <span class="font-mono font-bold text-sm">{{ $mapping->skor_skp_n_minus_1 ?? '-' }}</span>
                     </div>
 
-                    <div class="p-3 rounded-xl bg-slate-50 flex items-center justify-between">
+                    <div class="p-3 rounded-xl bg-slate-50 flex items-center justify-between gap-3">
                         <div>
                             <span class="font-bold text-gray-800 block">Kedisiplinan Kehadiran</span>
-                            <span class="text-[11px] text-gray-500">Rekap Presensi Tepat Waktu</span>
+                            @if($mapping->skor_disiplin_kehadiran !== null)
+                                <span class="text-[11px] text-gray-500">Rekap Presensi Tepat Waktu (SIKAP)</span>
+                            @else
+                                <span class="text-[11px] text-slate-500">
+                                    Mengacu pada <a href="https://logbook.unri.ac.id/login" target="_blank" rel="noopener noreferrer" class="text-emerald-700 font-semibold hover:underline">logbook.unri.ac.id &#8599;</a> &bull; Bobot dialihkan 100% ke SKP
+                                </span>
+                            @endif
                         </div>
-                        <span class="font-mono font-bold text-sm">{{ $mapping->skor_disiplin_kehadiran ? $mapping->skor_disiplin_kehadiran . '%' : 'N/A' }}</span>
+                        <span class="font-mono font-bold text-sm shrink-0">{{ $mapping->skor_disiplin_kehadiran !== null ? $mapping->skor_disiplin_kehadiran . '%' : '-' }}</span>
                     </div>
 
-                    <div class="p-3 rounded-xl bg-slate-50 flex items-center justify-between">
+                    <div class="p-3 rounded-xl bg-slate-50 flex items-center justify-between gap-3">
                         <div>
                             <span class="font-bold text-gray-800 block">Keaktifan Logbook Harian</span>
-                            <span class="text-[11px] text-gray-500">Laporan disetujui atasan</span>
+                            @if($mapping->skor_aktivitas_logbook !== null)
+                                <span class="text-[11px] text-gray-500">Laporan disetujui atasan (SIKAP)</span>
+                            @else
+                                <span class="text-[11px] text-slate-500">
+                                    Mengacu pada <a href="https://logbook.unri.ac.id/login" target="_blank" rel="noopener noreferrer" class="text-emerald-700 font-semibold hover:underline">logbook.unri.ac.id &#8599;</a> &bull; Bobot dialihkan 100% ke SKP
+                                </span>
+                            @endif
                         </div>
-                        <span class="font-mono font-bold text-sm">{{ $mapping->skor_aktivitas_logbook ? $mapping->skor_aktivitas_logbook . '%' : 'N/A' }}</span>
+                        <span class="font-mono font-bold text-sm shrink-0">{{ $mapping->skor_aktivitas_logbook !== null ? $mapping->skor_aktivitas_logbook . '%' : '-' }}</span>
                     </div>
                 </div>
             </div>

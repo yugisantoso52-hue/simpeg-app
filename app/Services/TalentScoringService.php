@@ -23,6 +23,13 @@ class TalentScoringService
     public const TALENT_POOL_BOXES = [9, 8, 7];
 
     /**
+     * Ambang minimal jumlah rekaman presensi/logbook dalam 1 tahun evaluasi
+     * agar data penunjang dihitung dalam bobot 9-Box (mencegah distorsi dari 1-4 data percobaan).
+     * Jika di bawah ambang, bobot Sumbu Kinerja (X) otomatis dialihkan 100% ke SKP.
+     */
+    public const MIN_RECORDS_FOR_SCORING = 5;
+
+    /**
      * Guard pencegahan loop / re-entry saat auto-trigger sinkronisasi 9-Box berjalan.
      *
      * @var array<string, bool>
@@ -422,7 +429,7 @@ class TalentScoringService
             ->whereYear('attendance_date', $year)
             ->count();
 
-        if ($attendanceCount === 0) {
+        if ($attendanceCount < self::MIN_RECORDS_FOR_SCORING) {
             return null;
         }
 
@@ -446,7 +453,7 @@ class TalentScoringService
             ->whereYear('tanggal', $year)
             ->count();
 
-        if ($totalLogbook === 0) {
+        if ($totalLogbook < self::MIN_RECORDS_FOR_SCORING) {
             return null;
         }
 

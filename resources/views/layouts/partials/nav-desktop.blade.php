@@ -246,9 +246,22 @@
         </button>
     </x-slot>
     <x-slot name="content">
+        {{-- PORTAL RESMI PRESENSI & LOGBOOK UNRI --}}
+        <div class="px-3.5 py-1.5 text-[10px] font-bold text-emerald-700 uppercase tracking-wider bg-emerald-50/80 border-b border-emerald-100">
+            Portal Resmi Universitas Riau
+        </div>
+        <a href="https://logbook.unri.ac.id/login" target="_blank" rel="noopener noreferrer"
+           class="flex items-center justify-between gap-2 px-4 py-2 text-xs font-semibold text-emerald-800 bg-emerald-50/30 hover:bg-emerald-50 transition border-b border-slate-100">
+            <span class="flex items-center gap-2">
+                <x-icon name="globe" class="w-4 h-4 text-emerald-600 shrink-0" />
+                <span>Presensi &amp; Logbook UNRI</span>
+            </span>
+            <span class="text-[10px] font-bold text-emerald-600">&#8599;</span>
+        </a>
+
         {{-- BAGIAN PRESENSI --}}
         <div class="px-3.5 py-1.5 text-[10px] font-bold text-slate-400 uppercase tracking-wider bg-slate-50/80 border-b border-slate-100">
-            Presensi Kehadiran
+            Presensi Kehadiran (SIKAP)
         </div>
         @if(Auth::user()->hasRole('admin') || Auth::user()->isAtasan())
             <x-dropdown-link :href="route('admin.presensi.index')" class="flex items-center gap-2 {{ request()->routeIs('admin.presensi.index') ? 'bg-blue-50 text-blue-700 font-semibold' : '' }}">
