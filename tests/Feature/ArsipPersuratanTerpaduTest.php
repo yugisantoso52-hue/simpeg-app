@@ -39,6 +39,12 @@ class ArsipPersuratanTerpaduTest extends TestCase
         $this->actingAs($pegawai)
             ->get(route('arsip-persuratan.index'))
             ->assertForbidden();
+
+        // Pastikan navbar tidak memicu error 500 pada /dashboard untuk non-admin (pimpinan & pegawai)
+        $pimpinan = $this->makeUserWithRole('pimpinan');
+        $this->actingAs($admin)->get(route('dashboard'))->assertOk();
+        $this->actingAs($pimpinan)->get(route('dashboard'))->assertOk();
+        $this->actingAs($pegawai)->get(route('dashboard'))->assertOk();
     }
 
     public function test_dual_track_elektronik_and_manual_scan_upload_sync_to_arsip_dokumen(): void

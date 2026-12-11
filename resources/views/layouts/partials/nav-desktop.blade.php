@@ -376,7 +376,7 @@
         <div class="px-3.5 py-1.5 text-[10px] font-bold text-slate-400 uppercase tracking-wider bg-slate-50/80 border-b border-slate-100">
             Pengarsipan & Pedoman
         </div>
-        @if(Auth::user()->hasRole('admin') || Auth::user()->isExecutiveKepegawaian())
+        @if(Auth::user()->hasRole('admin') || Auth::user()->canAccessExecutiveKepegawaianMenus())
             <x-dropdown-link :href="route('arsip-persuratan.index')" class="flex items-center gap-2 {{ request()->routeIs('arsip-persuratan.*') ? 'bg-emerald-50 text-emerald-700 font-semibold' : '' }}">
                 <x-icon name="folder" class="w-4 h-4 text-emerald-600 shrink-0" />
                 <span>Pusat Arsip & Rekap Surat (TTE/Manual)</span>
