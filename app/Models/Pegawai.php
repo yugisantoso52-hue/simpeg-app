@@ -511,18 +511,30 @@ class Pegawai extends Model
             ->orderBy('tanggal_mulai', 'asc')
             ->get();
 
-        // 1. Cuti Tahunan terpakai tahun N
+        // 1. Cuti Tahunan terpakai tahun N (sinkron antara kuota_cuti_pegawai & transaksi pengajuan_cuti)
         $cutiTahunanItems = $pengajuansTahunN->filter(function ($item) {
             $j = strtolower($item->jenis_cuti ?? '');
             return str_contains($j, 'tahunan');
         });
-        $nTerpakai = (int) $cutiTahunanItems->sum('jumlah_hari');
+        $nTerpakaiTransaksi = (int) $cutiTahunanItems->sum('jumlah_hari');
 
-        // Sisa Cuti Tahunan N (Hak dasar 12 hari - pemakaian N)
+        // Sisa Cuti Tahunan N & Pemakaian N (prioritaskan koreksi definitif kuota_cuti_pegawai bila diisi)
         $kuotaRecN = $this->kuotaCuti()->where('tahun', $tahunN)->first();
-        if ($kuotaRecN && $kuotaRecN->sisa_kuota !== null) {
-            $sisaN = (int) $kuotaRecN->sisa_kuota;
+        if ($kuotaRecN) {
+            $kuotaTerpakaiRec = (int) ($kuotaRecN->kuota_terpakai ?? 0);
+            $nTerpakai = ($kuotaTerpakaiRec > 0 || $nTerpakaiTransaksi === 0)
+                ? $kuotaTerpakaiRec
+                : $nTerpakaiTransaksi;
+
+            if ($kuotaTerpakaiRec === 0 && $nTerpakaiTransaksi > 0) {
+                $sisaN = max(0, (int) ($kuotaRecN->kuota_awal ?? 12) - $nTerpakaiTransaksi);
+            } else {
+                $sisaN = $kuotaRecN->sisa_kuota !== null
+                    ? (int) $kuotaRecN->sisa_kuota
+                    : max(0, (int) ($kuotaRecN->kuota_awal ?? 12) - $nTerpakai);
+            }
         } else {
+            $nTerpakai = $nTerpakaiTransaksi;
             $sisaN = max(0, 12 - $nTerpakai);
         }
 
@@ -568,7 +580,12 @@ class Pegawai extends Model
         }
         $tglPengajuanStr = !empty($tglPengajuanList) ? implode(', ', array_unique($tglPengajuanList)) : '-';
 
-        $isPppk = $this->isPppk();
+        $isNonAsn = $this->isNonAsn();
+        $isPppk   = !$isNonAsn && $this->isPppk();
+        $statusAsnLabel = $isNonAsn ? 'Non-ASN' : ($isPppk ? 'PPPK' : 'PNS');
+        $regulasiAcuan = $isNonAsn
+            ? 'Ketentuan Non-ASN / Kontrak Unit Kerja'
+            : ($isPppk ? 'Peraturan BKN Nomor 7 Tahun 2022' : 'Peraturan BKN No. 24/2017 jo. No. 7/2021');
 
         return [
             'tahun_n'          => $tahunN,
@@ -585,12 +602,13 @@ class Pegawai extends Model
             'cuti_cltn'        => $cutiCltn > 0 ? $cutiCltn : null,
             'tgl_pengajuan'    => $tglPengajuanStr,
             'total_transaksi'  => $pengajuansTahunN->count(),
+            'is_non_asn'       => $isNonAsn,
             'is_pppk'          => $isPppk,
-            'status_asn_cuti'  => $isPppk ? 'PPPK' : 'PNS',
-            'regulasi_acuan'   => $isPppk ? 'Peraturan BKN Nomor 7 Tahun 2022' : 'Peraturan BKN No. 24/2017 jo. No. 7/2021',
-            'hak_cuti_besar'   => !$isPppk,
-            'hak_cuti_cap'     => !$isPppk,
-            'hak_cuti_cltn'    => !$isPppk,
+            'status_asn_cuti'  => $statusAsnLabel,
+            'regulasi_acuan'   => $regulasiAcuan,
+            'hak_cuti_besar'   => !$isNonAsn && !$isPppk,
+            'hak_cuti_cap'     => !$isNonAsn && !$isPppk,
+            'hak_cuti_cltn'    => !$isNonAsn && !$isPppk,
         ];
     }
 
@@ -616,18 +634,45 @@ class Pegawai extends Model
     }
 
     /**
-     * Cek apakah pegawai berstatus PNS
+     * Cek apakah pegawai berstatus Non-ASN (PHL, ULP, Honorer, Tenaga Kontrak)
      */
-    public function isPns(): bool
+    public function isNonAsn(): bool
     {
-        return !$this->isPppk();
+        $statusAsn = strtoupper(trim((string) $this->status_asn));
+        $jenisPeg  = strtoupper(trim((string) $this->jenis_pegawai));
+        $nipUpper  = strtoupper(trim((string) $this->nip));
+
+        if (in_array($statusAsn, ['NON-ASN', 'NON ASN', 'PHL', 'ULP', 'HONORER'], true)) {
+            return true;
+        }
+
+        if (in_array($jenisPeg, ['PHL', 'ULP', 'HONORER', 'TENAGA KONTRAK', 'PEGAWAI HARIAN LEPAS'], true)) {
+            return true;
+        }
+
+        if (str_starts_with($nipUpper, 'PHL-') || str_starts_with($nipUpper, 'ULP-')) {
+            return true;
+        }
+
+        return false;
     }
 
     /**
-     * Accessor label status ASN untuk regulasi cuti ('PPPK' atau 'PNS')
+     * Cek apakah pegawai berstatus PNS (ASN non-PPPK)
+     */
+    public function isPns(): bool
+    {
+        return !$this->isNonAsn() && !$this->isPppk();
+    }
+
+    /**
+     * Accessor label status ASN untuk regulasi cuti ('Non-ASN', 'PPPK', atau 'PNS')
      */
     public function getStatusAsnCutiAttribute(): string
     {
+        if ($this->isNonAsn()) {
+            return 'Non-ASN';
+        }
         return $this->isPppk() ? 'PPPK' : 'PNS';
     }
 
@@ -957,16 +1002,16 @@ class Pegawai extends Model
     }
 
     /**
-     * Scope: Filter khusus Pegawai ASN (PNS & PPPK), mengecualikan tenaga PHL / Honorer / Non-ASN
+     * Scope: Filter khusus Pegawai ASN (PNS & PPPK), mengecualikan tenaga PHL / ULP / Honorer / Non-ASN
      */
     public function scopeHanyaAsn(Builder $query): Builder
     {
         return $query->where(function ($q) {
             $q->whereNull('jenis_pegawai')
-              ->orWhereNotIn('jenis_pegawai', ['PHL', 'Honorer', 'Tenaga Kontrak', 'Pegawai Harian Lepas']);
+              ->orWhereNotIn('jenis_pegawai', ['PHL', 'ULP', 'Honorer', 'Tenaga Kontrak', 'Pegawai Harian Lepas']);
         })->where(function ($q) {
             $q->whereNull('status_asn')
-              ->orWhereNotIn('status_asn', ['Non ASN', 'Non-ASN', 'PHL']);
+              ->orWhereNotIn('status_asn', ['Non ASN', 'Non-ASN', 'PHL', 'ULP', 'Honorer']);
         })->where(function ($q) {
             $q->whereNull('jenis_jabatan')
               ->orWhere('jenis_jabatan', '!=', 'Tenaga Kontrak');
@@ -977,11 +1022,11 @@ class Pegawai extends Model
     }
 
     /**
-     * Cek apakah pegawai adalah ASN (PNS atau PPPK, bukan PHL/Honorer)
+     * Cek apakah pegawai adalah ASN (PNS atau PPPK, bukan PHL/ULP/Honorer)
      */
     public function isAsn(): bool
     {
-        return $this->kategori_kepegawaian !== 'PHL';
+        return !$this->isNonAsn() && $this->kategori_kepegawaian !== 'PHL';
     }
 
     public function scopeNonAsn(Builder $query): Builder

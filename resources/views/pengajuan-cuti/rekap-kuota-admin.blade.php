@@ -34,7 +34,7 @@
                             <span>⚡</span> Inisialisasi Saldo Kuota Awal Otomatis
                         </h3>
                         <p class="text-xs text-slate-600 mb-4 leading-relaxed">
-                            Fitur ini akan membuat record kuota cuti tahunan (default 12 hari kerja) untuk seluruh pegawai berstatus Aktif yang belum memiliki record kuota pada tahun anggaran terpilih.
+                            Fitur ini akan membuat record kuota cuti tahunan (default 12 hari kerja) untuk seluruh pegawai ASN (PNS &amp; PPPK) berstatus Aktif yang belum memiliki record kuota pada tahun anggaran terpilih.
                         </p>
                         <form action="{{ route('pengajuan-cuti.rekap-kuota.bulk-init') }}" method="POST" class="space-y-4">
                             @csrf
@@ -89,6 +89,17 @@
                 <div class="rounded-lg border border-green-300 bg-green-50 px-5 py-3 text-green-700 flex items-center justify-between shadow-xs text-sm">
                     <span>✓ {{ session('success') }}</span>
                     <button type="button" class="font-bold hover:text-green-900" onclick="this.parentElement.remove()">×</button>
+                </div>
+            @endif
+
+            @if($errors->any())
+                <div class="rounded-lg border border-rose-300 bg-rose-50 px-5 py-3 text-rose-700 shadow-xs text-sm">
+                    <div class="font-bold mb-1">Terdapat kesalahan input penyesuaian kuota:</div>
+                    <ul class="list-disc list-inside text-xs space-y-0.5">
+                        @foreach($errors->all() as $error)
+                            <li>{{ $error }}</li>
+                        @endforeach
+                    </ul>
                 </div>
             @endif
 
@@ -178,9 +189,9 @@
                                 <th rowspan="2" class="py-3 px-2 text-center w-24 bg-slate-100">Aksi</th>
                             </tr>
                             <tr class="bg-slate-50 text-[10px] text-slate-700 border-b border-gray-200">
-                                <th class="py-2 px-2 text-center border-r border-gray-200 bg-red-50 text-red-900" title="Sisa Cuti Tahun {{ $tahun - 2 }}">{{ $tahun - 2 }} (N-2)</th>
-                                <th class="py-2 px-2 text-center border-r border-gray-200 bg-amber-50 text-amber-900" title="Sisa Cuti Tahun {{ $tahun - 1 }}">{{ $tahun - 1 }} (N-1)</th>
-                                <th class="py-2 px-2 text-center border-r border-gray-200 bg-emerald-50 text-emerald-900 font-bold" title="Cuti Tahunan Terpakai Tahun {{ $tahun }}">{{ $tahun }} (N)</th>
+                                <th class="py-2 px-2 text-center border-r border-gray-200 bg-red-50 text-red-900" title="Sisa Cuti Tahun {{ $tahun - 2 }}">{{ $tahun - 2 }} (N-2) <span class="block text-[8px] font-normal text-red-700">(Sisa)</span></th>
+                                <th class="py-2 px-2 text-center border-r border-gray-200 bg-amber-50 text-amber-900" title="Sisa Cuti Tahun {{ $tahun - 1 }}">{{ $tahun - 1 }} (N-1) <span class="block text-[8px] font-normal text-amber-700">(Sisa)</span></th>
+                                <th class="py-2 px-2 text-center border-r border-gray-200 bg-emerald-50 text-emerald-900 font-bold" title="Cuti Tahunan Terpakai Tahun {{ $tahun }}">{{ $tahun }} (N) <span class="block text-[8px] font-normal text-emerald-700">(Terpakai)</span></th>
                                 <th class="py-2 px-2 text-center border-r border-gray-200 bg-teal-100 text-teal-950 font-black">Sisa</th>
                                 <th class="py-2 px-2 text-center border-r border-gray-200 bg-slate-50" title="Khusus PNS (Masa Kerja ≥ 5 Tahun)">Cuti Besar <span class="block text-[8px] font-normal text-blue-700">(PNS)</span></th>
                                 <th class="py-2 px-2 text-center border-r border-gray-200 bg-slate-50">Cuti Sakit</th>
@@ -229,7 +240,7 @@
                                                 <span class="text-slate-300">-</span>
                                             @endif
                                             <button type="button" title="Koreksi Kuota N-2"
-                                                    @click="openEdit({{ $p->id }}, '{{ addslashes($p->nama_lengkap ?? $p->nama) }}', {{ $tahun - 2 }}, {{ $recN2?->kuota_awal ?? 12 }}, {{ $recN2?->kuota_terpakai ?? 0 }}, '{{ addslashes($recN2?->catatan_penyesuaian ?? '') }}')"
+                                                    @click="openEdit({{ $p->id }}, {{ \Illuminate\Support\Js::from($p->nama_lengkap ?? $p->nama) }}, {{ $tahun - 2 }}, {{ $recN2?->kuota_awal ?? 12 }}, {{ $recN2?->kuota_terpakai ?? 0 }}, {{ \Illuminate\Support\Js::from($recN2?->catatan_penyesuaian ?? '') }})"
                                                     class="text-[9px] text-gray-300 hover:text-blue-600">✏️</button>
                                         </div>
                                     </td>
@@ -242,7 +253,7 @@
                                                 <span class="text-slate-300">-</span>
                                             @endif
                                             <button type="button" title="Koreksi Kuota N-1"
-                                                    @click="openEdit({{ $p->id }}, '{{ addslashes($p->nama_lengkap ?? $p->nama) }}', {{ $tahun - 1 }}, {{ $recN1?->kuota_awal ?? 12 }}, {{ $recN1?->kuota_terpakai ?? 0 }}, '{{ addslashes($recN1?->catatan_penyesuaian ?? '') }}')"
+                                                    @click="openEdit({{ $p->id }}, {{ \Illuminate\Support\Js::from($p->nama_lengkap ?? $p->nama) }}, {{ $tahun - 1 }}, {{ $recN1?->kuota_awal ?? 12 }}, {{ $recN1?->kuota_terpakai ?? 0 }}, {{ \Illuminate\Support\Js::from($recN1?->catatan_penyesuaian ?? '') }})"
                                                     class="text-[9px] text-gray-300 hover:text-amber-600">✏️</button>
                                         </div>
                                     </td>
@@ -255,7 +266,7 @@
                                                 <span class="text-slate-300">-</span>
                                             @endif
                                             <button type="button" title="Koreksi Kuota N"
-                                                    @click="openEdit({{ $p->id }}, '{{ addslashes($p->nama_lengkap ?? $p->nama) }}', {{ $tahun }}, {{ $recN?->kuota_awal ?? 12 }}, {{ $recN?->kuota_terpakai ?? 0 }}, '{{ addslashes($recN?->catatan_penyesuaian ?? '') }}')"
+                                                    @click="openEdit({{ $p->id }}, {{ \Illuminate\Support\Js::from($p->nama_lengkap ?? $p->nama) }}, {{ $tahun }}, {{ $recN?->kuota_awal ?? 12 }}, {{ $recN?->kuota_terpakai ?? 0 }}, {{ \Illuminate\Support\Js::from($recN?->catatan_penyesuaian ?? '') }})"
                                                     class="text-[9px] text-gray-300 hover:text-emerald-600">✏️</button>
                                         </div>
                                     </td>

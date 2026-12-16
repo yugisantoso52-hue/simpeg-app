@@ -130,14 +130,17 @@
         <strong>[PPPK]</strong> Berdasarkan Pasal 4 Perbkn No. 7 Tahun 2022 hanya berhak atas 4 jenis cuti (Tahunan, Sakit, Melahirkan, Bersama); kolom bertanda <strong>N/A</strong> tidak berlaku bagi PPPK (alasan penting bagi PPPK mengikuti ketentuan Cuti Tahunan Pasal 9 maks. 6 hari kerja).
     </div>
 
+    @php
+        $kabagInfo = $kabagData ?? app(\App\Services\PejabatService::class)->getKabag();
+    @endphp
     <table style="border: none; margin-top: 20px;">
         <tr style="border: none;">
             <td style="border: none; width: 65%;"></td>
             <td style="border: none; width: 35%; text-align: center;">
                 Pekanbaru, {{ now()->translatedFormat('d F Y') }}<br>
-                Kepala Bagian Umum,<br><br><br><br>
-                <strong>Bakhtiar, S.Sos., M.Si</strong><br>
-                NIP. 197507122005011002
+                {{ $kabagInfo['jabatan'] ?? 'Kepala Bagian Umum' }},<br><br><br><br>
+                <strong>{{ $kabagInfo['nama'] ?? 'Kepala Bagian Umum' }}</strong><br>
+                NIP. {{ $kabagInfo['nip'] ?? '-' }}
             </td>
         </tr>
     </table>

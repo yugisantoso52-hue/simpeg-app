@@ -682,7 +682,8 @@ class PengajuanCutiController extends Controller
         $statusAsn = $request->input('status_asn');
 
         $query = Pegawai::with(['unitKerja', 'jabatan', 'kuotaCuti', 'pengajuanCuti'])
-            ->where('status_pegawai', 'Aktif');
+            ->where('status_pegawai', 'Aktif')
+            ->hanyaAsn();
 
         if ($search !== '') {
             $query->where(function ($q) use ($search) {
@@ -737,13 +738,18 @@ class PengajuanCutiController extends Controller
             'pegawai_id'          => 'required|exists:pegawai,id',
             'tahun'               => 'required|integer|min:2020|max:2035',
             'kuota_awal'          => 'required|integer|min:0|max:30',
-            'kuota_terpakai'      => 'required|integer|min:0|max:30',
+            'kuota_terpakai'      => 'required|integer|min:0|max:30|lte:kuota_awal',
             'catatan_penyesuaian' => 'nullable|string|max:255',
+        ], [
+            'kuota_terpakai.lte'  => 'Jumlah cuti terpakai tidak boleh melebihi hak kuota awal.',
+            'kuota_awal.min'      => 'Hak kuota awal minimal 0 hari.',
+            'kuota_awal.max'      => 'Hak kuota awal maksimal 30 hari.',
+            'kuota_terpakai.min'  => 'Cuti terpakai minimal 0 hari.',
         ]);
 
         $sisaKuota = max(0, $validated['kuota_awal'] - $validated['kuota_terpakai']);
 
-        \App\Models\KuotaCutiPegawai::updateOrCreate(
+        $kuota = \App\Models\KuotaCutiPegawai::updateOrCreate(
             [
                 'pegawai_id' => $validated['pegawai_id'],
                 'tahun'      => $validated['tahun'],
@@ -757,11 +763,20 @@ class PengajuanCutiController extends Controller
             ]
         );
 
+        \App\Services\ActivityLoggerService::log(
+            activityType: 'UPDATE',
+            description: "Penyesuaian saldo kuota cuti tahun {$validated['tahun']} untuk pegawai ID #{$validated['pegawai_id']} (awal={$validated['kuota_awal']}, terpakai={$validated['kuota_terpakai']}, sisa={$sisaKuota}).",
+            subjectType: 'KuotaCutiPegawai',
+            subjectId: $kuota->id,
+            changes: $validated + ['sisa_kuota' => $sisaKuota],
+            user: $user
+        );
+
         return redirect()->back()->with('success', "Saldo kuota cuti tahun {$validated['tahun']} berhasil diperbarui.");
     }
 
     /**
-     * Inisialisasi Massal (Bulk Seed) Kuota Awal Tahun Berjalan untuk Seluruh Pegawai Aktif
+     * Inisialisasi Massal (Bulk Seed) Kuota Awal Tahun Berjalan untuk Seluruh Pegawai ASN Aktif
      */
     public function bulkInitKuotaAdmin(Request $request)
     {
@@ -770,10 +785,15 @@ class PengajuanCutiController extends Controller
             abort(403, 'Akses ditolak.');
         }
 
-        $tahun = (int) $request->input('tahun', now()->year);
-        $kuotaAwal = (int) $request->input('kuota_awal', 12);
+        $validated = $request->validate([
+            'tahun'      => 'required|integer|min:2020|max:2035',
+            'kuota_awal' => 'required|integer|min:1|max:30',
+        ]);
 
-        $pegawaiAktif = Pegawai::where('status_pegawai', 'Aktif')->get();
+        $tahun = (int) $validated['tahun'];
+        $kuotaAwal = (int) $validated['kuota_awal'];
+
+        $pegawaiAktif = Pegawai::where('status_pegawai', 'Aktif')->hanyaAsn()->get();
         $count = 0;
 
         foreach ($pegawaiAktif as $pegawai) {
@@ -795,7 +815,16 @@ class PengajuanCutiController extends Controller
             }
         }
 
-        return redirect()->back()->with('success', "Inisialisasi kuota cuti tahun {$tahun} berhasil diterapkan pada {$count} pegawai.");
+        \App\Services\ActivityLoggerService::log(
+            activityType: 'CREATE',
+            description: "Inisialisasi massal kuota cuti tahun {$tahun} (awal={$kuotaAwal} hari) pada {$count} pegawai ASN aktif.",
+            subjectType: 'KuotaCutiPegawai',
+            subjectId: null,
+            changes: ['tahun' => $tahun, 'kuota_awal' => $kuotaAwal, 'affected_asn_count' => $count],
+            user: $user
+        );
+
+        return redirect()->back()->with('success', "Inisialisasi kuota cuti tahun {$tahun} berhasil diterapkan pada {$count} pegawai ASN.");
     }
 
     /**
@@ -814,7 +843,8 @@ class PengajuanCutiController extends Controller
         $statusAsn = $request->input('status_asn');
 
         $query = Pegawai::with(['unitKerja', 'jabatan', 'kuotaCuti', 'pengajuanCuti'])
-            ->where('status_pegawai', 'Aktif');
+            ->where('status_pegawai', 'Aktif')
+            ->hanyaAsn();
 
         if ($unitKerjaId) {
             $query->where('unit_kerja_id', $unitKerjaId);
@@ -843,8 +873,9 @@ class PengajuanCutiController extends Controller
 
         $pegawaiList = $query->orderBy('nama')->get();
         $unitKerja = $unitKerjaId ? \App\Models\UnitKerja::find($unitKerjaId) : null;
+        $kabagData = app(\App\Services\PejabatService::class)->getKabag();
 
-        $pdf = Pdf::loadView('exports.pdf.rekap_kuota_cuti', compact('pegawaiList', 'tahun', 'unitKerja', 'jenisPegawai', 'statusAsn'))
+        $pdf = Pdf::loadView('exports.pdf.rekap_kuota_cuti', compact('pegawaiList', 'tahun', 'unitKerja', 'jenisPegawai', 'statusAsn', 'kabagData'))
             ->setPaper('a4', 'landscape');
 
         return $pdf->stream("Rekap_Kuota_Cuti_FKP_{$tahun}.pdf");
