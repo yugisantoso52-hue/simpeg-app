@@ -65,6 +65,16 @@ class PengajuanCuti extends Model
         'jumlah_hari'            => 'integer',
     ];
 
+    protected static function booted(): void
+    {
+        $flush = function () {
+            \Illuminate\Support\Facades\Cache::forget('dashboard_workflow_stats');
+            \Illuminate\Support\Facades\Cache::forget('dashboard_workflow_stage_lists');
+        };
+        static::saved($flush);
+        static::deleted($flush);
+    }
+
     public function pegawai()
     {
         return $this->belongsTo(Pegawai::class, 'pegawai_id');

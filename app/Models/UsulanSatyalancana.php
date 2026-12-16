@@ -57,6 +57,16 @@ class UsulanSatyalancana extends Model
         'diarsipkan_at'       => 'datetime',
     ];
 
+    protected static function booted(): void
+    {
+        $flush = function () {
+            \Illuminate\Support\Facades\Cache::forget('dashboard_workflow_stats');
+            \Illuminate\Support\Facades\Cache::forget('dashboard_workflow_stage_lists');
+        };
+        static::saved($flush);
+        static::deleted($flush);
+    }
+
     public function pegawai(): BelongsTo
     {
         return $this->belongsTo(Pegawai::class, 'pegawai_id');

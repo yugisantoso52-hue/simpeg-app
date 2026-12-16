@@ -61,15 +61,15 @@
             </div>
             <x-dropdown-link :href="route('pengajuan-karir.index', ['tab' => 'kp', 'jenis' => 'KP'])" class="flex items-center gap-2 {{ request()->routeIs('pengajuan-karir.*') && request('tab') === 'kp' ? 'bg-emerald-50 text-emerald-700 font-semibold' : '' }}">
                 <x-icon name="award" class="w-4 h-4 text-emerald-600 shrink-0" />
-                <span>Kenaikan Pangkat (KP)</span>
+                <span>Ajukan KP Mandiri</span>
             </x-dropdown-link>
             <x-dropdown-link :href="route('pengajuan-karir.index', ['tab' => 'kgb', 'jenis' => 'KGB'])" class="flex items-center gap-2 {{ request()->routeIs('pengajuan-karir.*') && request('tab') === 'kgb' ? 'bg-amber-50 text-amber-700 font-semibold' : '' }}">
                 <x-icon name="banknote" class="w-4 h-4 text-amber-600 shrink-0" />
-                <span>Kenaikan Gaji Berkala (KGB)</span>
+                <span>Ajukan KGB Mandiri</span>
             </x-dropdown-link>
             <x-dropdown-link :href="route('pengajuan-karir.index', ['tab' => 'satyalancana'])" class="flex items-center gap-2 {{ request()->routeIs('pengajuan-karir.*') && request('tab') === 'satyalancana' ? 'bg-indigo-50 text-indigo-700 font-semibold' : '' }}">
                 <x-icon name="award" class="w-4 h-4 text-indigo-600 shrink-0" />
-                <span>Satyalancana Karya Satya</span>
+                <span>Ajukan Satyalancana</span>
             </x-dropdown-link>
             <x-dropdown-link :href="route('pengajuan-karir.index', (Auth::user()->canAccessExecutiveKepegawaianMenus() && $hasPersonalPegawaiProfile) ? ['scope' => 'saya'] : [])" class="flex items-center gap-2 {{ request()->routeIs('pengajuan-karir.*') && !request()->has('tab') ? 'bg-teal-50 text-teal-700 font-semibold' : '' }}">
                 <x-icon name="clipboard-check" class="w-4 h-4 text-teal-600 shrink-0" />
@@ -204,16 +204,16 @@
             @if(Auth::user()->hasRole('admin'))
                 <x-dropdown-link :href="route('kp.index')" class="flex items-center gap-2 {{ request()->routeIs('kp.*') ? 'bg-emerald-50 text-emerald-700 font-semibold' : '' }}">
                     <x-icon name="award" class="w-4 h-4 text-emerald-600 shrink-0" />
-                    <span>Kenaikan Pangkat (KP)</span>
+                    <span>Monitoring &amp; Radar KP</span>
                 </x-dropdown-link>
                 <x-dropdown-link :href="route('kgb.index')" class="flex items-center gap-2 {{ request()->routeIs('kgb.*') ? 'bg-amber-50 text-amber-700 font-semibold' : '' }}">
                     <x-icon name="banknote" class="w-4 h-4 text-amber-600 shrink-0" />
-                    <span>Kenaikan Gaji Berkala (KGB)</span>
+                    <span>Monitoring &amp; Radar KGB</span>
                 </x-dropdown-link>
             @endif
             <x-dropdown-link :href="route('satyalancana.index')" class="flex items-center gap-2 {{ request()->routeIs('satyalancana.*') ? 'bg-indigo-50 text-indigo-700 font-semibold' : '' }}">
                 <x-icon name="award" class="w-4 h-4 text-indigo-600 shrink-0" />
-                <span>Satyalancana Karya Satya</span>
+                <span>Monitoring Satyalancana</span>
             </x-dropdown-link>
 
             <div class="border-t border-slate-100 my-1"></div>

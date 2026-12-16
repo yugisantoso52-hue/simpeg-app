@@ -76,6 +76,12 @@ class PengajuanKarir extends Model
                 $model->sync_uuid = (string) Str::uuid();
             }
         });
+        $flush = function () {
+            \Illuminate\Support\Facades\Cache::forget('dashboard_workflow_stats');
+            \Illuminate\Support\Facades\Cache::forget('dashboard_workflow_stage_lists');
+        };
+        static::saved($flush);
+        static::deleted($flush);
     }
 
     public function pegawai(): BelongsTo

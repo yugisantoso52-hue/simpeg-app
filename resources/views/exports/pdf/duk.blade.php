@@ -79,7 +79,7 @@
                 <div style="font-size: 12pt; text-transform: uppercase; line-height: 1.15;">KEMENTERIAN PENDIDIKAN TINGGI, SAINS, DAN TEKNOLOGI</div>
                 <div style="font-size: 11pt; font-weight: bold; text-transform: uppercase; line-height: 1.15; margin-top: 1px;">UNIVERSITAS RIAU — FAKULTAS KEPERAWATAN</div>
                 <div style="font-size: 8pt; line-height: 1.2; margin-top: 2px;">
-                    Kampus Bina Widya Gedung Health Studies Complex KM. 12,5 Simpang Baru 28293 &nbsp;|&nbsp; Laman : www.keperawatan.unri.ac.id &nbsp;|&nbsp; Email : keperawatan@unri.co.id
+                    Kampus Bina Widya Gedung Health Studies Complex KM. 12,5 Simpang Baru 28293 &nbsp;|&nbsp; Laman : www.keperawatan.unri.ac.id &nbsp;|&nbsp; Email : keperawatan@unri.ac.id
                 </div>
             </td>
         </tr>

@@ -157,7 +157,7 @@
                 <div style="font-size: 12pt; font-weight: bold; text-transform: uppercase; line-height: 1.15; margin-top: 1px;">FAKULTAS KEPERAWATAN</div>
                 <div style="font-size: 8.5pt; line-height: 1.25; margin-top: 3px;">
                     Kampus Bina Widya Gedung Health Studies Complex KM. 12,5 Simpang Baru 28293<br>
-                    Laman : www.keperawatan.unri.ac.id &nbsp;&nbsp;|&nbsp;&nbsp; Email : keperawatan@unri.co.id
+                    Laman : www.keperawatan.unri.ac.id &nbsp;&nbsp;|&nbsp;&nbsp; Email : keperawatan@unri.ac.id
                 </div>
             </td>
         </tr>

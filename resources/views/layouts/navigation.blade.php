@@ -138,7 +138,7 @@
                     Kampus Bina Widya Gedung Health Studies Complex KM. 12,5 Simpang Baru 28293
                 </p>
                 <p class="text-[9.5px] sm:text-[10px] leading-tight text-slate-500">
-                    Laman : <a href="http://www.keperawatan.unri.ac.id" target="_blank" class="text-blue-600 hover:underline">www.keperawatan.unri.ac.id</a> &nbsp;|&nbsp; Email : <a href="mailto:keperawatan@unri.co.id" class="text-blue-600 hover:underline">keperawatan@unri.co.id</a>
+                    Laman : <a href="http://www.keperawatan.unri.ac.id" target="_blank" class="text-blue-600 hover:underline">www.keperawatan.unri.ac.id</a> &nbsp;|&nbsp; Email : <a href="mailto:keperawatan@unri.ac.id" class="text-blue-600 hover:underline">keperawatan@unri.ac.id</a>
                 </p>
             </div>
 

@@ -69,15 +69,15 @@
                 <div class="px-2 pt-2 pb-1 text-[10px] font-bold text-slate-400 uppercase tracking-wider">Layanan Karir Mandiri</div>
                 <x-responsive-nav-link :href="route('pengajuan-karir.index', ['tab' => 'kp', 'jenis' => 'KP'])" :active="request()->routeIs('pengajuan-karir.*') && request('tab') === 'kp'" class="flex items-center gap-2 text-xs rounded-lg">
                     <x-icon name="award" class="w-3.5 h-3.5 text-emerald-600" />
-                    <span>Kenaikan Pangkat (KP)</span>
+                    <span>Ajukan KP Mandiri</span>
                 </x-responsive-nav-link>
                 <x-responsive-nav-link :href="route('pengajuan-karir.index', ['tab' => 'kgb', 'jenis' => 'KGB'])" :active="request()->routeIs('pengajuan-karir.*') && request('tab') === 'kgb'" class="flex items-center gap-2 text-xs rounded-lg">
                     <x-icon name="banknote" class="w-3.5 h-3.5 text-amber-600" />
-                    <span>Kenaikan Gaji Berkala (KGB)</span>
+                    <span>Ajukan KGB Mandiri</span>
                 </x-responsive-nav-link>
                 <x-responsive-nav-link :href="route('pengajuan-karir.index', ['tab' => 'satyalancana'])" :active="request()->routeIs('pengajuan-karir.*') && request('tab') === 'satyalancana'" class="flex items-center gap-2 text-xs rounded-lg">
                     <x-icon name="award" class="w-3.5 h-3.5 text-indigo-600" />
-                    <span>Satyalancana Karya Satya</span>
+                    <span>Ajukan Satyalancana</span>
                 </x-responsive-nav-link>
                 <x-responsive-nav-link :href="route('pengajuan-karir.index', (Auth::user()->canAccessExecutiveKepegawaianMenus() && $hasPersonalPegawaiProfile) ? ['scope' => 'saya'] : [])" :active="request()->routeIs('pengajuan-karir.*') && !request()->has('tab')" class="flex items-center gap-2 text-xs rounded-lg">
                     <x-icon name="clipboard-check" class="w-3.5 h-3.5 text-teal-600" />
@@ -204,16 +204,16 @@
                 @if(Auth::user()->hasRole('admin'))
                     <x-responsive-nav-link :href="route('kp.index')" :active="request()->routeIs('kp.*')" class="flex items-center gap-2 text-xs rounded-lg">
                         <x-icon name="award" class="w-3.5 h-3.5 text-emerald-600" />
-                        <span>Kenaikan Pangkat (KP)</span>
+                        <span>Monitoring &amp; Radar KP</span>
                     </x-responsive-nav-link>
                     <x-responsive-nav-link :href="route('kgb.index')" :active="request()->routeIs('kgb.*')" class="flex items-center gap-2 text-xs rounded-lg">
                         <x-icon name="banknote" class="w-3.5 h-3.5 text-amber-600" />
-                        <span>Kenaikan Gaji Berkala (KGB)</span>
+                        <span>Monitoring &amp; Radar KGB</span>
                     </x-responsive-nav-link>
                 @endif
                 <x-responsive-nav-link :href="route('satyalancana.index')" :active="request()->routeIs('satyalancana.*')" class="flex items-center gap-2 text-xs rounded-lg">
                     <x-icon name="award" class="w-3.5 h-3.5 text-indigo-600" />
-                    <span>Satyalancana Karya Satya</span>
+                    <span>Monitoring Satyalancana</span>
                 </x-responsive-nav-link>
 
                 <div class="px-2 pt-2 pb-1 text-[10px] font-bold text-slate-400 uppercase tracking-wider">Mutasi & Pengembangan</div>

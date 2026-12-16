@@ -35,6 +35,12 @@ class RiwayatDiklat extends Model
         'tanggal_sertifikat' => 'date',
     ];
 
+    protected static function booted(): void
+    {
+        static::saved(fn (self $model) => \App\Services\TalentScoringService::syncByPegawaiId($model->pegawai_id));
+        static::deleted(fn (self $model) => \App\Services\TalentScoringService::syncByPegawaiId($model->pegawai_id));
+    }
+
     public function pegawai()
     {
         return $this->belongsTo(Pegawai::class, 'pegawai_id');

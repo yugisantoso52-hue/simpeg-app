@@ -2,8 +2,8 @@
 
 namespace App\Http\Controllers;
 
-use App\Models\Pegawai;
 use App\Services\DocumentWatermarkService;
+use App\Services\PejabatService;
 use App\Services\QrCodeService;
 use Barryvdh\DomPDF\Facade\Pdf;
 use Illuminate\Http\Request;
@@ -18,11 +18,12 @@ class RegulasiTataNaskahController extends Controller
     {
         $user = Auth::user();
 
-        // Pejabat Struktural Terkait
-        $pejabatDekan   = Pegawai::where('nama', 'like', '%Wan Nishfa Dewi%')->first();
-        $pejabatWd2     = Pegawai::where('nama', 'like', '%Safri%')->first();
-        $pejabatKabag   = Pegawai::where('nama', 'like', '%Bakhtiar%')->first();
-        $pejabatKaPokja = Pegawai::where('nama', 'like', '%Dolli Vita%')->first();
+        // Pejabat Struktural Terkait (Dinamis via PejabatService)
+        $pejabatService = app(PejabatService::class);
+        $pejabatDekan   = $pejabatService->getDekan()['pegawai'] ?? null;
+        $pejabatWd2     = $pejabatService->getWadek2()['pegawai'] ?? null;
+        $pejabatKabag   = $pejabatService->getKabag()['pegawai'] ?? null;
+        $pejabatKaPokja = $pejabatService->getKaPokja()['pegawai'] ?? null;
 
         return view('regulasi.index', compact(
             'user',
@@ -38,10 +39,11 @@ class RegulasiTataNaskahController extends Controller
      */
     public function exportPdf()
     {
-        $pejabatDekan   = Pegawai::where('nama', 'like', '%Wan Nishfa Dewi%')->first();
-        $pejabatWd2     = Pegawai::where('nama', 'like', '%Safri%')->first();
-        $pejabatKabag   = Pegawai::where('nama', 'like', '%Bakhtiar%')->first();
-        $pejabatKaPokja = Pegawai::where('nama', 'like', '%Dolli Vita%')->first();
+        $pejabatService = app(PejabatService::class);
+        $pejabatDekan   = $pejabatService->getDekan()['pegawai'] ?? null;
+        $pejabatWd2     = $pejabatService->getWadek2()['pegawai'] ?? null;
+        $pejabatKabag   = $pejabatService->getKabag()['pegawai'] ?? null;
+        $pejabatKaPokja = $pejabatService->getKaPokja()['pegawai'] ?? null;
 
         $watermarkService = app(DocumentWatermarkService::class);
         $verifyCode = $watermarkService->generateVerificationCode(

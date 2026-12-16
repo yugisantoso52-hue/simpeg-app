@@ -39,6 +39,12 @@ class TalentAssessment extends Model
         'skor_total'          => 'decimal:2',
     ];
 
+    protected static function booted(): void
+    {
+        static::saved(fn (self $model) => \App\Services\TalentScoringService::syncByPegawaiId($model->pegawai_id));
+        static::deleted(fn (self $model) => \App\Services\TalentScoringService::syncByPegawaiId($model->pegawai_id));
+    }
+
     public function pegawai(): BelongsTo
     {
         return $this->belongsTo(Pegawai::class, 'pegawai_id');
