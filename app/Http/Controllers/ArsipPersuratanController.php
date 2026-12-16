@@ -76,16 +76,16 @@ class ArsipPersuratanController extends Controller
     }
 
     /**
-     * Preview / unduh file scan final manual yang tersimpan.
+     * Preview / unduh file scan final manual yang tersimpan (disk privat local, fallback public).
      */
     public function previewScan(string $modul, int $id)
     {
         $model = $this->service->resolveModel($modul, $id);
-        if (empty($model->file_arsip_final) || !Storage::disk('public')->exists($model->file_arsip_final)) {
+        $fullPath = $this->service->resolveScanFilePath($model);
+        if (!$fullPath || !is_file($fullPath)) {
             abort(404, 'Berkas scan arsip final belum tersedia.');
         }
 
-        $fullPath = Storage::disk('public')->path($model->file_arsip_final);
         return response()->file($fullPath);
     }
 

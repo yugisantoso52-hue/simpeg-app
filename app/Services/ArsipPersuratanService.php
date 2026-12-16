@@ -14,6 +14,7 @@ use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
+use Illuminate\Validation\ValidationException;
 
 class ArsipPersuratanService
 {
@@ -68,22 +69,34 @@ class ArsipPersuratanService
     }
 
     /**
-     * Unggah scan berkas final (TTD & Paraf Manual basah + stempel) dan padukan ke ArsipDokumen.
+     * Unggah scan berkas final (TTD & Paraf Manual basah + stempel) ke disk privat (local)
+     * dan padukan ke ArsipDokumen. Wajib berstatus final (Disetujui / Selesai).
      */
     public function uploadScanManual(string $modul, int $id, UploadedFile $file, int $actorUserId): Model
     {
         $model = $this->resolveModel($modul, $id);
+
+        if (!$this->isFinalStatus($model, $modul)) {
+            throw ValidationException::withMessages([
+                'file_arsip_final' => 'Scan arsip final (TTD & Paraf Manual) hanya dapat diunggah setelah dokumen berstatus final (Disetujui / Selesai).',
+            ]);
+        }
+
         $tahun = ($model->created_at ? $model->created_at->format('Y') : date('Y'));
         $nip   = preg_replace('/[^0-9A-Za-z_-]/', '', (string) ($model->pegawai?->nip ?? 'NO_NIP'));
         $ext   = strtolower($file->getClientOriginalExtension() ?: 'pdf');
         $safeName = sprintf('ARSIP_%s_%d_%s_%s.%s', strtoupper($modul), $model->id, $nip, now()->format('YmdHis'), $ext);
 
         $dir = "arsip_final/{$tahun}/{$modul}";
-        $storedPath = $file->storeAs($dir, $safeName, 'public');
+        $storedPath = $file->storeAs($dir, $safeName, 'local');
 
-        // Hapus file scan lama jika diganti
-        if (!empty($model->file_arsip_final) && $model->file_arsip_final !== $storedPath && Storage::disk('public')->exists($model->file_arsip_final)) {
-            Storage::disk('public')->delete($model->file_arsip_final);
+        // Hapus file scan lama jika diganti (baik dari disk privat local maupun legacy public)
+        if (!empty($model->file_arsip_final) && $model->file_arsip_final !== $storedPath) {
+            foreach (['local', 'public'] as $diskName) {
+                if (Storage::disk($diskName)->exists($model->file_arsip_final)) {
+                    Storage::disk($diskName)->delete($model->file_arsip_final);
+                }
+            }
         }
 
         $model->update([
@@ -103,7 +116,39 @@ class ArsipPersuratanService
             'checksum'      => @hash_file('sha256', $file->getRealPath()) ?: null,
         ], $actorUserId);
 
+        ActivityLoggerService::log(
+            activityType: 'UPLOAD',
+            description: "Mengunggah scan arsip final manual ({$modul} #{$model->id}): {$safeName}",
+            subjectType: class_basename($model),
+            subjectId: $model->id,
+            changes: [
+                'modul'            => $modul,
+                'metode_ttd'       => 'manual',
+                'status_arsip'     => self::STATUS_TERARSIP,
+                'file_arsip_final' => $storedPath,
+            ]
+        );
+
         return $model->fresh(['pegawai.unitKerja']);
+    }
+
+    /**
+     * Resolve path fisik file scan final (prioritas disk privat local, fallback legacy public).
+     */
+    public function resolveScanFilePath(Model $model): ?string
+    {
+        $path = trim((string) ($model->file_arsip_final ?? ''));
+        if ($path === '') {
+            return null;
+        }
+
+        foreach (['local', 'public'] as $diskName) {
+            if (Storage::disk($diskName)->exists($path)) {
+                return Storage::disk($diskName)->path($path);
+            }
+        }
+
+        return null;
     }
 
     /**
@@ -207,7 +252,7 @@ class ArsipPersuratanService
                     'mime_type'              => $fileMeta['mime_type'] ?? 'application/pdf',
                     'ukuran_file'            => $fileMeta['ukuran_file'] ?? 0,
                     'checksum'               => $checksum,
-                    'storage_driver'         => $metode === 'manual' ? 'public' : 'virtual_tte',
+                    'storage_driver'         => $metode === 'manual' ? 'local' : 'virtual_tte',
                     'status_sync'            => 'LOCAL_ONLY',
                     'tanggal_dokumen'        => $tanggalDok ? Carbon::parse($tanggalDok)->toDateString() : now()->toDateString(),
                     'nomor_dokumen'          => $nomorSurat,

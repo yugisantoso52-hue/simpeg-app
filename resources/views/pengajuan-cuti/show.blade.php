@@ -137,6 +137,24 @@
                 </div>
             @endif
 
+            @if(session('error'))
+                <div class="rounded-lg border border-rose-300 bg-rose-50 px-5 py-4 text-rose-700 flex items-center justify-between shadow-sm">
+                    <span>{{ session('error') }}</span>
+                    <button type="button" class="text-rose-700 font-bold hover:text-rose-900" onclick="this.parentElement.remove()">×</button>
+                </div>
+            @endif
+
+            @if($errors->any())
+                <div class="rounded-lg border border-rose-300 bg-rose-50 px-5 py-4 text-rose-700 shadow-sm text-sm">
+                    <div class="font-bold mb-1">Terdapat kesalahan validasi:</div>
+                    <ul class="list-disc list-inside space-y-0.5 text-xs">
+                        @foreach($errors->all() as $err)
+                            <li>{{ $err }}</li>
+                        @endforeach
+                    </ul>
+                </div>
+            @endif
+
             {{-- KARTU STATUS PERMOHONAN --}}
             <div class="bg-white rounded-xl shadow-sm border border-gray-200 p-6">
                 <div class="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4 border-b border-gray-100 pb-4">
@@ -171,6 +189,99 @@
                 <div class="mt-4">
                     <x-workflow-tracker :model="$cuti" type="cuti" />
                 </div>
+
+                @php
+                    $isManualMode = ($cuti->metode_ttd ?? 'elektronik') === 'manual';
+                    $labelPengesahan = $isManualMode ? 'Pengesahan Manual' : 'TTE';
+                    $statusArsipShow = $cuti->status_arsip ?? 'belum_diarsipkan';
+                    $canUploadScanShow = $canUploadScanManual ?? (Auth::user()->isScreeningAdmin() || Auth::user()->canAccessExecutiveKepegawaianMenus());
+                @endphp
+
+                {{-- PANEL PENGESAHAN & UPLOAD SCAN MANUAL (TTD & PARAF BASAH) --}}
+                @if($isManualMode || !empty($cuti->file_arsip_final) || ($canUploadScanShow && $cuti->status === 'Disetujui'))
+                    <div class="mt-4 p-4 rounded-xl border {{ $isManualMode ? 'border-amber-200 bg-amber-50/40' : 'border-sky-200 bg-sky-50/30' }} space-y-3">
+                        <div class="flex flex-wrap items-center justify-between gap-2 pb-2 border-b {{ $isManualMode ? 'border-amber-200/70' : 'border-sky-200/70' }}">
+                            <div class="flex items-center gap-2">
+                                <span class="text-base">{{ $isManualMode ? '✍️' : '⚡' }}</span>
+                                <div>
+                                    <h4 class="text-xs font-bold uppercase tracking-wider text-slate-800">
+                                        Pengesahan &amp; Arsip Dokumen {{ $isManualMode ? '(TTD & Paraf Manual / Basah)' : '(TTE Elektronik / Upload Scan Manual)' }}
+                                    </h4>
+                                    <p class="text-[11px] text-slate-600">
+                                        @if($isManualMode)
+                                            Jalur pengesahan menggunakan formulir cetak bertanda tangan &amp; paraf basah. Setelah disetujui, unggah scan dokumen final agar terarsip terpadu.
+                                        @else
+                                            Dokumen menggunakan jalur TTE Elektronik (otomatis terarsip). Anda tetap dapat mengunggah scan basah jika diperlukan.
+                                        @endif
+                                    </p>
+                                </div>
+                            </div>
+                            <div class="flex flex-wrap items-center gap-1.5">
+                                <span class="px-2.5 py-0.5 rounded-full text-[11px] font-bold border {{ $isManualMode ? 'bg-amber-100 text-amber-900 border-amber-300' : 'bg-emerald-100 text-emerald-800 border-emerald-300' }}">
+                                    {{ $isManualMode ? 'Metode: Manual (Basah)' : 'Metode: Elektronik (TTE)' }}
+                                </span>
+                                @if($statusArsipShow === 'terarsip')
+                                    <span class="px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-sky-100 text-sky-800 border border-sky-300">
+                                        ✓ Terarsip {{ $cuti->file_arsip_final ? '(Scan Basah)' : '(TTE)' }}
+                                    </span>
+                                @elseif($statusArsipShow === 'menunggu_scan_manual')
+                                    <span class="px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-rose-100 text-rose-800 border border-rose-300">
+                                        ⏳ Menunggu Scan Manual
+                                    </span>
+                                @else
+                                    <span class="px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-slate-100 text-slate-600 border border-slate-300">
+                                        Dalam Proses
+                                    </span>
+                                @endif
+                            </div>
+                        </div>
+
+                        <div class="flex flex-wrap items-center gap-2">
+                            <a href="{{ route('pengajuan-cuti.cetak-pdf', ['id' => $cuti->id, 'metode_ttd' => 'manual']) }}"
+                               target="_blank"
+                               class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-amber-600 hover:bg-amber-700 text-white text-xs font-bold shadow-xs transition">
+                                <span>🖨️</span> Cetak Draft Manual (PDF)
+                            </a>
+
+                            @if(!empty($cuti->file_arsip_final))
+                                <a href="{{ route('pengajuan-cuti.arsip-final', $cuti->id) }}"
+                                   target="_blank"
+                                   class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-sky-600 hover:bg-sky-700 text-white text-xs font-bold shadow-xs transition">
+                                    <span>📄</span> Lihat / Unduh Scan Final (Basah)
+                                </a>
+                                @if($cuti->diarsipkan_at)
+                                    <span class="text-[11px] text-slate-500">
+                                        Diarsipkan: {{ $cuti->diarsipkan_at->translatedFormat('d M Y H:i') }}
+                                    </span>
+                                @endif
+                            @endif
+                        </div>
+
+                        @if($canUploadScanShow)
+                            @if($cuti->status === 'Disetujui')
+                                <form action="{{ route('arsip-persuratan.upload-scan', ['modul' => 'cuti', 'id' => $cuti->id]) }}"
+                                      method="POST" enctype="multipart/form-data"
+                                      class="pt-2 border-t border-slate-200/70 flex flex-col sm:flex-row items-stretch sm:items-center gap-2">
+                                    @csrf
+                                    <div class="flex-1">
+                                        <label for="file_arsip_final_show" class="sr-only">Upload Scan Berkas Final (TTD &amp; Paraf Manual)</label>
+                                        <input type="file" name="file_arsip_final" id="file_arsip_final_show" required accept=".pdf,.jpg,.jpeg,.png"
+                                               class="w-full text-xs border border-slate-300 rounded-lg p-1.5 bg-white">
+                                        <p class="text-[10px] text-slate-500 mt-0.5">Unggah scan berkas yang telah ditandatangani &amp; diparaf basah (PDF / JPG / PNG, maks. 10 MB, disimpan di storage privat terproteksi RBAC).</p>
+                                    </div>
+                                    <button type="submit"
+                                            class="px-4 py-2 rounded-lg bg-slate-900 hover:bg-black text-white text-xs font-bold shadow-xs transition whitespace-nowrap self-start sm:self-center">
+                                        📤 {{ $cuti->file_arsip_final ? 'Ganti Scan Final' : 'Upload Scan Final' }}
+                                    </button>
+                                </form>
+                            @else
+                                <p class="text-[11px] text-amber-800 bg-amber-100/60 border border-amber-200 rounded-lg px-3 py-2">
+                                    ℹ️ Unggah scan arsip final (TTD &amp; Paraf Manual) akan otomatis terbuka setelah permohonan cuti berstatus <strong>Disetujui</strong> oleh PYBMC.
+                                </p>
+                            @endif
+                        @endif
+                    </div>
+                @endif
 
                 @if(Auth::user()->isScreeningAdmin() && (!empty($cuti->verifikasi_admin_at) || in_array($cuti->status, ['Disetujui', 'Ditolak', 'Dibatalkan'])))
                     {{-- PANEL KHUSUS ADMIN: REVISI / UPDATE NOMOR SURAT RESMI INSTANSI (Tampil setelah Screening Admin selesai agar tidak duplikat dengan Tahap 1) --}}
@@ -631,14 +742,14 @@
                                         </span>
                                     @endif
 
-                                    {{-- 3. Tahap 3: VI. Pertimbangan & TTE Atasan Langsung (Khusus Kabag Umum / Atasan Langsung) --}}
+                                    {{-- 3. Tahap 3: VI. Pertimbangan Atasan Langsung --}}
                                     @if($pertimbanganSudahAda)
                                         <span class="px-3 py-1.5 rounded-xl text-xs font-bold bg-emerald-100 text-emerald-800 border border-emerald-300 flex items-center gap-1.5">
-                                            ✓ 3. TTE Pertimbangan: {{ $pejabatInfo['atasan_jabatan'] ?? 'Kepala Bagian Umum' }} — Selesai
+                                            ✓ 3. {{ $labelPengesahan }} Pertimbangan: {{ $pejabatInfo['atasan_jabatan'] ?? 'Kepala Bagian Umum' }} — Selesai
                                         </span>
                                     @elseif(!$sudahParafPokja)
                                         <span class="px-3 py-1.5 rounded-xl text-xs font-medium bg-slate-100 text-slate-400 border border-dashed border-slate-300 select-none opacity-60" title="🔒 Terkunci: Menunggu Paraf Ka Pokja Keu-Kepeg">
-                                            🔒 3. TTE Pertimbangan: {{ $pejabatInfo['atasan_jabatan'] ?? 'Kabag Umum' }} (Terkunci)
+                                            🔒 3. {{ $labelPengesahan }} Pertimbangan: {{ $pejabatInfo['atasan_jabatan'] ?? 'Kabag Umum' }} (Terkunci)
                                         </span>
                                     @elseif($canGivePertimbangan)
                                         <button type="button"
@@ -646,19 +757,19 @@
                                                 class="px-3.5 py-2 rounded-xl text-xs font-bold transition flex items-center gap-1.5 shadow-xs cursor-pointer"
                                                 :class="showFormAtasan ? 'bg-indigo-800 text-white ring-2 ring-indigo-300' : 'bg-indigo-600 hover:bg-indigo-700 text-white'">
                                             <span>✍️</span>
-                                            <span>3. Isi Pertimbangan &amp; TTE: {{ $pejabatInfo['atasan_jabatan'] ?? 'Kepala Bagian Umum' }}</span>
+                                            <span>3. Isi Pertimbangan &amp; {{ $labelPengesahan }}: {{ $pejabatInfo['atasan_jabatan'] ?? 'Kepala Bagian Umum' }}</span>
                                             <span class="text-[10px] ml-1 font-normal opacity-90" x-text="showFormAtasan ? '▲ (Tutup Form)' : '▼ (Buka Form)'">▼ (Buka Form)</span>
                                         </button>
                                     @else
                                         <span class="px-3 py-1.5 rounded-xl text-xs font-medium bg-slate-100 text-slate-500 border border-slate-200 select-none">
-                                            ⏳ 3. Menunggu TTE Pertimbangan: {{ $pejabatInfo['atasan_jabatan'] ?? 'Kabag Umum' }}
+                                            ⏳ 3. Menunggu {{ $labelPengesahan }} Pertimbangan: {{ $pejabatInfo['atasan_jabatan'] ?? 'Kabag Umum' }}
                                         </span>
                                     @endif
 
-                                    {{-- 4. Tahap 4: VII. Keputusan & TTE Pejabat Berwenang / PYBMC (Khusus Wakil Dekan II / Dekan) --}}
+                                    {{-- 4. Tahap 4: VII. Keputusan Pejabat Berwenang / PYBMC --}}
                                     @if(!$pertimbanganSudahAda)
                                         <span class="px-3 py-1.5 rounded-xl text-xs font-medium bg-slate-100 text-slate-400 border border-dashed border-slate-300 select-none opacity-60" title="🔒 Terkunci: Menunggu Pertimbangan Atasan Langsung">
-                                            🔒 4. TTE Keputusan: {{ $pejabatInfo['pybmc_jabatan'] ?? 'Wakil Dekan II' }} (Terkunci)
+                                            🔒 4. {{ $labelPengesahan }} Keputusan: {{ $pejabatInfo['pybmc_jabatan'] ?? 'Wakil Dekan II' }} (Terkunci)
                                         </span>
                                     @elseif($canGiveKeputusan)
                                         <button type="button"
@@ -666,12 +777,12 @@
                                                 class="px-3.5 py-2 rounded-xl text-xs font-bold transition flex items-center gap-1.5 shadow-xs cursor-pointer"
                                                 :class="showFormPybmc ? 'bg-emerald-800 text-white ring-2 ring-emerald-300' : 'bg-emerald-600 hover:bg-emerald-700 text-white'">
                                             <span>🏛️</span>
-                                            <span>4. Isi Keputusan &amp; TTE: {{ $pejabatInfo['pybmc_jabatan'] ?? 'Wakil Dekan II' }}</span>
+                                            <span>4. Isi Keputusan &amp; {{ $labelPengesahan }}: {{ $pejabatInfo['pybmc_jabatan'] ?? 'Wakil Dekan II' }}</span>
                                             <span class="text-[10px] ml-1 font-normal opacity-90" x-text="showFormPybmc ? '▲ (Tutup Form)' : '▼ (Buka Form)'">▼ (Buka Form)</span>
                                         </button>
                                     @else
                                         <span class="px-3 py-1.5 rounded-xl text-xs font-medium bg-slate-100 text-slate-500 border border-slate-200 select-none">
-                                            ⏳ 4. Menunggu TTE Keputusan: {{ $pejabatInfo['pybmc_jabatan'] ?? 'Wakil Dekan II' }}
+                                            ⏳ 4. Menunggu {{ $labelPengesahan }} Keputusan: {{ $pejabatInfo['pybmc_jabatan'] ?? 'Wakil Dekan II' }}
                                         </span>
                                     @endif
 
@@ -688,17 +799,17 @@
                                 @if($isAdmin && $sudahScreeningAdmin)
                                     <div class="mt-2 p-3 rounded-lg bg-sky-50 border border-sky-200 text-xs text-sky-900 flex items-center gap-2">
                                         <span>ℹ️</span>
-                                        <span><strong>Tahap 1 (Admin Screening) telah selesai.</strong> Selanjutnya berkas hanya dapat diperiksa &amp; diparaf oleh <strong>Ka Pokja Keu-Kepeg (Dolli Vita Zenitha Harning Arivina, SE)</strong> pada akunnya masing-masing.</span>
+                                        <span><strong>Tahap 1 (Admin Screening) telah selesai.</strong> Selanjutnya berkas hanya dapat diperiksa &amp; diparaf oleh <strong>Ka Pokja Keu-Kepeg ({{ $kaPokjaNama ?? 'Ka Pokja Keu-Kepeg' }})</strong> pada akunnya masing-masing.</span>
                                     </div>
                                 @elseif($isKaPokja && $sudahParafPokja)
                                     <div class="mt-2 p-3 rounded-lg bg-indigo-50 border border-indigo-200 text-xs text-indigo-900 flex items-center gap-2">
                                         <span>ℹ️</span>
-                                        <span><strong>Tahap 2 (Paraf Koordinasi Ka Pokja Keu-Kepeg) telah selesai.</strong> Selanjutnya berkas hanya dapat diberikan Pertimbangan &amp; TTE oleh <strong>{{ $pejabatInfo['atasan_jabatan'] ?? 'Kepala Bagian Umum' }} — {{ $pejabatInfo['atasan_nama'] ?? 'Bakhtiar, S.Sos., M.Si' }}</strong> pada akunnya masing-masing.</span>
+                                        <span><strong>Tahap 2 (Paraf Koordinasi Ka Pokja Keu-Kepeg) telah selesai.</strong> Selanjutnya berkas hanya dapat diberikan Pertimbangan &amp; {{ $labelPengesahan }} oleh <strong>{{ $pejabatInfo['atasan_jabatan'] ?? 'Kepala Bagian Umum' }} — {{ $pejabatInfo['atasan_nama'] ?? ($kabagNama ?? 'Kepala Bagian Umum') }}</strong> pada akunnya masing-masing.</span>
                                     </div>
                                 @elseif($isAtasanLgs && $pertimbanganSudahAda)
                                     <div class="mt-2 p-3 rounded-lg bg-emerald-50 border border-emerald-200 text-xs text-emerald-900 flex items-center gap-2">
                                         <span>ℹ️</span>
-                                        <span><strong>Tahap 3 (Pertimbangan &amp; TTE Atasan Langsung) telah selesai.</strong> Selanjutnya berkas hanya dapat ditetapkan Keputusan Akhir &amp; TTE oleh <strong>{{ $pejabatInfo['pybmc_jabatan'] ?? 'Wakil Dekan II' }} — {{ $pejabatInfo['pybmc_nama'] ?? 'Dr. Safri, M.Kep, Sp.Kep.M.B' }}</strong> pada akunnya masing-masing.</span>
+                                        <span><strong>Tahap 3 (Pertimbangan &amp; {{ $labelPengesahan }} Atasan Langsung) telah selesai.</strong> Selanjutnya berkas hanya dapat ditetapkan Keputusan Akhir &amp; {{ $labelPengesahan }} oleh <strong>{{ $pejabatInfo['pybmc_jabatan'] ?? 'Wakil Dekan II' }} — {{ $pejabatInfo['pybmc_nama'] ?? ($wadek2Nama ?? 'Wakil Dekan II') }}</strong> pada akunnya masing-masing.</span>
                                     </div>
                                 @endif
                             </div>
@@ -722,8 +833,8 @@
                         <div class="font-bold text-amber-950 mb-0.5">Menunggu Verifikasi Berjenjang (Tahap 1 &amp; Tahap 2)</div>
                         <div class="text-xs leading-relaxed text-amber-800">
                             Anda adalah <strong>{{ $pejabatInfo['atasan_jabatan'] ?? 'Atasan Langsung' }}</strong> untuk permohonan ini.
-                            Sesuai SOP Tata Naskah, Form Pertimbangan &amp; TTE Atasan Langsung akan terbuka secara otomatis setelah berkas selesai melalui
-                            <strong>1. Admin Screening Berkas</strong> dan <strong>2. Paraf Koordinasi Ka Pokja Keu-Kepeg (Dolli Vita Zenitha Harning Arivina, SE)</strong>.
+                            Sesuai SOP Tata Naskah, Form Pertimbangan &amp; {{ $labelPengesahan }} Atasan Langsung akan terbuka secara otomatis setelah berkas selesai melalui
+                            <strong>1. Admin Screening Berkas</strong> dan <strong>2. Paraf Koordinasi Ka Pokja Keu-Kepeg ({{ $kaPokjaNama ?? 'Ka Pokja Keu-Kepeg' }})</strong>.
                         </div>
                     </div>
                 </div>
@@ -739,13 +850,13 @@
                      x-transition:enter-end="opacity-100 translate-y-0"
                      class="bg-white rounded-xl shadow-md border-2 border-indigo-400 p-6 scroll-mt-20">
                     <h3 class="text-base font-bold text-gray-900 mb-1 flex items-center gap-2 flex-wrap">
-                        <span>✍️</span> VI. Form Pertimbangan &amp; TTE Atasan Langsung
+                        <span>✍️</span> VI. Form Pertimbangan &amp; {{ $labelPengesahan }} Atasan Langsung
                         <span class="text-xs font-semibold text-amber-800 bg-amber-100 border border-amber-300 px-2.5 py-0.5 rounded-full">
                             {{ $pejabatInfo['atasan_jabatan'] ?? 'Atasan Langsung' }}
                         </span>
                     </h3>
                     <p class="text-xs text-amber-800 mb-4 bg-amber-50 border border-amber-200 rounded px-3.5 py-2.5 leading-relaxed">
-                        Berkas telah diverifikasi oleh Admin Kepegawaian dan diparaf oleh Ka Pokja Keu-Kepeg. Silakan berikan <strong>PERTIMBANGAN &amp; TTE ATASAN LANGSUNG</strong>. Setelah Anda simpan, permohonan akan diteruskan ke <strong>{{ $pejabatInfo['pybmc_jabatan'] ?? 'Pejabat Berwenang' }}</strong> untuk keputusan akhir.
+                        Berkas telah diverifikasi oleh Admin Kepegawaian dan diparaf oleh Ka Pokja Keu-Kepeg. Silakan berikan <strong>PERTIMBANGAN &amp; {{ strtoupper($labelPengesahan) }} ATASAN LANGSUNG</strong>. Setelah Anda simpan, permohonan akan diteruskan ke <strong>{{ $pejabatInfo['pybmc_jabatan'] ?? 'Pejabat Berwenang' }}</strong> untuk keputusan akhir.
                     </p>
                     <form action="{{ route('pengajuan-cuti.approve', $cuti->id) }}" method="POST" class="space-y-4">
                         @csrf
@@ -755,7 +866,7 @@
                             </label>
                             <select name="status" required
                                     class="w-full rounded-lg border-gray-300 text-sm focus:ring-amber-500 focus:border-amber-500 font-medium">
-                                <option value="Disetujui">✅ Setuju &amp; Bubuhkan TTE (Diteruskan ke {{ $pejabatInfo['pybmc_jabatan'] ?? 'Pejabat Berwenang' }})</option>
+                                <option value="Disetujui">✅ Setuju &amp; {{ $isManualMode ? 'Sahkan Pertimbangan Manual' : 'Bubuhkan TTE' }} (Diteruskan ke {{ $pejabatInfo['pybmc_jabatan'] ?? 'Pejabat Berwenang' }})</option>
                                 <option value="Ditolak">❌ Tidak Disetujui (Ditolak)</option>
                             </select>
                         </div>
@@ -770,7 +881,7 @@
                         <div class="flex justify-end pt-1">
                             <button type="submit"
                                     class="px-6 py-2.5 bg-amber-600 hover:bg-amber-700 text-white font-semibold rounded-lg text-sm shadow transition flex items-center gap-2">
-                                <span>💾</span> Simpan &amp; Sahkan Pertimbangan Atasan (TTE)
+                                <span>💾</span> Simpan &amp; Sahkan Pertimbangan Atasan ({{ $isManualMode ? 'Manual' : 'TTE' }})
                             </button>
                         </div>
                     </form>
@@ -785,7 +896,7 @@
                         <div class="font-bold text-blue-900 mb-0.5">Menunggu Tahapan Verifikasi &amp; Pertimbangan Sebelumnya</div>
                         <div class="text-xs leading-relaxed text-blue-700">
                             Anda adalah <strong>{{ $pejabatInfo['pybmc_jabatan'] ?? 'Pejabat Berwenang' }}</strong> untuk permohonan ini.
-                            Form Keputusan Final &amp; TTE Pejabat Berwenang akan otomatis terbuka setelah berkas selesai melalui Admin Screening, Paraf Ka Pokja Keu-Kepeg, serta Pertimbangan &amp; TTE Atasan Langsung: <strong>{{ $pejabatInfo['atasan_jabatan'] ?? 'Atasan Langsung' }} — {{ $pejabatInfo['atasan_nama'] ?? '—' }}</strong>.
+                            Form Keputusan Final &amp; {{ $labelPengesahan }} Pejabat Berwenang akan otomatis terbuka setelah berkas selesai melalui Admin Screening, Paraf Ka Pokja Keu-Kepeg, serta Pertimbangan Atasan Langsung: <strong>{{ $pejabatInfo['atasan_jabatan'] ?? 'Atasan Langsung' }} — {{ $pejabatInfo['atasan_nama'] ?? '—' }}</strong>.
                         </div>
                     </div>
                 </div>
@@ -796,12 +907,13 @@
                 <div id="form-keputusan-pybmc" 
                      x-show="showFormPybmc" 
                      x-cloak
+                     x-data="{ metodePybmc: '{{ old('metode_ttd', $cuti->metode_ttd ?? 'elektronik') }}' }"
                      x-transition:enter="transition ease-out duration-300"
                      x-transition:enter-start="opacity-0 -translate-y-2"
                      x-transition:enter-end="opacity-100 translate-y-0"
                      class="bg-white rounded-xl shadow-md border-2 border-emerald-400 p-6 scroll-mt-20">
                     <h3 class="text-base font-bold text-gray-900 mb-1 flex items-center gap-2 flex-wrap">
-                        <span>🏛️</span> VII. Form Keputusan &amp; TTE Pejabat Berwenang
+                        <span>🏛️</span> VII. Form Keputusan &amp; <span x-text="metodePybmc === 'manual' ? 'Pengesahan Manual' : 'TTE'">{{ $labelPengesahan }}</span> Pejabat Berwenang
                         <span class="text-xs font-semibold text-blue-800 bg-blue-100 border border-blue-300 px-2.5 py-0.5 rounded-full">
                             {{ $pejabatInfo['pybmc_jabatan'] ?? 'Pejabat Berwenang' }}
                         </span>
@@ -813,7 +925,7 @@
                         @endif
                         Silakan tentukan Keputusan Final (Disetujui / Ditolak). Keputusan ini akan langsung tercatat resmi dan masuk sebagai arsip ke Dekan serta Admin.
                     </p>
-                    <form action="{{ route('pengajuan-cuti.approve', $cuti->id) }}" method="POST" class="space-y-4">
+                    <form action="{{ route('pengajuan-cuti.approve', $cuti->id) }}" method="POST" enctype="multipart/form-data" class="space-y-4">
                         @csrf
                         <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
                             <div>
@@ -830,7 +942,7 @@
                                 <label for="metode_ttd" class="block text-xs font-semibold text-gray-700 uppercase mb-1">
                                     Metode Tanda Tangan &amp; Pengesahan
                                 </label>
-                                <select name="metode_ttd" id="metode_ttd"
+                                <select name="metode_ttd" id="metode_ttd" x-model="metodePybmc"
                                         class="w-full rounded-lg border-gray-300 text-sm focus:ring-emerald-500 focus:border-emerald-500 font-medium">
                                     <option value="elektronik" @selected(old('metode_ttd', $cuti->metode_ttd ?? 'elektronik') === 'elektronik')>Elektronik (TTE QR Code &amp; Paraf Digital)</option>
                                     <option value="manual" @selected(old('metode_ttd', $cuti->metode_ttd ?? 'elektronik') === 'manual')>Manual (Ruang Tanda Tangan Basah &amp; Stempel)</option>
@@ -851,6 +963,14 @@
                                     </div>
                                     <p class="text-[11px] text-slate-500 mt-1">ℹ️ Berdasarkan SOP Tata Naskah Dinas, pengisian nomor surat dinas resmi dilakukan oleh Admin Subbag Kepegawaian.</p>
                                 @endif
+                            </div>
+                            <div x-show="metodePybmc === 'manual'" x-cloak>
+                                <label for="file_arsip_final_pybmc" class="block text-xs font-semibold text-amber-800 uppercase mb-1">
+                                    Upload Scan TTD &amp; Paraf Basah (Opsional)
+                                </label>
+                                <input type="file" name="file_arsip_final" id="file_arsip_final_pybmc" accept=".pdf,.jpg,.jpeg,.png"
+                                       class="w-full text-xs border border-amber-300 rounded-lg p-2 bg-amber-50/40">
+                                <p class="text-[10px] text-amber-700 mt-1">Bila berkas fisik sudah ditandatangani basah, dapat langsung diunggah di sini (PDF/JPG/PNG, maks 10 MB) atau menyusul melalui panel arsip.</p>
                             </div>
                         </div>
                         <div>

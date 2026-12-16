@@ -124,7 +124,7 @@ class NavigationAndRoleAccessAlignmentTest extends TestCase
         $dashboardResponse->assertSee('Analitik Eksekutif');
         $dashboardResponse->assertSee('Layanan Karir');
         $dashboardResponse->assertSee('Verifikasi Usulan Karir & SLKS', false);
-        $dashboardResponse->assertSee('Satyalancana Karya Satya');
+        $dashboardResponse->assertSee('Monitoring Satyalancana');
 
         // Pimpinan TIDAK melihat menu Master & Sistem admin
         $dashboardResponse->assertDontSee(route('backup.index'));
@@ -150,9 +150,9 @@ class NavigationAndRoleAccessAlignmentTest extends TestCase
 
         // Pegawai melihat Profil & Karir Saya dengan sub-opsi KP, KGB, dan Satyalancana yang jelas
         $dashboardResponse->assertSee('Profil & Karir Saya', false);
-        $dashboardResponse->assertSee('Kenaikan Pangkat (KP)');
-        $dashboardResponse->assertSee('Kenaikan Gaji Berkala (KGB)');
-        $dashboardResponse->assertSee('Satyalancana Karya Satya');
+        $dashboardResponse->assertSee('Ajukan KP Mandiri');
+        $dashboardResponse->assertSee('Ajukan KGB Mandiri');
+        $dashboardResponse->assertSee('Ajukan Satyalancana');
         $dashboardResponse->assertSee('Daftar Urut Kepangkatan (DUK)');
         $dashboardResponse->assertSee('Tugas Belajar & Studi Saya', false);
 

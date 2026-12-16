@@ -158,10 +158,66 @@ class PengajuanCutiController extends Controller
 
         // Dapatkan informasi pejabat cuti dinamis berdasarkan kategori pegawai (Dosen/Tendik/Pimpinan)
         $pejabatInfo = $hierarchyService->getPejabatCutiInfo($cuti->pegawai);
+        $pejabatService = app(\App\Services\PejabatService::class);
+        $kaPokjaNama = $pejabatService->getKaPokja()['nama'] ?? 'Ka Pokja Keu-Kepeg';
+        $kabagNama   = $pejabatService->getKabag()['nama'] ?? 'Kepala Bagian Umum';
+        $wadek2Nama  = $pejabatService->getWadek2()['nama'] ?? 'Wakil Dekan II';
+        $canUploadScanManual = $isAdmin || $isExecutive;
 
         return view('pengajuan-cuti.show', compact(
-            'cuti', 'pejabatInfo', 'isAdmin', 'isKaPokja', 'isKabag', 'isWd2', 'isDekan', 'isExecutive'
+            'cuti', 'pejabatInfo', 'isAdmin', 'isKaPokja', 'isKabag', 'isWd2', 'isDekan', 'isExecutive',
+            'kaPokjaNama', 'kabagNama', 'wadek2Nama', 'canUploadScanManual'
         ));
+    }
+
+    /**
+     * Preview / Unduh Scan Arsip Final Cuti (TTD & Paraf Manual Basah) Terproteksi RBAC
+     * Mengizinkan Admin, Executive, Atasan Langsung, PYBMC, dan Pegawai Pemohon sendiri.
+     */
+    public function previewArsipFinal(int $id, Request $request)
+    {
+        $cuti = $this->service->find($id);
+        $user = $request->user();
+        if (!$user) {
+            abort(401, 'Unauthenticated.');
+        }
+
+        $this->resolveUserPegawai($user);
+
+        $isKaPokja   = $user->isKaPokjaKepeg();
+        $isKabag     = $user->isKabagUmum();
+        $isWd2       = $user->isWadek2();
+        $isDekan     = $user->isDekan();
+        $isAdmin     = $user->isScreeningAdmin() || $user->hasRole('admin');
+        $isExecutive = $user->canAccessExecutiveKepegawaianMenus();
+        $isOwn       = $user->pegawai_id && (int) $user->pegawai_id === (int) $cuti->pegawai_id;
+
+        $hierarchyService = app(\App\Services\ApprovalHierarchyService::class);
+        $isAtasanLgs = $user->pegawai && $cuti->pegawai && $hierarchyService->isAtasanLangsungCuti($user->pegawai, $cuti->pegawai);
+        $isPybmc     = $user->pegawai && $cuti->pegawai && $hierarchyService->isPybmcCuti($user->pegawai, $cuti->pegawai);
+
+        if (!$isAdmin && !$isOwn && !$isAtasanLgs && !$isPybmc && !$isDekan && !$isKaPokja && !$isKabag && !$isWd2 && !$isExecutive && !$user->hasRole('pimpinan')) {
+            abort(403, 'Anda tidak memiliki hak akses untuk membuka berkas scan arsip final cuti ini.');
+        }
+
+        $fullPath = app(\App\Services\ArsipPersuratanService::class)->resolveScanFilePath($cuti);
+        if (!$fullPath || !is_file($fullPath)) {
+            abort(404, 'Berkas scan arsip final (TTD & Paraf Manual) belum tersedia.');
+        }
+
+        $filename = basename($fullPath);
+        $ext = strtolower(pathinfo($filename, PATHINFO_EXTENSION));
+        $mime = match ($ext) {
+            'pdf' => 'application/pdf',
+            'png' => 'image/png',
+            'jpg', 'jpeg' => 'image/jpeg',
+            default => 'application/octet-stream',
+        };
+
+        return response()->file($fullPath, [
+            'Content-Type' => $mime,
+            'Content-Disposition' => "inline; filename=\"{$filename}\"",
+        ]);
     }
 
     /**
@@ -300,7 +356,12 @@ class PengajuanCutiController extends Controller
             $validated['nomor_surat'] = $nomorSuratService->formatCuti($nomorRaw, (int) $tahunSurat);
         }
 
-        $this->service->approve($id, $validated, (int)$request->user()->id);
+        $this->service->approve(
+            $id,
+            $validated,
+            (int)$request->user()->id,
+            $request->file('file_arsip_final')
+        );
 
         $status = $request->get('status');
         $msg = $status === 'Disetujui' 
@@ -382,6 +443,16 @@ class PengajuanCutiController extends Controller
             }
 
             $cuti->update($updateData);
+
+            \App\Services\ActivityLoggerService::log(
+                activityType: 'VERIFY',
+                description: "Tahap 1 Admin Screening E-Cuti #{$cuti->id} (metode: " . ($cuti->metode_ttd ?? 'elektronik') . ", nomor: " . ($cuti->nomor_surat ?? '-') . ").",
+                subjectType: 'PengajuanCuti',
+                subjectId: $cuti->id,
+                changes: ['tahap' => 'verifikasi_admin', 'metode_ttd' => $cuti->metode_ttd, 'nomor_surat' => $cuti->nomor_surat],
+                user: $user
+            );
+
             return back()->with('success', '1. Verifikasi Screening Berkas Lampiran & Penomoran Cuti oleh Admin Kepegawaian berhasil.');
         } elseif ($tahap === 'paraf_kapokja') {
             if (!$isKaPokja) {
@@ -397,6 +468,15 @@ class PengajuanCutiController extends Controller
                 'paraf_kapokja_by'    => $pejabatLogin?->id,
                 'catatan_verifikator' => $catatan ?? 'Telah diperiksa status kepegawaian dan kuota cuti oleh Ka Pokja Keu-Kepeg.',
             ]);
+
+            \App\Services\ActivityLoggerService::log(
+                activityType: 'VERIFY',
+                description: "Tahap 2 Paraf Koordinasi Ka Pokja Keu-Kepeg E-Cuti #{$cuti->id} (metode: " . ($cuti->metode_ttd ?? 'elektronik') . ").",
+                subjectType: 'PengajuanCuti',
+                subjectId: $cuti->id,
+                changes: ['tahap' => 'paraf_kapokja', 'metode_ttd' => $cuti->metode_ttd],
+                user: $user
+            );
 
             return back()->with('success', '2. Paraf Koordinasi Tata Naskah & Verifikasi Kepegawaian oleh Ka Pokja Keu-Kepeg berhasil dibubuhkan.');
         } elseif ($tahap === 'paraf_kabag') {
@@ -422,6 +502,15 @@ class PengajuanCutiController extends Controller
                 'status'                  => in_array($cuti->status, ['Disetujui', 'Ditolak']) ? $cuti->status : 'Disetujui Atasan (Menunggu PYBMC)',
             ]);
 
+            \App\Services\ActivityLoggerService::log(
+                activityType: 'VERIFY',
+                description: "Tahap 3 Pertimbangan Atasan Langsung (Kabag Umum) E-Cuti #{$cuti->id}.",
+                subjectType: 'PengajuanCuti',
+                subjectId: $cuti->id,
+                changes: ['tahap' => 'paraf_kabag', 'pertimbangan_atasan' => $cuti->pertimbangan_atasan],
+                user: $user
+            );
+
             return back()->with('success', '3. Pertimbangan Atasan Langsung (TTE Kepala Bagian Umum) berhasil disimpan.');
         } elseif ($tahap === 'tolak') {
             $canReject = false;
@@ -446,6 +535,15 @@ class PengajuanCutiController extends Controller
                 'catatan_pimpinan'    => $catatan ?? 'Berkas permohonan cuti ditolak / tidak disetujui.',
                 'catatan_verifikator' => $catatan ?? 'Berkas permohonan cuti ditolak / tidak disetujui.',
             ]);
+
+            \App\Services\ActivityLoggerService::log(
+                activityType: 'REJECT',
+                description: "Penolakan / pengembalian berkas E-Cuti #{$cuti->id}.",
+                subjectType: 'PengajuanCuti',
+                subjectId: $cuti->id,
+                changes: ['status' => 'Ditolak', 'catatan' => $catatan],
+                user: $user
+            );
 
             return back()->with('success', 'Permohonan cuti telah ditolak / dikembalikan.');
         }

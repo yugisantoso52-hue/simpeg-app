@@ -450,9 +450,9 @@ class PengajuanCutiTest extends TestCase
         $this->assertStringContainsString('2026 (N)', $renderedHtml);
         $this->assertStringContainsString('Hak Cuti Tahun Berjalan (N)', $renderedHtml);
         $this->assertStringContainsString('2025 (N-1)', $renderedHtml);
-        $this->assertStringContainsString('Sisa Cuti 1 Tahun Sebelumnya (N-1)', $renderedHtml);
+        $this->assertStringContainsString('Sisa N-1 (Maks. 6 Hari, PK &gt; 2 Thn)', $renderedHtml);
         $this->assertStringContainsString('2024 (N-2)', $renderedHtml);
-        $this->assertStringContainsString('Sisa Cuti 2 Tahun Lalu (N-2)', $renderedHtml);
+        $this->assertStringContainsString('Sisa N-2 (Maks. 6 Hari, PK &gt; 3 Thn)', $renderedHtml);
     }
 
     public function test_strict_4_stage_cuti_workflow_enforces_each_role_authority_only(): void
@@ -645,9 +645,9 @@ class PengajuanCutiTest extends TestCase
         $createResponse->assertSee('7 Hari');
         $createResponse->assertSee('Hak Cuti Tahun Berjalan (N)');
         $createResponse->assertSee("{$tahunN1} (N-1)");
-        $createResponse->assertSee('Sisa Cuti 1 Tahun Sebelumnya (N-1)');
+        $createResponse->assertSee('Sisa Cuti N-1 (Maks. 6 Hari)');
         $createResponse->assertSee("{$tahunN2} (N-2)");
-        $createResponse->assertSee('Sisa Cuti 2 Tahun Lalu (N-2)');
+        $createResponse->assertSee('Sisa Cuti N-2 (Maks. 6 Hari)');
 
         // 3. Halaman Detail Permohonan Cuti (Show)
         $showResponse = $this->actingAs($this->pegawaiUser)->get(route('pengajuan-cuti.show', $cuti->id));
@@ -690,7 +690,7 @@ class PengajuanCutiTest extends TestCase
         $bukuCutiResponse = $this->actingAs($this->pegawaiUser)->get(route('pengajuan-cuti.buku-cuti', ['tahun' => $tahunN]));
         $bukuCutiResponse->assertStatus(200);
         $bukuCutiResponse->assertSee('Buku Kendali Cuti Pegawai');
-        $bukuCutiResponse->assertSee('8 Hari'); // Sisa kuota N-1 yang diinput admin
+        $bukuCutiResponse->assertSee('6 Hari'); // Sisa kuota N-1 dicap maks. 6 hari sesuai PerBKN 7/2021
 
         // Pimpinan buka halaman Monitoring Eksekutif Cuti
         $pimpinanResponse = $this->actingAs($this->pimpinanUser)->get(route('pengajuan-cuti.monitoring-pimpinan', ['tahun' => $tahunN]));

@@ -203,12 +203,12 @@ class SisaCutiTest extends TestCase
         $this->assertEquals(($tahunN - 1) . ' (N-1)', $catatan['N-1']['label_tahun']);
         $this->assertNull($catatan['N-1']['sisa']);
         $this->assertEquals('-', $catatan['N-1']['sisa_formatted']);
-        $this->assertEquals('Sisa Cuti 1 Tahun Sebelumnya (N-1)', $catatan['N-1']['keterangan']);
+        $this->assertEquals('Sisa Cuti N-1 (Maks. 6 Hari)', $catatan['N-1']['keterangan']);
 
         $this->assertEquals($tahunN - 2, $catatan['N-2']['tahun']);
         $this->assertEquals(($tahunN - 2) . ' (N-2)', $catatan['N-2']['label_tahun']);
         $this->assertNull($catatan['N-2']['sisa']);
         $this->assertEquals('-', $catatan['N-2']['sisa_formatted']);
-        $this->assertEquals('Sisa Cuti 2 Tahun Lalu (N-2)', $catatan['N-2']['keterangan']);
+        $this->assertEquals('Sisa Cuti N-2 (Maks. 6 Hari)', $catatan['N-2']['keterangan']);
     }
 }

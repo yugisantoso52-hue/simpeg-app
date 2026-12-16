@@ -166,9 +166,9 @@ class PengajuanCutiService
     /**
      * Verifikasi & Approval Pengajuan Cuti oleh Pimpinan (Atasan Langsung & PYBMC)
      */
-    public function approve(int $id, array $data, int $approverUserId): PengajuanCuti
+    public function approve(int $id, array $data, int $approverUserId, ?UploadedFile $scanFinalFile = null): PengajuanCuti
     {
-        return DB::transaction(function () use ($id, $data, $approverUserId) {
+        return DB::transaction(function () use ($id, $data, $approverUserId, $scanFinalFile) {
             $cuti = $this->repository->findOrFail($id);
             $approver = \App\Models\User::find($approverUserId);
 
@@ -289,8 +289,28 @@ class PengajuanCutiService
 
             // Sinkronisasi pengarsipan terpadu jika keputusan final Disetujui
             if ($isKeputusanFinal && ($updateData['status'] ?? '') === 'Disetujui') {
-                app(\App\Services\ArsipPersuratanService::class)->syncAfterApproval($updatedCuti, 'cuti', $approverUserId);
+                $arsipService = app(\App\Services\ArsipPersuratanService::class);
+                if ($scanFinalFile !== null) {
+                    $updatedCuti = $arsipService->uploadScanManual('cuti', $updatedCuti->id, $scanFinalFile, $approverUserId);
+                } else {
+                    $arsipService->syncAfterApproval($updatedCuti, 'cuti', $approverUserId);
+                }
             }
+
+            // Catat jejak audit ke activity_logs
+            \App\Services\ActivityLoggerService::log(
+                activityType: $isKeputusanFinal ? 'APPROVE' : 'VERIFY',
+                description: ($isKeputusanFinal ? 'Keputusan akhir PYBMC' : 'Pertimbangan Atasan Langsung') . " E-Cuti #{$updatedCuti->id}: {$updateData['status']} (metode: " . ($updatedCuti->metode_ttd ?? 'elektronik') . ").",
+                subjectType: 'PengajuanCuti',
+                subjectId: $updatedCuti->id,
+                changes: [
+                    'status'              => $updateData['status'] ?? $updatedCuti->status,
+                    'pertimbangan_atasan' => $updateData['pertimbangan_atasan'] ?? $updatedCuti->pertimbangan_atasan,
+                    'metode_ttd'          => $updatedCuti->metode_ttd,
+                    'has_scan_upload'     => $scanFinalFile !== null,
+                ],
+                user: $approver
+            );
 
             // ── Notifikasi ke Pegawai pemohon ────────────────────────────────
             try {
