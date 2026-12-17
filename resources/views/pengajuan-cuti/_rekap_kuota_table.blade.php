@@ -1,6 +1,7 @@
 @props([
     'items',
     'tahun',
+    'filterKey' => null,
     'sectionTitle',
     'sectionSubtitle' => '',
     'icon' => '👥',
@@ -16,18 +17,32 @@
         default   => ['bar' => 'bg-blue-50 border-blue-600', 'title' => 'text-blue-900', 'badge' => 'bg-blue-600 text-white', 'sub' => 'text-blue-700'],
     };
     $totalCount = method_exists($items, 'total') ? $items->total() : count($items);
+    $tablePdfParams = array_merge(
+        request()->except(['filter', 'jenis_pegawai', 'status_asn', 'dosen_pns_page', 'dosen_pppk_page', 'tendik_pns_page', 'tendik_pppk_page']),
+        ['tahun' => $tahun] + ($filterKey ? ['filter' => $filterKey] : [])
+    );
 @endphp
 
 <div class="bg-white rounded-xl shadow-xs border border-gray-200 overflow-hidden">
-    {{-- Header Kelompok Gaya DUK --}}
+    {{-- Header Kelompok Gaya DUK + Tombol Ekspor PDF Per Tabel --}}
     <div class="flex flex-wrap items-center justify-between gap-2 {{ $theme['bar'] }} border-l-4 px-4 py-2.5 border-b border-gray-200">
         <div class="flex items-center gap-2">
             <span class="text-sm sm:text-base font-bold {{ $theme['title'] }}">{{ $icon }} {{ $sectionTitle }}</span>
             <span class="px-2 py-0.5 text-[11px] font-bold {{ $theme['badge'] }} rounded-full">{{ $totalCount }} Orang</span>
         </div>
-        @if($sectionSubtitle)
-            <span class="text-xs {{ $theme['sub'] }} font-medium">{{ $sectionSubtitle }}</span>
-        @endif
+        <div class="flex flex-wrap items-center gap-2.5">
+            @if($sectionSubtitle)
+                <span class="text-xs {{ $theme['sub'] }} font-medium">{{ $sectionSubtitle }}</span>
+            @endif
+            @if($filterKey)
+                <a href="{{ route('pengajuan-cuti.rekap-kuota.export-pdf', $tablePdfParams) }}"
+                   target="_blank"
+                   class="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-[11px] font-bold shadow-2xs transition whitespace-nowrap"
+                   title="Ekspor PDF khusus {{ $sectionTitle }}">
+                    <span>📄</span> Ekspor PDF
+                </a>
+            @endif
+        </div>
     </div>
 
     <div class="overflow-x-auto">

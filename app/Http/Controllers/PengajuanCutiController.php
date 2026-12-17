@@ -1000,7 +1000,8 @@ class PengajuanCutiController extends Controller
         $pdf = Pdf::loadView('exports.pdf.rekap_kuota_cuti', compact('pegawaiList', 'groups', 'tahun', 'unitKerja', 'jenisPegawai', 'statusAsn', 'filter', 'kabagData'))
             ->setPaper('a4', 'landscape');
 
-        return $pdf->stream("Rekap_Kuota_Cuti_FKP_{$tahun}.pdf");
+        $suffix = $filter ? '_' . strtoupper($filter) : '';
+        return $pdf->stream("Rekap_Kuota_Cuti{$suffix}_FKP_{$tahun}.pdf");
     }
 
     /**

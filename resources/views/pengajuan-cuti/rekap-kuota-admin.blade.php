@@ -10,15 +10,69 @@
                 </p>
             </div>
 
-            <div class="flex items-center gap-2" x-data="{ openBulkInitModal: false }">
+            <div class="flex items-center gap-2" x-data="{ openBulkInitModal: false, openExportMenu: false }">
                 <button type="button" @click="openBulkInitModal = true"
                         class="inline-flex items-center gap-1.5 px-3.5 py-2 bg-amber-600 hover:bg-amber-700 text-white rounded-lg text-xs font-semibold shadow-xs transition">
                     <span>⚡</span> Inisialisasi Kuota Massal ({{ $tahun }})
                 </button>
-                <a href="{{ route('pengajuan-cuti.rekap-kuota.export-pdf', request()->query()) }}" target="_blank"
-                   class="inline-flex items-center gap-1.5 px-3.5 py-2 bg-emerald-600 hover:bg-emerald-700 text-white rounded-lg text-xs font-semibold shadow-xs transition">
-                    <span>📄</span> Ekspor Rekap PDF
-                </a>
+
+                {{-- Dropdown Sub-Menu Ekspor Rekap PDF (Gabungan & Per Tabel I-IV) --}}
+                <div class="relative" @click.outside="openExportMenu = false" @keydown.escape.window="openExportMenu = false">
+                    <button type="button" @click="openExportMenu = !openExportMenu"
+                            class="inline-flex items-center gap-1.5 px-3.5 py-2 bg-emerald-600 hover:bg-emerald-700 text-white rounded-lg text-xs font-semibold shadow-xs transition">
+                        <span>📄</span>
+                        <span>Ekspor Rekap PDF</span>
+                        <svg class="w-3.5 h-3.5 transition-transform" :class="openExportMenu ? 'rotate-180' : ''" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 9l-7 7-7-7"/>
+                        </svg>
+                    </button>
+
+                    @php
+                        $pdfBaseParams = request()->except(['filter', 'jenis_pegawai', 'status_asn', 'dosen_pns_page', 'dosen_pppk_page', 'tendik_pns_page', 'tendik_pppk_page']);
+                        $pdfBaseParams['tahun'] = $tahun;
+                    @endphp
+                    <div x-show="openExportMenu" x-cloak
+                         x-transition:enter="transition ease-out duration-100"
+                         x-transition:enter-start="opacity-0 scale-95"
+                         x-transition:enter-end="opacity-100 scale-100"
+                         class="absolute right-0 mt-2 w-80 rounded-xl bg-white shadow-xl border border-slate-200 py-1.5 z-40 text-xs">
+                        <div class="px-3 py-1.5 text-[10px] font-bold uppercase tracking-wider text-slate-400 border-b border-slate-100">
+                            Pilih Ekspor PDF (Tahun {{ $tahun }})
+                        </div>
+                        <a href="{{ route('pengajuan-cuti.rekap-kuota.export-pdf', $pdfBaseParams) }}" target="_blank"
+                           @click="openExportMenu = false"
+                           class="flex items-center justify-between px-3 py-2 text-slate-800 hover:bg-emerald-50 hover:text-emerald-800 font-semibold transition">
+                            <span>📑 Semua Kelompok ASN (Gabungan I–IV)</span>
+                            <span class="px-1.5 py-0.5 rounded bg-slate-100 text-slate-700 font-mono text-[10px]">{{ $statistics['total_asn'] }}</span>
+                        </a>
+                        <div class="my-1 border-t border-slate-100"></div>
+                        <a href="{{ route('pengajuan-cuti.rekap-kuota.export-pdf', array_merge($pdfBaseParams, ['filter' => 'dosen_pns'])) }}" target="_blank"
+                           @click="openExportMenu = false"
+                           class="flex items-center justify-between px-3 py-2 text-slate-700 hover:bg-blue-50 hover:text-blue-800 transition">
+                            <span>👨‍🏫 I. Rekapitulasi Kuota Cuti Dosen PNS</span>
+                            <span class="px-1.5 py-0.5 rounded bg-blue-100 text-blue-800 font-mono text-[10px] font-bold">{{ $statistics['dosen_pns'] }}</span>
+                        </a>
+                        <a href="{{ route('pengajuan-cuti.rekap-kuota.export-pdf', array_merge($pdfBaseParams, ['filter' => 'dosen_pppk'])) }}" target="_blank"
+                           @click="openExportMenu = false"
+                           class="flex items-center justify-between px-3 py-2 text-slate-700 hover:bg-purple-50 hover:text-purple-800 transition">
+                            <span>🎓 II. Rekapitulasi Kuota Cuti Dosen PPPK</span>
+                            <span class="px-1.5 py-0.5 rounded bg-purple-100 text-purple-800 font-mono text-[10px] font-bold">{{ $statistics['dosen_pppk'] }}</span>
+                        </a>
+                        <a href="{{ route('pengajuan-cuti.rekap-kuota.export-pdf', array_merge($pdfBaseParams, ['filter' => 'tendik_pns'])) }}" target="_blank"
+                           @click="openExportMenu = false"
+                           class="flex items-center justify-between px-3 py-2 text-slate-700 hover:bg-emerald-50 hover:text-emerald-800 transition">
+                            <span>💼 III. Rekapitulasi Kuota Cuti Tendik PNS</span>
+                            <span class="px-1.5 py-0.5 rounded bg-emerald-100 text-emerald-800 font-mono text-[10px] font-bold">{{ $statistics['tendik_pns'] }}</span>
+                        </a>
+                        <a href="{{ route('pengajuan-cuti.rekap-kuota.export-pdf', array_merge($pdfBaseParams, ['filter' => 'tendik_pppk'])) }}" target="_blank"
+                           @click="openExportMenu = false"
+                           class="flex items-center justify-between px-3 py-2 text-slate-700 hover:bg-amber-50 hover:text-amber-900 transition">
+                            <span>🏢 IV. Rekapitulasi Kuota Cuti Tendik PPPK</span>
+                            <span class="px-1.5 py-0.5 rounded bg-amber-100 text-amber-900 font-mono text-[10px] font-bold">{{ $statistics['tendik_pppk'] }}</span>
+                        </a>
+                    </div>
+                </div>
+
                 <a href="{{ route('pengajuan-cuti.index') }}"
                    class="inline-flex items-center px-3.5 py-2 border border-gray-300 shadow-xs text-xs font-medium rounded-lg text-gray-700 bg-white hover:bg-gray-50 transition">
                     ← Kembali ke E-Cuti
@@ -211,6 +265,7 @@
                     @include('pengajuan-cuti._rekap_kuota_table', [
                         'items'           => $dosenPnsList,
                         'tahun'           => $tahun,
+                        'filterKey'       => 'dosen_pns',
                         'sectionTitle'    => 'I. REKAPITULASI KUOTA CUTI DOSEN PNS',
                         'sectionSubtitle' => 'Tenaga Pendidik PNS (7 Hak Cuti — PerBKN 24/2017 jo. 7/2021)',
                         'icon'            => '👨‍🏫',
@@ -223,6 +278,7 @@
                     @include('pengajuan-cuti._rekap_kuota_table', [
                         'items'           => $dosenPppkList,
                         'tahun'           => $tahun,
+                        'filterKey'       => 'dosen_pppk',
                         'sectionTitle'    => 'II. REKAPITULASI KUOTA CUTI DOSEN PPPK',
                         'sectionSubtitle' => 'Tenaga Pendidik PPPK (4 Hak Cuti — PerBKN 7/2022)',
                         'icon'            => '🎓',
@@ -235,6 +291,7 @@
                     @include('pengajuan-cuti._rekap_kuota_table', [
                         'items'           => $tendikPnsList,
                         'tahun'           => $tahun,
+                        'filterKey'       => 'tendik_pns',
                         'sectionTitle'    => 'III. REKAPITULASI KUOTA CUTI TENDIK PNS',
                         'sectionSubtitle' => 'Tenaga Kependidikan PNS (7 Hak Cuti — PerBKN 24/2017 jo. 7/2021)',
                         'icon'            => '💼',
@@ -247,6 +304,7 @@
                     @include('pengajuan-cuti._rekap_kuota_table', [
                         'items'           => $tendikPppkList,
                         'tahun'           => $tahun,
+                        'filterKey'       => 'tendik_pppk',
                         'sectionTitle'    => 'IV. REKAPITULASI KUOTA CUTI TENDIK PPPK',
                         'sectionSubtitle' => 'Tenaga Kependidikan PPPK (4 Hak Cuti — PerBKN 7/2022)',
                         'icon'            => '🏢',
