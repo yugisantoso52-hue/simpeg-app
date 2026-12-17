@@ -168,13 +168,22 @@ class RekapKuotaCutiGuardTest extends TestCase
             ->assertViewHas('totalPegawaiAktif', 2)
             ->assertSee('Total Pegawai ASN Aktif');
 
-        // 2. Index E-Cuti: Filter 'Cuti Alasan Penting' tetap menangkap 'Cuti Karena Alasan Penting' + Regulasi UU 20/2023 + SOP 4 Tahap
+        // 2. Index E-Cuti: Filter 'Cuti Alasan Penting' tetap menangkap 'Cuti Karena Alasan Penting' + Regulasi UU 20/2023 + SOP 4 Tahap + Grouping DUK
         $this->actingAs($admin)
             ->get(route('pengajuan-cuti.index', ['jenis' => 'Cuti Alasan Penting']))
             ->assertOk()
+            ->assertSee('III. PENGAJUAN CUTI TENDIK PNS')
             ->assertSee('Putra Mulia Uji')
             ->assertSee('UU Nomor 20 Tahun 2023', false)
             ->assertSee('Alur Verifikasi &amp; Persetujuan 4 Tahap', false);
+
+        // 2b. Filter DUK di Index E-Cuti: filter=tendik_pppk menyembunyikan kelompok Tendik PNS
+        $this->actingAs($admin)
+            ->get(route('pengajuan-cuti.index', ['filter' => 'tendik_pppk']))
+            ->assertOk()
+            ->assertSee('IV. PENGAJUAN CUTI TENDIK PPPK')
+            ->assertDontSee('III. PENGAJUAN CUTI TENDIK PNS')
+            ->assertDontSee('Putra Mulia Uji');
 
         // 3. Rekap Kuota: PPPK menampilkan 'Tdk Berlaku' (bukan 'N/A') & dikelompokkan gaya DUK
         $this->actingAs($admin)

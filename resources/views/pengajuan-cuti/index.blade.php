@@ -217,21 +217,74 @@
             {{-- PANEL RINGKASAN SYARAT, KETENTUAN & PEMISAHAN HAK CUTI PNS vs PPPK --}}
             @include('pengajuan-cuti._ringkasan_regulasi_bkn', ['defaultOpen' => false])
 
+            {{-- RINGKASAN KATEGORI INTERAKTIF GAYA DUK (KHUSUS MONITORING SELURUH CUTI) --}}
+            @if($isMonitoringMode ?? false)
+                <x-enterprise.stat-grid :cols="4">
+                    <x-enterprise.stat-card
+                        title="PENGAJUAN DOSEN PNS"
+                        :value="$dukCounts['dosen_pns'] ?? 0"
+                        color="purple"
+                        icon="academic"
+                        :href="route('pengajuan-cuti.index', array_merge(request()->except(['filter', 'dosen_pns_page', 'dosen_pppk_page', 'tendik_pns_page', 'tendik_pppk_page']), ['filter' => ($filter ?? '') === 'dosen_pns' ? '' : 'dosen_pns']))"
+                        :active="($filter ?? '') === 'dosen_pns'"
+                    />
+
+                    <x-enterprise.stat-card
+                        title="PENGAJUAN DOSEN PPPK"
+                        :value="$dukCounts['dosen_pppk'] ?? 0"
+                        color="purple"
+                        icon="academic"
+                        :href="route('pengajuan-cuti.index', array_merge(request()->except(['filter', 'dosen_pns_page', 'dosen_pppk_page', 'tendik_pns_page', 'tendik_pppk_page']), ['filter' => ($filter ?? '') === 'dosen_pppk' ? '' : 'dosen_pppk']))"
+                        :active="($filter ?? '') === 'dosen_pppk'"
+                    />
+
+                    <x-enterprise.stat-card
+                        title="PENGAJUAN TENDIK PNS"
+                        :value="$dukCounts['tendik_pns'] ?? 0"
+                        color="green"
+                        icon="briefcase"
+                        :href="route('pengajuan-cuti.index', array_merge(request()->except(['filter', 'dosen_pns_page', 'dosen_pppk_page', 'tendik_pns_page', 'tendik_pppk_page']), ['filter' => ($filter ?? '') === 'tendik_pns' ? '' : 'tendik_pns']))"
+                        :active="($filter ?? '') === 'tendik_pns'"
+                    />
+
+                    <x-enterprise.stat-card
+                        title="PENGAJUAN TENDIK PPPK"
+                        :value="$dukCounts['tendik_pppk'] ?? 0"
+                        color="amber"
+                        icon="user-group"
+                        :href="route('pengajuan-cuti.index', array_merge(request()->except(['filter', 'dosen_pns_page', 'dosen_pppk_page', 'tendik_pns_page', 'tendik_pppk_page']), ['filter' => ($filter ?? '') === 'tendik_pppk' ? '' : 'tendik_pppk']))"
+                        :active="($filter ?? '') === 'tendik_pppk'"
+                    />
+                </x-enterprise.stat-grid>
+            @endif
+
             {{-- FILTER & PENCARIAN --}}
             <div class="bg-white rounded-xl shadow-sm border border-gray-200">
-                <div class="p-5 border-b border-gray-100">
+                <div class="p-5 border-b border-gray-100 space-y-3">
                     <form method="GET" action="{{ route('pengajuan-cuti.index') }}">
                         @if($showMine ?? false)
                             <input type="hidden" name="mine" value="1">
                         @endif
                         <div class="grid grid-cols-1 md:grid-cols-12 gap-3">
-                            <div class="md:col-span-5">
+                            <div class="{{ ($isMonitoringMode ?? false) ? 'md:col-span-3' : 'md:col-span-5' }}">
                                 <input type="text" name="search" value="{{ request('search') }}"
-                                       placeholder="Cari Alasan / Nomor Surat / Nama Pegawai..."
+                                       placeholder="Cari Alasan / Nomor Surat / Nama / NIP..."
                                        class="w-full rounded-lg border-gray-300 text-sm focus:ring-emerald-500 focus:border-emerald-500">
                             </div>
 
-                            <div class="md:col-span-3">
+                            @if($isMonitoringMode ?? false)
+                                <div class="md:col-span-3">
+                                    <select name="filter" class="w-full rounded-lg border-gray-300 text-sm focus:ring-emerald-500 focus:border-emerald-500">
+                                        <option value="">Semua Kelompok ASN ({{ $dukCounts['total'] ?? 0 }})</option>
+                                        <option value="dosen_pns" @selected(($filter ?? '') === 'dosen_pns')>I. Dosen PNS ({{ $dukCounts['dosen_pns'] ?? 0 }})</option>
+                                        <option value="dosen_pppk" @selected(($filter ?? '') === 'dosen_pppk')>II. Dosen PPPK ({{ $dukCounts['dosen_pppk'] ?? 0 }})</option>
+                                        <option value="tendik_pns" @selected(($filter ?? '') === 'tendik_pns')>III. Tendik PNS ({{ $dukCounts['tendik_pns'] ?? 0 }})</option>
+                                        <option value="tendik_pppk" @selected(($filter ?? '') === 'tendik_pppk')>IV. Tendik PPPK ({{ $dukCounts['tendik_pppk'] ?? 0 }})</option>
+                                    </select>
+                                </div>
+                            @endif
+
+                            <div class="{{ ($isMonitoringMode ?? false) ? 'md:col-span-2' : 'md:col-span-3' }}">
                                 <select name="jenis" class="w-full rounded-lg border-gray-300 text-sm focus:ring-emerald-500 focus:border-emerald-500">
                                     <option value="">Semua Jenis Cuti</option>
                                     <option value="Cuti Tahunan" @selected(request('jenis') == 'Cuti Tahunan')>Cuti Tahunan</option>
@@ -257,17 +310,29 @@
                                 <button type="submit" class="w-full bg-slate-800 hover:bg-slate-900 text-white rounded-lg text-sm font-semibold py-2 transition">
                                     Filter
                                 </button>
-                                @if(request()->hasAny(['search', 'jenis', 'status']))
-                                    <a href="{{ route('pengajuan-cuti.index') }}" class="px-3 py-2 bg-gray-100 hover:bg-gray-200 text-gray-600 rounded-lg text-sm transition">
+                                @if(request()->hasAny(['search', 'jenis', 'status', 'filter']))
+                                    <a href="{{ route('pengajuan-cuti.index', ($showMine ?? false) ? ['mine' => 1] : []) }}" class="px-3 py-2 bg-gray-100 hover:bg-gray-200 text-gray-600 rounded-lg text-sm transition">
                                         Reset
                                     </a>
                                 @endif
                             </div>
                         </div>
                     </form>
+
+                    @if(($isMonitoringMode ?? false) && !empty($filter))
+                        <div class="flex items-center justify-between bg-blue-50 border border-blue-200 px-4 py-2 rounded-lg text-xs text-blue-800 font-medium">
+                            <div>
+                                Menampilkan Monitoring E-Cuti untuk kategori: <strong>{{ strtoupper(str_replace('_', ' ', $filter)) }}</strong>
+                            </div>
+                            <a href="{{ route('pengajuan-cuti.index', request()->except(['filter', 'dosen_pns_page', 'dosen_pppk_page', 'tendik_pns_page', 'tendik_pppk_page'])) }}" class="text-blue-600 underline font-bold hover:text-blue-800">
+                                Tampilkan Semua Kategori
+                            </a>
+                        </div>
+                    @endif
                 </div>
 
-                {{-- TABEL DATA PENGAJUAN CUTI --}}
+                @if(!($isMonitoringMode ?? false))
+                {{-- TABEL DATA PENGAJUAN CUTI (MODE PERMOHONAN SAYA / PEGAWAI) --}}
                 <div class="overflow-x-auto">
                     <table class="w-full text-sm text-left text-gray-600">
                         <thead class="text-xs uppercase bg-gray-50 text-gray-600 border-b border-gray-200">
@@ -411,7 +476,63 @@
                         {{ $data->links() }}
                     </div>
                 @endif
+                @endif
             </div>
+
+            {{-- TABEL TERKELOMPOK GAYA DUK (MODE MONITORING SELURUH CUTI) --}}
+            @if($isMonitoringMode ?? false)
+                <div class="space-y-6">
+                    @if((empty($filter) && ($dukCounts['dosen_pns'] ?? 0) > 0) || ($filter ?? '') === 'dosen_pns')
+                        @include('pengajuan-cuti._cuti_monitoring_table', [
+                            'items'           => $dosenPnsCuti,
+                            'sectionTitle'    => 'I. PENGAJUAN CUTI DOSEN PNS',
+                            'sectionSubtitle' => 'Tenaga Pendidik PNS (7 Hak Cuti — PerBKN 24/2017 jo. 7/2021)',
+                            'icon'            => '👨‍🏫',
+                            'accent'          => 'blue',
+                            'emptyText'       => 'Belum ada riwayat pengajuan cuti Dosen PNS yang sesuai filter.',
+                        ])
+                    @endif
+
+                    @if((empty($filter) && ($dukCounts['dosen_pppk'] ?? 0) > 0) || ($filter ?? '') === 'dosen_pppk')
+                        @include('pengajuan-cuti._cuti_monitoring_table', [
+                            'items'           => $dosenPppkCuti,
+                            'sectionTitle'    => 'II. PENGAJUAN CUTI DOSEN PPPK',
+                            'sectionSubtitle' => 'Tenaga Pendidik PPPK (4 Hak Cuti — PerBKN 7/2022)',
+                            'icon'            => '🎓',
+                            'accent'          => 'purple',
+                            'emptyText'       => 'Belum ada riwayat pengajuan cuti Dosen PPPK yang sesuai filter.',
+                        ])
+                    @endif
+
+                    @if((empty($filter) && ($dukCounts['tendik_pns'] ?? 0) > 0) || ($filter ?? '') === 'tendik_pns')
+                        @include('pengajuan-cuti._cuti_monitoring_table', [
+                            'items'           => $tendikPnsCuti,
+                            'sectionTitle'    => 'III. PENGAJUAN CUTI TENDIK PNS',
+                            'sectionSubtitle' => 'Tenaga Kependidikan PNS (7 Hak Cuti — PerBKN 24/2017 jo. 7/2021)',
+                            'icon'            => '💼',
+                            'accent'          => 'emerald',
+                            'emptyText'       => 'Belum ada riwayat pengajuan cuti Tendik PNS yang sesuai filter.',
+                        ])
+                    @endif
+
+                    @if((empty($filter) && ($dukCounts['tendik_pppk'] ?? 0) > 0) || ($filter ?? '') === 'tendik_pppk')
+                        @include('pengajuan-cuti._cuti_monitoring_table', [
+                            'items'           => $tendikPppkCuti,
+                            'sectionTitle'    => 'IV. PENGAJUAN CUTI TENDIK PPPK',
+                            'sectionSubtitle' => 'Tenaga Kependidikan PPPK (4 Hak Cuti — PerBKN 7/2022)',
+                            'icon'            => '🏢',
+                            'accent'          => 'amber',
+                            'emptyText'       => 'Belum ada riwayat pengajuan cuti Tendik PPPK yang sesuai filter.',
+                        ])
+                    @endif
+
+                    @if(empty($filter) && ($dukCounts['total'] ?? 0) === 0)
+                        <div class="bg-white rounded-xl border border-gray-200 p-8 text-center text-gray-500 italic text-sm">
+                            Belum ada riwayat permohonan cuti yang sesuai filter.
+                        </div>
+                    @endif
+                </div>
+            @endif
 
         </div>
     </div>

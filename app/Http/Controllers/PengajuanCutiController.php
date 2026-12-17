@@ -77,10 +77,15 @@ class PengajuanCutiController extends Controller
             }
         }
 
+        $search = trim((string) $request->get('search', ''));
+        $jenis  = $request->get('jenis');
+        $status = $request->get('status');
+        $filter = strtolower(trim((string) $request->get('filter', '')));
+
         $data = $this->service->filter(
-            $request->get('search'),
-            $request->get('jenis'),
-            $request->get('status'),
+            $search ?: null,
+            $jenis,
+            $status,
             $pegawaiId,
             10,
             $scopedPegawaiIds
@@ -88,7 +93,82 @@ class PengajuanCutiController extends Controller
 
         $statistics = $this->service->statistics($pegawaiId, $scopedPegawaiIds);
 
-        return view('pengajuan-cuti.index', compact('data', 'statistics', 'isPegawaiOnly', 'pegawai', 'isAtasan', 'isAdmin', 'showMine'));
+        // Pengelompokan 4 kategori ASN gaya DUK untuk tampilan Monitoring Seluruh Cuti (Admin / Pimpinan / Atasan)
+        $isMonitoringMode = !$isPegawaiOnly && !$showMine;
+        $dukCounts = ['total' => 0, 'dosen_pns' => 0, 'dosen_pppk' => 0, 'tendik_pns' => 0, 'tendik_pppk' => 0];
+        $dosenPnsCuti = $dosenPppkCuti = $tendikPnsCuti = $tendikPppkCuti = collect();
+
+        if ($isMonitoringMode) {
+            $allQuery = PengajuanCuti::with(['pegawai.unitKerja', 'pegawai.jabatan', 'approver'])
+                ->when($scopedPegawaiIds !== null, fn($q) => $q->whereIn('pegawai_id', $scopedPegawaiIds))
+                ->when($search !== '', function ($query) use ($search) {
+                    $query->where(function ($q) use ($search) {
+                        $q->where('nomor_surat', 'like', "%{$search}%")
+                          ->orWhere('alasan', 'like', "%{$search}%")
+                          ->orWhere('jenis_cuti', 'like', "%{$search}%")
+                          ->orWhereHas('pegawai', function ($p) use ($search) {
+                              $p->where('nama', 'like', "%{$search}%")
+                                ->orWhere('nip', 'like', "%{$search}%")
+                                ->orWhere('nidn_nuptk', 'like', "%{$search}%");
+                          });
+                    });
+                })
+                ->when($jenis, function ($query) use ($jenis) {
+                    if (in_array($jenis, ['Cuti Alasan Penting', 'Cuti Karena Alasan Penting'], true)) {
+                        $query->whereIn('jenis_cuti', ['Cuti Alasan Penting', 'Cuti Karena Alasan Penting']);
+                    } else {
+                        $query->where('jenis_cuti', $jenis);
+                    }
+                })
+                ->when($status, function ($query) use ($status) {
+                    if ($status === 'Menunggu Persetujuan') {
+                        $query->whereIn('status', ['Menunggu Persetujuan', 'Disetujui Atasan (Menunggu PYBMC)']);
+                    } else {
+                        $query->where('status', $status);
+                    }
+                })
+                ->orderByRaw("CASE WHEN status IN ('Menunggu Persetujuan', 'Disetujui Atasan (Menunggu PYBMC)') THEN 0 ELSE 1 END")
+                ->latest('created_at')
+                ->get();
+
+            $dosenPnsAll   = $allQuery->filter(fn($c) => $c->pegawai && $c->pegawai->kategori_kepegawaian === 'Dosen' && !$c->pegawai->isPppk())->values();
+            $dosenPppkAll  = $allQuery->filter(fn($c) => $c->pegawai && $c->pegawai->kategori_kepegawaian === 'Dosen' && $c->pegawai->isPppk())->values();
+            $tendikPnsAll  = $allQuery->filter(fn($c) => !$c->pegawai || ($c->pegawai->kategori_kepegawaian !== 'Dosen' && !$c->pegawai->isPppk()))->values();
+            $tendikPppkAll = $allQuery->filter(fn($c) => $c->pegawai && $c->pegawai->kategori_kepegawaian !== 'Dosen' && $c->pegawai->isPppk())->values();
+
+            $dukCounts = [
+                'total'       => $allQuery->count(),
+                'dosen_pns'   => $dosenPnsAll->count(),
+                'dosen_pppk'  => $dosenPppkAll->count(),
+                'tendik_pns'  => $tendikPnsAll->count(),
+                'tendik_pppk' => $tendikPppkAll->count(),
+            ];
+
+            $perPage = 10;
+            $paginateGroup = function ($items, string $pageName) use ($request, $perPage) {
+                $collection = collect($items)->values();
+                $currentPage = max(1, (int) $request->input($pageName, 1));
+                $paginator = new \Illuminate\Pagination\LengthAwarePaginator(
+                    $collection->forPage($currentPage, $perPage)->values(),
+                    $collection->count(),
+                    $perPage,
+                    $currentPage,
+                    ['path' => $request->url(), 'pageName' => $pageName]
+                );
+                return $paginator->appends($request->except($pageName));
+            };
+
+            $dosenPnsCuti   = $paginateGroup($dosenPnsAll, 'dosen_pns_page');
+            $dosenPppkCuti  = $paginateGroup($dosenPppkAll, 'dosen_pppk_page');
+            $tendikPnsCuti  = $paginateGroup($tendikPnsAll, 'tendik_pns_page');
+            $tendikPppkCuti = $paginateGroup($tendikPppkAll, 'tendik_pppk_page');
+        }
+
+        return view('pengajuan-cuti.index', compact(
+            'data', 'statistics', 'isPegawaiOnly', 'pegawai', 'isAtasan', 'isAdmin', 'showMine',
+            'isMonitoringMode', 'filter', 'dukCounts',
+            'dosenPnsCuti', 'dosenPppkCuti', 'tendikPnsCuti', 'tendikPppkCuti'
+        ));
     }
 
     public function create(Request $request)
