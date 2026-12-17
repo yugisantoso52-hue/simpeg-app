@@ -119,17 +119,30 @@
 
                                 <td class="px-4 py-3">
                                     <div class="font-medium text-gray-900">{{ $row->nama_diklat }}</div>
-                                    @if($row->jenis_diklat)
-                                        <div class="text-xs text-gray-500">{{ $row->jenis_diklat }}</div>
-                                    @endif
+                                    <div class="flex flex-wrap items-center gap-1.5 mt-0.5">
+                                        @if($row->jenis_diklat)
+                                            <span class="text-xs text-gray-500">{{ $row->jenis_diklat }}</span>
+                                        @endif
+                                        @if($row->jumlah_jam)
+                                            <span class="inline-flex rounded-full bg-indigo-50 border border-indigo-200 px-2 py-0.2 text-[11px] font-bold text-indigo-700">{{ $row->jumlah_jam }} JP</span>
+                                        @endif
+                                    </div>
                                 </td>
 
-                                <td class="px-4 py-3">{{ $row->penyelenggara }}</td>
+                                <td class="px-4 py-3">{{ $row->penyelenggara ?? '-' }}</td>
 
                                 <td class="px-4 py-3 whitespace-nowrap">
-                                    {{ \Carbon\Carbon::parse($row->tanggal_mulai)->format('d-m-Y') }}
-                                    <span class="mx-1">-</span>
-                                    {{ \Carbon\Carbon::parse($row->tanggal_selesai)->format('d-m-Y') }}
+                                    @if($row->tanggal_mulai && $row->tanggal_selesai)
+                                        {{ \Carbon\Carbon::parse($row->tanggal_mulai)->format('d-m-Y') }}
+                                        <span class="mx-1">-</span>
+                                        {{ \Carbon\Carbon::parse($row->tanggal_selesai)->format('d-m-Y') }}
+                                    @elseif($row->tanggal_selesai)
+                                        {{ \Carbon\Carbon::parse($row->tanggal_selesai)->format('d-m-Y') }}
+                                    @elseif($row->tanggal_mulai)
+                                        {{ \Carbon\Carbon::parse($row->tanggal_mulai)->format('d-m-Y') }}
+                                    @else
+                                        -
+                                    @endif
                                 </td>
 
                                 <td class="px-4 py-3 text-center whitespace-nowrap">

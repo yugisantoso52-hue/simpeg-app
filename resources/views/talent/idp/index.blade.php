@@ -197,7 +197,7 @@
                                 <td class="px-4 py-3">
                                     <div class="font-bold text-gray-900 text-xs">{{ $item['pegawai']->nama }}</div>
                                     <div class="text-[11px] text-gray-500 mt-0.5">
-                                        NIP. {{ $item['pegawai']->nip }} &bull; Gol. <b>{{ $item['pegawai']->golongan->kode ?? '-' }}</b>
+                                        NIP. {{ $item['pegawai']->nip }} &bull; Gol. <b>{{ $item['pegawai']->golongan?->nama_golongan ?? '-' }}</b>
                                     </div>
                                     <div class="text-[10px] text-gray-400 mt-0.5">
                                         {{ $item['pegawai']->jabatan->nama_jabatan ?? '-' }} ({{ $item['pegawai']->unitKerja->nama_unit ?? 'FKP' }})

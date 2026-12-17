@@ -32,7 +32,18 @@ class StoreRiwayatDiklatRequest extends FormRequest
                 'max:255',
             ],
 
+            'jenis_diklat' => [
+                'nullable',
+                'in:Struktural,Fungsional,Teknis,Workshop,Seminar,Bimtek,Lainnya',
+            ],
+
             'penyelenggara' => [
+                'nullable',
+                'string',
+                'max:255',
+            ],
+
+            'tempat' => [
                 'nullable',
                 'string',
                 'max:255',
@@ -53,12 +64,18 @@ class StoreRiwayatDiklatRequest extends FormRequest
                 'nullable',
                 'integer',
                 'min:1',
+                'max:1000',
             ],
 
             'nomor_sertifikat' => [
                 'nullable',
                 'string',
                 'max:100',
+            ],
+
+            'tanggal_sertifikat' => [
+                'nullable',
+                'date',
             ],
 
             'status' => [
@@ -92,15 +109,21 @@ class StoreRiwayatDiklatRequest extends FormRequest
 
             'nama_diklat' => 'Nama Diklat',
 
+            'jenis_diklat' => 'Jenis Diklat',
+
             'penyelenggara' => 'Penyelenggara',
+
+            'tempat' => 'Tempat Pelaksanaan',
 
             'tanggal_mulai' => 'Tanggal Mulai',
 
             'tanggal_selesai' => 'Tanggal Selesai',
 
-            'jumlah_jam' => 'Jumlah Jam',
+            'jumlah_jam' => 'Jumlah Jam (JP)',
 
             'nomor_sertifikat' => 'Nomor Sertifikat',
+
+            'tanggal_sertifikat' => 'Tanggal Sertifikat',
 
             'status' => 'Status',
 

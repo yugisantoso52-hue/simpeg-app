@@ -77,7 +77,7 @@
                             <h3 class="font-black text-gray-900 text-sm leading-snug">{{ $candidate->pegawai->nama }}</h3>
                             <p class="text-[11px] font-mono text-gray-500 mt-0.5">NIP. {{ $candidate->pegawai->nip }}</p>
                             <div class="text-[11px] text-gray-600 mt-1">
-                                Gol. <b>{{ $candidate->pegawai->golongan->kode ?? '-' }}</b> &bull; {{ $candidate->pegawai->jabatan->nama_jabatan ?? '-' }}
+                                Gol. <b>{{ $candidate->pegawai->golongan?->nama_golongan ?? '-' }}</b> &bull; {{ $candidate->pegawai->jabatan?->nama_jabatan ?? '-' }}
                             </div>
                         </div>
 

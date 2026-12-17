@@ -75,7 +75,7 @@
                             @forelse($incumbents as $inc)
                                 <div class="p-2 rounded-lg bg-slate-50 border border-slate-200 mt-1">
                                     <span class="font-bold text-gray-900 block">{{ $inc->nama_lengkap ?? $inc->nama }}</span>
-                                    <span class="text-[10px] font-mono text-gray-500">NIP. {{ $inc->nip }} &bull; Gol. {{ $inc->golongan->kode ?? '-' }}</span>
+                                    <span class="text-[10px] font-mono text-gray-500">NIP. {{ $inc->nip }} &bull; Gol. {{ $inc->golongan?->nama_golongan ?? '-' }}</span>
                                 </div>
                             @empty
                                 <span class="inline-block mt-1 px-2.5 py-1 rounded bg-rose-100 text-rose-800 font-bold text-[11px]">
@@ -284,7 +284,7 @@
                                                 @endif
                                             </div>
                                             <p class="text-[11px] text-gray-500 font-mono mt-0.5">
-                                                NIP. {{ $cand->pegawai->nip }} &bull; Gol. {{ $cand->pegawai->golongan->kode ?? '-' }} &bull; {{ $cand->pegawai->pendidikan_terakhir }}
+                                                NIP. {{ $cand->pegawai->nip }} &bull; Gol. {{ $cand->pegawai->golongan?->nama_golongan ?? '-' }} &bull; {{ $cand->pegawai->pendidikan_terakhir }}
                                             </p>
                                             <p class="text-[11px] text-slate-700 font-medium mt-0.5">
                                                 Posisi Saat Ini: {{ $cand->pegawai->jabatan->nama_jabatan ?? '-' }} ({{ $cand->pegawai->unitKerja->nama_unit ?? '-' }})

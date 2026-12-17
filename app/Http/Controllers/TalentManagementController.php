@@ -46,12 +46,13 @@ class TalentManagementController extends Controller
         }
 
         $distribution = $this->scoringService->getNineBoxDistribution($tahun, $unitKerjaId);
+        $completeness = $this->scoringService->getDataCompletenessSummary($tahun, $unitKerjaId);
         $unitKerjas = UnitKerja::orderBy('nama_unit')->get();
 
         // Opsi tahun evaluasi (5 tahun terakhir)
         $availableYears = range(date('Y'), date('Y') - 4);
 
-        return view('talent.index', compact('distribution', 'tahun', 'unitKerjaId', 'unitKerjas', 'availableYears'));
+        return view('talent.index', compact('distribution', 'completeness', 'tahun', 'unitKerjaId', 'unitKerjas', 'availableYears'));
     }
 
     /**

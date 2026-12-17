@@ -282,16 +282,7 @@ class TalentScoringService
     public function calculateSumbuPotensi(Pegawai $pegawai, int $year): array
     {
         // 1. Kualifikasi Pendidikan (Standar Indeks Profesionalitas ASN BKN)
-        $pendidikanTerakhir = strtoupper($pegawai->pendidikan_terakhir ?? '');
-        $skorPendidikan = match (true) {
-            str_contains($pendidikanTerakhir, 'S3') || str_contains($pendidikanTerakhir, 'DOKTOR')   => 100.00,
-            str_contains($pendidikanTerakhir, 'S2') || str_contains($pendidikanTerakhir, 'MAGISTER') => 85.00,
-            str_contains($pendidikanTerakhir, 'S1') || str_contains($pendidikanTerakhir, 'D4')       => 75.00,
-            str_contains($pendidikanTerakhir, 'D3')                                                  => 60.00,
-            str_contains($pendidikanTerakhir, 'D2') || str_contains($pendidikanTerakhir, 'D1')       => 50.00,
-            str_contains($pendidikanTerakhir, 'SMA') || str_contains($pendidikanTerakhir, 'SMK')     => 40.00,
-            default                                                                                  => 70.00,
-        };
+        $skorPendidikan = $this->resolveSkorPendidikan($pegawai);
 
         // 2. Pengembangan Kompetensi (PP 11/2017 jo PP 17/2020: Hak 20 JP per tahun)
         // Hitung total jam diklat khusus pada 1 tahun evaluasi ($year)
@@ -384,14 +375,60 @@ class TalentScoringService
     }
 
     /**
-     * Hitung skor rekam jejak kepangkatan & penghargaan
+     * Tentukan skor kualifikasi pendidikan tertinggi dari kolom pendidikan_terakhir
+     * dan riwayat_pendidikan milik pegawai.
+     */
+    private function resolveSkorPendidikan(Pegawai $pegawai): float
+    {
+        $riwayatJenjangs = $pegawai->relationLoaded('riwayatPendidikan')
+            ? $pegawai->riwayatPendidikan->pluck('jenjang')
+            : $pegawai->riwayatPendidikan()->pluck('jenjang');
+
+        $scores = collect([$pegawai->pendidikan_terakhir])
+            ->merge($riwayatJenjangs)
+            ->map(fn ($label) => $this->scorePendidikanLabel(is_string($label) ? $label : null))
+            ->filter(fn ($score) => $score !== null);
+
+        return $scores->isNotEmpty() ? (float) $scores->max() : 70.00;
+    }
+
+    /**
+     * Petakan label jenjang pendidikan ke skor numerik Indeks Profesionalitas ASN.
+     */
+    private function scorePendidikanLabel(?string $label): ?float
+    {
+        $val = strtoupper(trim((string) $label));
+        if ($val === '') {
+            return null;
+        }
+
+        return match (true) {
+            str_contains($val, 'S3') || str_contains($val, 'S-3') || str_contains($val, 'DOKTOR')
+                || str_contains($val, 'PHD') || str_contains($val, 'PH.D')                                          => 100.00,
+            str_contains($val, 'S2') || str_contains($val, 'S-2') || str_contains($val, 'MAGISTER')
+                || str_contains($val, 'SPESIALIS')                                                                   => 85.00,
+            str_contains($val, 'S1') || str_contains($val, 'S-1') || str_contains($val, 'D4')
+                || str_contains($val, 'D-4') || str_contains($val, 'SARJANA')
+                || str_contains($val, 'NERS') || str_contains($val, 'PROFESI')                                       => 75.00,
+            str_contains($val, 'D3') || str_contains($val, 'D-3') || str_contains($val, 'DIPLOMA 3')
+                || str_contains($val, 'DIPLOMA III')                                                                 => 60.00,
+            str_contains($val, 'D2') || str_contains($val, 'D-2') || str_contains($val, 'D1')
+                || str_contains($val, 'D-1')                                                                         => 50.00,
+            str_contains($val, 'SMA') || str_contains($val, 'SMK') || str_contains($val, 'SMU')
+                || str_contains($val, 'SLTA') || $val === 'MA'                                                       => 40.00,
+            default                                                                                                  => null,
+        };
+    }
+
+    /**
+     * Hitung skor rekam jejak kepangkatan, masa kerja & penghargaan
      */
     private function calculateRekamJejak(Pegawai $pegawai): float
     {
         $baseScore = 70.00;
 
-        // Pangkat/Golongan
-        $kodeGol = $pegawai->golongan?->kode ?? '';
+        // Pangkat/Golongan (gunakan nama_golongan dari tabel golongan, mis. IV/a, III/d, II/b)
+        $kodeGol = strtoupper(trim((string) ($pegawai->golongan?->nama_golongan ?? '')));
         if (str_starts_with($kodeGol, 'IV')) {
             $baseScore += 15.00;
         } elseif (str_starts_with($kodeGol, 'III')) {
@@ -400,8 +437,8 @@ class TalentScoringService
             $baseScore += 5.00;
         }
 
-        // Masa Kerja (MKG Tahun)
-        $mkg = $pegawai->mkg_tahun ?? 0;
+        // Masa Kerja (mkg_tahun -> tmt_sk_pertama -> tahun pengangkatan pada NIP 18 digit)
+        $mkg = $this->resolveMasaKerjaTahun($pegawai);
         if ($mkg >= 15) {
             $baseScore += 10.00;
         } elseif ($mkg >= 8) {
@@ -409,10 +446,53 @@ class TalentScoringService
         }
 
         // Riwayat Penghargaan (Bonus +5 per penghargaan, max 10)
-        $countPenghargaan = $pegawai->riwayatPenghargaan()->count();
+        $countPenghargaan = $pegawai->relationLoaded('riwayatPenghargaan')
+            ? $pegawai->riwayatPenghargaan->count()
+            : $pegawai->riwayatPenghargaan()->count();
         $baseScore += min(10.00, $countPenghargaan * 5.00);
 
         return min(100.00, $baseScore);
+    }
+
+    /**
+     * Tentukan masa kerja (dalam tahun bulat) dari mkg_tahun, tmt_sk_pertama, atau NIP 18 digit.
+     */
+    private function resolveMasaKerjaTahun(Pegawai $pegawai): int
+    {
+        if ((int) ($pegawai->mkg_tahun ?? 0) > 0) {
+            return (int) $pegawai->mkg_tahun;
+        }
+
+        $now = now();
+
+        if (! empty($pegawai->tmt_sk_pertama)) {
+            try {
+                $tmt = Carbon::parse($pegawai->tmt_sk_pertama);
+                if ($tmt->gt($now)) {
+                    return 0;
+                }
+
+                return max(0, (int) floor(abs($tmt->diffInYears($now))));
+            } catch (\Throwable $e) {
+                // Abaikan tanggal tidak valid dan lanjut ke fallback NIP
+            }
+        }
+
+        $digits = preg_replace('/\D+/', '', (string) ($pegawai->nip ?? ''));
+        if (strlen($digits) === 18) {
+            $year = (int) substr($digits, 8, 4);
+            $month = (int) substr($digits, 12, 2);
+            $currentYear = (int) $now->format('Y');
+
+            if ($year >= 1960 && $year <= $currentYear && $month >= 1 && $month <= 12) {
+                $tmtNip = Carbon::createFromDate($year, $month, 1)->startOfDay();
+                if ($tmtNip->lte($now)) {
+                    return max(0, (int) floor(abs($tmtNip->diffInYears($now))));
+                }
+            }
+        }
+
+        return 0;
     }
 
     /**
@@ -590,7 +670,7 @@ class TalentScoringService
         }
 
         $pegawais = $query->with([
-            'golongan', 'unitKerja', 'jabatan', 'riwayatSkp', 'riwayatDiklat', 'talentAssessments', 'riwayatPenghargaan'
+            'golongan', 'unitKerja', 'jabatan', 'riwayatPendidikan', 'riwayatSkp', 'riwayatDiklat', 'talentAssessments', 'riwayatPenghargaan'
         ])->get();
 
         $processed = 0;
@@ -605,6 +685,69 @@ class TalentScoringService
             'total_pegawai' => $pegawais->count(),
             'processed'     => $processed,
             'tahun'         => $year,
+        ];
+    }
+
+    /**
+     * Ringkasan kelengkapan data sumber pembentuk Sumbu X & Y pada Matriks 9-Box.
+     */
+    public function getDataCompletenessSummary(int $year, ?int $unitKerjaId = null): array
+    {
+        $pegawaiQuery = Pegawai::where('status_pegawai', 'Aktif')->hanyaAsn();
+        if ($unitKerjaId) {
+            $pegawaiQuery->where('unit_kerja_id', $unitKerjaId);
+        }
+
+        $asnIds = $pegawaiQuery->pluck('id');
+        $totalAsn = $asnIds->count();
+
+        if ($totalAsn === 0) {
+            return [
+                'total_asn'      => 0,
+                'has_skp'        => 0,
+                'has_diklat'     => 0,
+                'has_asesmen'    => 0,
+                'has_golongan'   => 0,
+                'has_masa_kerja' => 0,
+            ];
+        }
+
+        $hasSkp = RiwayatSkp::whereIn('pegawai_id', $asnIds)
+            ->whereIn('tahun', [$year, $year - 1])
+            ->distinct('pegawai_id')
+            ->count('pegawai_id');
+
+        $hasDiklat = RiwayatDiklat::whereIn('pegawai_id', $asnIds)
+            ->where(function ($q) use ($year) {
+                $q->whereYear('tanggal_selesai', $year)
+                  ->orWhereYear('tanggal_mulai', $year)
+                  ->orWhereYear('tanggal_sertifikat', $year);
+            })
+            ->distinct('pegawai_id')
+            ->count('pegawai_id');
+
+        $hasAsesmen = TalentAssessment::whereIn('pegawai_id', $asnIds)
+            ->distinct('pegawai_id')
+            ->count('pegawai_id');
+
+        $hasGolongan = Pegawai::whereIn('id', $asnIds)
+            ->whereNotNull('golongan_id')
+            ->count();
+
+        $hasMasaKerja = Pegawai::whereIn('id', $asnIds)
+            ->where(function ($q) {
+                $q->where('mkg_tahun', '>', 0)
+                  ->orWhereNotNull('tmt_sk_pertama');
+            })
+            ->count();
+
+        return [
+            'total_asn'      => $totalAsn,
+            'has_skp'        => $hasSkp,
+            'has_diklat'     => $hasDiklat,
+            'has_asesmen'    => $hasAsesmen,
+            'has_golongan'   => $hasGolongan,
+            'has_masa_kerja' => $hasMasaKerja,
         ];
     }
 
@@ -625,7 +768,24 @@ class TalentScoringService
 
         $distribution = [];
         for ($i = 1; $i <= 9; $i++) {
-            $filtered = $allMappings->where('kuadran_box', $i)->values();
+            $filtered = $allMappings->where('kuadran_box', $i)
+                ->sort(function ($a, $b) {
+                    $cmpX = ((float) ($b->sumbu_kinerja_nilai ?? 0)) <=> ((float) ($a->sumbu_kinerja_nilai ?? 0));
+                    if ($cmpX !== 0) {
+                        return $cmpX;
+                    }
+
+                    $cmpY = ((float) ($b->sumbu_potensi_nilai ?? 0)) <=> ((float) ($a->sumbu_potensi_nilai ?? 0));
+                    if ($cmpY !== 0) {
+                        return $cmpY;
+                    }
+
+                    $nameA = strtolower((string) ($a->pegawai?->nama_lengkap ?? $a->pegawai?->nama ?? ''));
+                    $nameB = strtolower((string) ($b->pegawai?->nama_lengkap ?? $b->pegawai?->nama ?? ''));
+
+                    return $nameA <=> $nameB;
+                })
+                ->values();
             $items = $filtered->map(function ($m) {
                 return (object) [
                     'id'                  => $m->id,

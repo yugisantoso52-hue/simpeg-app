@@ -154,11 +154,14 @@ class Pegawai extends Model
 
         static::updated(function (Pegawai $pegawai) {
             $talentWatchedFields = [
+                'nip',
                 'pendidikan_terakhir',
                 'golongan_id',
                 'jabatan_id',
+                'unit_kerja_id',
                 'jenis_jabatan',
                 'mkg_tahun',
+                'tmt_sk_pertama',
                 'status_pegawai',
                 'status_asn',
                 'jenis_pegawai',

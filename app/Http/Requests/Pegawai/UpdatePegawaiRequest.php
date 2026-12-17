@@ -141,7 +141,7 @@ class UpdatePegawaiRequest extends FormRequest
             'no_hp'                => 'nullable|string|max:20',
             'alamat'               => 'nullable|string',
             'pendidikan_terakhir'  => 'nullable|string|max:100',
-            'jenis_pegawai'        => 'nullable|in:Dosen,PNS,PPPK,PHL',
+            'jenis_pegawai'        => 'nullable|in:Dosen,PNS,PPPK,PHL,ULP',
             'kategori'             => 'nullable|string',
             'kategori_kepegawaian' => 'nullable|string|in:Dosen,Tendik,PHL',
             'status_asn'           => 'nullable|in:ASN,Non ASN',

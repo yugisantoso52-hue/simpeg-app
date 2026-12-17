@@ -268,6 +268,7 @@
                     <option value="PNS"    @selected(old('jenis_pegawai', $pegawai->jenis_pegawai ?? '')=='PNS')>PNS</option>
                     <option value="PPPK"   @selected(old('jenis_pegawai', $pegawai->jenis_pegawai ?? '')=='PPPK')>PPPK</option>
                     <option value="PHL"    @selected(old('jenis_pegawai', $pegawai->jenis_pegawai ?? '')=='PHL' || old('jenis_pegawai', $pegawai->jenis_pegawai ?? '')=='Honorer')>PHL</option>
+                    <option value="ULP"    @selected(old('jenis_pegawai', $pegawai->jenis_pegawai ?? '')=='ULP')>ULP</option>
                 </x-enterprise.select>
             </x-enterprise.form-group>
         </x-enterprise.forms.field>
@@ -286,8 +287,15 @@
             <x-enterprise.form-group label="Pendidikan Terakhir">
                 <x-enterprise.select name="pendidikan_terakhir">
                     <option value="">Pilih Jenjang Pendidikan</option>
-                    @foreach(['SD', 'SMP', 'SMA', 'D1', 'D2', 'D3', 'D4', 'S1', 'S2', 'S3', 'Profesi'] as $jenjang)
-                        <option value="{{ $jenjang }}" @selected(old('pendidikan_terakhir', $pegawai->pendidikan_terakhir ?? '')==$jenjang)>
+                    @php
+                        $standarJenjang = ['SD', 'SMP', 'SMA', 'D1', 'D2', 'D3', 'D4', 'S1', 'S2', 'S3', 'Profesi'];
+                        $currentPend = old('pendidikan_terakhir', $pegawai->pendidikan_terakhir ?? '');
+                    @endphp
+                    @if($currentPend !== '' && !in_array($currentPend, $standarJenjang, true))
+                        <option value="{{ $currentPend }}" selected>{{ $currentPend }}</option>
+                    @endif
+                    @foreach($standarJenjang as $jenjang)
+                        <option value="{{ $jenjang }}" @selected($currentPend == $jenjang)>
                             {{ $jenjang }}
                         </option>
                     @endforeach

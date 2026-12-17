@@ -35,7 +35,7 @@
                 </div>
                 <div>
                     <h2 class="text-lg font-black text-gray-900 leading-snug">{{ $pegawai->nama }}</h2>
-                    <p class="text-xs text-gray-500 font-mono mt-0.5">NIP. {{ $pegawai->nip }} &bull; Gol. <b>{{ $pegawai->golongan->kode ?? '-' }}</b> ({{ $pegawai->golongan->nama_golongan ?? '-' }})</p>
+                    <p class="text-xs text-gray-500 font-mono mt-0.5">NIP. {{ $pegawai->nip }} &bull; Gol. <b>{{ $pegawai->golongan?->nama_golongan ?? '-' }}</b> ({{ $pegawai->golongan?->nama_pangkat ?? '-' }})</p>
                     <div class="text-xs text-gray-700 mt-1">
                         Jabatan: <b>{{ $pegawai->jabatan->nama_jabatan ?? '-' }}</b> &bull; Unit: <b>{{ $pegawai->unitKerja->nama_unit ?? 'Fakultas Keperawatan' }}</b>
                     </div>

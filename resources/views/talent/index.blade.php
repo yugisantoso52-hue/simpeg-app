@@ -172,6 +172,77 @@
             </form>
         </div>
 
+        {{-- Banner Ringkasan Kelengkapan Sumber Data 9-Box --}}
+        @php
+            $c = $completeness ?? ['total_asn' => 0, 'has_skp' => 0, 'has_diklat' => 0, 'has_asesmen' => 0, 'has_golongan' => 0, 'has_masa_kerja' => 0];
+            $totalAsn = (int) ($c['total_asn'] ?? 0);
+            $rekapUrls = [];
+            foreach (range(1, 9) as $boxNum) {
+                $rekapUrls[$boxNum] = route('manajemen-talenta.rekap', array_filter([
+                    'tahun'         => $tahun,
+                    'kuadran'       => $boxNum,
+                    'unit_kerja_id' => $unitKerjaId,
+                ], fn ($v) => $v !== null && $v !== ''));
+            }
+        @endphp
+        <div class="rounded-2xl border border-amber-200 bg-amber-50/70 p-4 shadow-2xs">
+            <div class="flex flex-col lg:flex-row lg:items-center lg:justify-between gap-4">
+                <div class="space-y-1.5 max-w-3xl">
+                    <div class="flex flex-wrap items-center gap-2">
+                        <span class="px-2 py-0.5 text-[10px] font-black uppercase rounded bg-amber-200 text-amber-900">
+                            Kelengkapan Sumber Data 9-Box ({{ $tahun }})
+                        </span>
+                        <span class="text-xs font-bold text-amber-950">
+                            Kebijakan Ketat 20 JP (PP No. 11/2017 jo. PP No. 17/2020)
+                        </span>
+                    </div>
+                    <p class="text-[11px] text-amber-900 leading-relaxed">
+                        @if($totalAsn > 0 && ($c['has_skp'] ?? 0) === 0)
+                            Data <strong>Riwayat SKP</strong> tahun {{ $tahun }}/{{ $tahun - 1 }} masih kosong sehingga Sumbu X (Kinerja) otomatis memakai nilai default moderat <b>75.00</b> (kolom tengah: Kotak IV–VI).
+                        @else
+                            Sumbu X (Kinerja) menggabungkan SKP {{ $tahun }}/{{ $tahun - 1 }}, Presensi, dan Logbook (ambang min. 5 rekaman).
+                        @endif
+                        Pada Sumbu Y (Potensi), pegawai dengan <b>0 JP Diklat</b> tahun {{ $tahun }} mendapat skor diklat <b>35.00</b> (bobot 30%) sesuai aturan ketat 20 JP/tahun, sehingga akan bergerak ke <b>Kotak V/VI/VIII/IX</b> seiring pengisian SKP, Diklat 20 JP, Asesmen BKN, dan Pangkat/Golongan.
+                    </p>
+                    <div class="flex flex-wrap items-center gap-2 pt-1">
+                        <a href="{{ route('pegawai.index') }}" class="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-white border border-amber-300 text-[11px] font-semibold text-amber-900 hover:bg-amber-100 transition">
+                            <span>👥</span> Lengkapi Golongan/Profil di Data Pegawai
+                        </a>
+                        <a href="{{ route('riwayat-skp.index') }}" class="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-white border border-amber-300 text-[11px] font-semibold text-amber-900 hover:bg-amber-100 transition">
+                            <span>📈</span> Input Riwayat SKP
+                        </a>
+                        <a href="{{ route('riwayat-diklat.index') }}" class="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-white border border-amber-300 text-[11px] font-semibold text-amber-900 hover:bg-amber-100 transition">
+                            <span>🎓</span> Input Riwayat Diklat (20 JP)
+                        </a>
+                        @if(Auth::user()->canManageTalentManagement())
+                            <a href="{{ route('manajemen-talenta.asesmen.index') }}" class="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-white border border-amber-300 text-[11px] font-semibold text-amber-900 hover:bg-amber-100 transition">
+                                <span>📝</span> Input Asesmen BKN
+                            </a>
+                        @endif
+                    </div>
+                </div>
+
+                <div class="grid grid-cols-2 sm:grid-cols-4 gap-2 shrink-0">
+                    <div class="bg-white rounded-xl border border-amber-200 px-3 py-2 text-center">
+                        <div class="text-[10px] font-bold text-gray-500 uppercase">SKP {{ $tahun }}/{{ $tahun - 1 }}</div>
+                        <div class="text-sm font-black {{ ($c['has_skp'] ?? 0) > 0 ? 'text-emerald-700' : 'text-rose-600' }}">{{ $c['has_skp'] ?? 0 }} / {{ $totalAsn }}</div>
+                    </div>
+                    <div class="bg-white rounded-xl border border-amber-200 px-3 py-2 text-center">
+                        <div class="text-[10px] font-bold text-gray-500 uppercase">Diklat {{ $tahun }}</div>
+                        <div class="text-sm font-black {{ ($c['has_diklat'] ?? 0) > 0 ? 'text-emerald-700' : 'text-amber-600' }}">{{ $c['has_diklat'] ?? 0 }} / {{ $totalAsn }}</div>
+                    </div>
+                    <div class="bg-white rounded-xl border border-amber-200 px-3 py-2 text-center">
+                        <div class="text-[10px] font-bold text-gray-500 uppercase">Asesmen BKN</div>
+                        <div class="text-sm font-black {{ ($c['has_asesmen'] ?? 0) > 0 ? 'text-emerald-700' : 'text-slate-600' }}">{{ $c['has_asesmen'] ?? 0 }} / {{ $totalAsn }}</div>
+                    </div>
+                    <div class="bg-white rounded-xl border border-amber-200 px-3 py-2 text-center">
+                        <div class="text-[10px] font-bold text-gray-500 uppercase">Pangkat/Gol</div>
+                        <div class="text-sm font-black {{ ($c['has_golongan'] ?? 0) >= $totalAsn && $totalAsn > 0 ? 'text-emerald-700' : 'text-blue-700' }}">{{ $c['has_golongan'] ?? 0 }} / {{ $totalAsn }}</div>
+                    </div>
+                </div>
+            </div>
+        </div>
+
         {{-- MATRIKS 9-KOTAK INTERAKTIF (PERMENPAN-RB NO. 3 TAHUN 2020) --}}
         <div class="bg-white rounded-2xl shadow-sm border border-gray-200 p-6 overflow-hidden">
             
@@ -233,7 +304,11 @@
                                             <h3 class="text-xs font-extrabold text-amber-950 mt-1">Kurang Selaras (Misaligned)</h3>
                                             <p class="text-[10px] text-amber-700 mt-0.5">Kinerja Rendah & Potensi Tinggi</p>
                                         </div>
-                                        <span class="px-2.5 py-1 rounded-full text-xs font-black bg-amber-500 text-white shadow-2xs">{{ $b3['count'] }}</span>
+                                        @if($b3['count'] > 0)
+                                            <a href="{{ $rekapUrls[3] }}" title="Lihat seluruh ASN di Kotak III" class="px-2.5 py-1 rounded-full text-xs font-black bg-amber-500 hover:bg-amber-600 text-white shadow-2xs transition">{{ $b3['count'] }}</a>
+                                        @else
+                                            <span class="px-2.5 py-1 rounded-full text-xs font-black bg-amber-500 text-white shadow-2xs">{{ $b3['count'] }}</span>
+                                        @endif
                                     </div>
                                     <div class="mt-3 space-y-2 max-h-48 overflow-y-auto pr-1">
                                         @forelse($b3['items']->take(5) as $m)
@@ -249,6 +324,11 @@
                                             <p class="text-[11px] text-amber-600 italic py-4 text-center">Tidak ada pegawai di kuadran ini</p>
                                         @endforelse
                                     </div>
+                                    @if($b3['count'] > 5)
+                                        <a href="{{ $rekapUrls[3] }}" class="mt-2 block text-center text-[11px] font-bold text-amber-800 bg-amber-100/80 hover:bg-amber-200/80 border border-amber-300 rounded-lg py-1.5 px-2 transition">
+                                            Lihat seluruh {{ $b3['count'] }} ASN di Kotak III (+{{ $b3['count'] - 5 }} lainnya) &rarr;
+                                        </a>
+                                    @endif
                                 </div>
                                 <div class="pt-3 mt-3 border-t border-amber-200 text-[10px] text-amber-800">
                                     <b>Tindak Lanjut:</b> Konseling, evaluasi <i>job mismatch</i>, rotasi penugasan.
@@ -265,7 +345,11 @@
                                             <h3 class="text-xs font-extrabold text-indigo-950 mt-1">Calon Bintang (Promising)</h3>
                                             <p class="text-[10px] text-indigo-700 mt-0.5">Kinerja Sedang & Potensi Tinggi</p>
                                         </div>
-                                        <span class="px-2.5 py-1 rounded-full text-xs font-black bg-indigo-600 text-white shadow-2xs">{{ $b6['count'] }}</span>
+                                        @if($b6['count'] > 0)
+                                            <a href="{{ $rekapUrls[6] }}" title="Lihat seluruh ASN di Kotak VI" class="px-2.5 py-1 rounded-full text-xs font-black bg-indigo-600 hover:bg-indigo-700 text-white shadow-2xs transition">{{ $b6['count'] }}</a>
+                                        @else
+                                            <span class="px-2.5 py-1 rounded-full text-xs font-black bg-indigo-600 text-white shadow-2xs">{{ $b6['count'] }}</span>
+                                        @endif
                                     </div>
                                     <div class="mt-3 space-y-2 max-h-48 overflow-y-auto pr-1">
                                         @forelse($b6['items']->take(5) as $m)
@@ -281,6 +365,11 @@
                                             <p class="text-[11px] text-indigo-600 italic py-4 text-center">Tidak ada pegawai di kuadran ini</p>
                                         @endforelse
                                     </div>
+                                    @if($b6['count'] > 5)
+                                        <a href="{{ $rekapUrls[6] }}" class="mt-2 block text-center text-[11px] font-bold text-indigo-800 bg-indigo-100/80 hover:bg-indigo-200/80 border border-indigo-300 rounded-lg py-1.5 px-2 transition">
+                                            Lihat seluruh {{ $b6['count'] }} ASN di Kotak VI (+{{ $b6['count'] - 5 }} lainnya) &rarr;
+                                        </a>
+                                    @endif
                                 </div>
                                 <div class="pt-3 mt-3 border-t border-indigo-200 text-[10px] text-indigo-800">
                                     <b>Tindak Lanjut:</b> Bimbingan <i>coaching & mentoring</i> intensif pimpinan.
@@ -300,7 +389,11 @@
                                             <h3 class="text-xs font-black text-emerald-950 mt-1">Talenta Unggul (Star)</h3>
                                             <p class="text-[10px] text-emerald-700 font-semibold mt-0.5">Kinerja Tinggi & Potensi Tinggi</p>
                                         </div>
-                                        <span class="px-3 py-1 rounded-full text-xs font-black bg-emerald-600 text-white shadow-sm">{{ $b9['count'] }}</span>
+                                        @if($b9['count'] > 0)
+                                            <a href="{{ $rekapUrls[9] }}" title="Lihat seluruh ASN di Kotak IX" class="px-3 py-1 rounded-full text-xs font-black bg-emerald-600 hover:bg-emerald-700 text-white shadow-sm transition">{{ $b9['count'] }}</a>
+                                        @else
+                                            <span class="px-3 py-1 rounded-full text-xs font-black bg-emerald-600 text-white shadow-sm">{{ $b9['count'] }}</span>
+                                        @endif
                                     </div>
                                     <div class="mt-3 space-y-2 max-h-48 overflow-y-auto pr-1">
                                         @forelse($b9['items']->take(5) as $m)
@@ -319,6 +412,11 @@
                                             <p class="text-[11px] text-emerald-700 italic py-4 text-center">Belum ada pegawai memenuhi syarat Kuadran 9</p>
                                         @endforelse
                                     </div>
+                                    @if($b9['count'] > 5)
+                                        <a href="{{ $rekapUrls[9] }}" class="mt-2 block text-center text-[11px] font-bold text-emerald-900 bg-emerald-100 hover:bg-emerald-200 border border-emerald-300 rounded-lg py-1.5 px-2 transition">
+                                            Lihat seluruh {{ $b9['count'] }} ASN di Kotak IX (+{{ $b9['count'] - 5 }} lainnya) &rarr;
+                                        </a>
+                                    @endif
                                 </div>
                                 <div class="pt-3 mt-3 border-t border-emerald-200 text-[10px] text-emerald-900 font-semibold">
                                     <b>Tindak Lanjut:</b> Talent Pool Prioritas 1, Promosi Jabatan Target / JPT, Retensi.
@@ -348,7 +446,11 @@
                                             <h3 class="text-xs font-extrabold text-orange-950 mt-1">Kurang Efektif</h3>
                                             <p class="text-[10px] text-orange-700 mt-0.5">Kinerja Rendah & Potensi Sedang</p>
                                         </div>
-                                        <span class="px-2.5 py-1 rounded-full text-xs font-black bg-orange-500 text-white shadow-2xs">{{ $b2['count'] }}</span>
+                                        @if($b2['count'] > 0)
+                                            <a href="{{ $rekapUrls[2] }}" title="Lihat seluruh ASN di Kotak II" class="px-2.5 py-1 rounded-full text-xs font-black bg-orange-500 hover:bg-orange-600 text-white shadow-2xs transition">{{ $b2['count'] }}</a>
+                                        @else
+                                            <span class="px-2.5 py-1 rounded-full text-xs font-black bg-orange-500 text-white shadow-2xs">{{ $b2['count'] }}</span>
+                                        @endif
                                     </div>
                                     <div class="mt-3 space-y-2 max-h-48 overflow-y-auto pr-1">
                                         @forelse($b2['items']->take(5) as $m)
@@ -364,6 +466,11 @@
                                             <p class="text-[11px] text-orange-600 italic py-4 text-center">Tidak ada pegawai di kuadran ini</p>
                                         @endforelse
                                     </div>
+                                    @if($b2['count'] > 5)
+                                        <a href="{{ $rekapUrls[2] }}" class="mt-2 block text-center text-[11px] font-bold text-orange-800 bg-orange-100/80 hover:bg-orange-200/80 border border-orange-300 rounded-lg py-1.5 px-2 transition">
+                                            Lihat seluruh {{ $b2['count'] }} ASN di Kotak II (+{{ $b2['count'] - 5 }} lainnya) &rarr;
+                                        </a>
+                                    @endif
                                 </div>
                                 <div class="pt-3 mt-3 border-t border-orange-200 text-[10px] text-orange-800">
                                     <b>Tindak Lanjut:</b> Peringatan kinerja, pembinaan supervisi ketat atasan.
@@ -380,7 +487,11 @@
                                             <h3 class="text-xs font-extrabold text-blue-950 mt-1">Pekerja Inti (Core Employee)</h3>
                                             <p class="text-[10px] text-blue-700 mt-0.5">Kinerja Sedang & Potensi Sedang</p>
                                         </div>
-                                        <span class="px-2.5 py-1 rounded-full text-xs font-black bg-blue-600 text-white shadow-2xs">{{ $b5['count'] }}</span>
+                                        @if($b5['count'] > 0)
+                                            <a href="{{ $rekapUrls[5] }}" title="Lihat seluruh ASN di Kotak V" class="px-2.5 py-1 rounded-full text-xs font-black bg-blue-600 hover:bg-blue-700 text-white shadow-2xs transition">{{ $b5['count'] }}</a>
+                                        @else
+                                            <span class="px-2.5 py-1 rounded-full text-xs font-black bg-blue-600 text-white shadow-2xs">{{ $b5['count'] }}</span>
+                                        @endif
                                     </div>
                                     <div class="mt-3 space-y-2 max-h-48 overflow-y-auto pr-1">
                                         @forelse($b5['items']->take(5) as $m)
@@ -396,6 +507,11 @@
                                             <p class="text-[11px] text-blue-600 italic py-4 text-center">Tidak ada pegawai di kuadran ini</p>
                                         @endforelse
                                     </div>
+                                    @if($b5['count'] > 5)
+                                        <a href="{{ $rekapUrls[5] }}" class="mt-2 block text-center text-[11px] font-bold text-blue-800 bg-blue-100/80 hover:bg-blue-200/80 border border-blue-300 rounded-lg py-1.5 px-2 transition">
+                                            Lihat seluruh {{ $b5['count'] }} ASN di Kotak V (+{{ $b5['count'] - 5 }} lainnya) &rarr;
+                                        </a>
+                                    @endif
                                 </div>
                                 <div class="pt-3 mt-3 border-t border-blue-200 text-[10px] text-blue-800">
                                     <b>Tindak Lanjut:</b> Rotasi tugas setara berkala, pemenuhan minimal 20 JP diklat.
@@ -415,7 +531,11 @@
                                             <h3 class="text-xs font-extrabold text-teal-950 mt-1">Kinerja Di Atas Ekspektasi</h3>
                                             <p class="text-[10px] text-teal-700 mt-0.5">Kinerja Tinggi & Potensi Sedang</p>
                                         </div>
-                                        <span class="px-2.5 py-1 rounded-full text-xs font-black bg-teal-600 text-white shadow-2xs">{{ $b8['count'] }}</span>
+                                        @if($b8['count'] > 0)
+                                            <a href="{{ $rekapUrls[8] }}" title="Lihat seluruh ASN di Kotak VIII" class="px-2.5 py-1 rounded-full text-xs font-black bg-teal-600 hover:bg-teal-700 text-white shadow-2xs transition">{{ $b8['count'] }}</a>
+                                        @else
+                                            <span class="px-2.5 py-1 rounded-full text-xs font-black bg-teal-600 text-white shadow-2xs">{{ $b8['count'] }}</span>
+                                        @endif
                                     </div>
                                     <div class="mt-3 space-y-2 max-h-48 overflow-y-auto pr-1">
                                         @forelse($b8['items']->take(5) as $m)
@@ -431,6 +551,11 @@
                                             <p class="text-[11px] text-teal-600 italic py-4 text-center">Tidak ada pegawai di kuadran ini</p>
                                         @endforelse
                                     </div>
+                                    @if($b8['count'] > 5)
+                                        <a href="{{ $rekapUrls[8] }}" class="mt-2 block text-center text-[11px] font-bold text-teal-900 bg-teal-100/80 hover:bg-teal-200/80 border border-teal-300 rounded-lg py-1.5 px-2 transition">
+                                            Lihat seluruh {{ $b8['count'] }} ASN di Kotak VIII (+{{ $b8['count'] - 5 }} lainnya) &rarr;
+                                        </a>
+                                    @endif
                                 </div>
                                 <div class="pt-3 mt-3 border-t border-teal-200 text-[10px] text-teal-900 font-semibold">
                                     <b>Tindak Lanjut:</b> Talent Pool Suksesi Cadangan, dorong diklat ke Kotak IX.
@@ -460,7 +585,11 @@
                                             <h3 class="text-xs font-extrabold text-rose-950 mt-1">Perlu Pembinaan Khusus</h3>
                                             <p class="text-[10px] text-rose-700 mt-0.5">Kinerja Rendah & Potensi Rendah</p>
                                         </div>
-                                        <span class="px-2.5 py-1 rounded-full text-xs font-black bg-rose-600 text-white shadow-2xs">{{ $b1['count'] }}</span>
+                                        @if($b1['count'] > 0)
+                                            <a href="{{ $rekapUrls[1] }}" title="Lihat seluruh ASN di Kotak I" class="px-2.5 py-1 rounded-full text-xs font-black bg-rose-600 hover:bg-rose-700 text-white shadow-2xs transition">{{ $b1['count'] }}</a>
+                                        @else
+                                            <span class="px-2.5 py-1 rounded-full text-xs font-black bg-rose-600 text-white shadow-2xs">{{ $b1['count'] }}</span>
+                                        @endif
                                     </div>
                                     <div class="mt-3 space-y-2 max-h-48 overflow-y-auto pr-1">
                                         @forelse($b1['items']->take(5) as $m)
@@ -476,6 +605,11 @@
                                             <p class="text-[11px] text-rose-600 italic py-4 text-center">Tidak ada pegawai di kuadran ini</p>
                                         @endforelse
                                     </div>
+                                    @if($b1['count'] > 5)
+                                        <a href="{{ $rekapUrls[1] }}" class="mt-2 block text-center text-[11px] font-bold text-rose-800 bg-rose-100/80 hover:bg-rose-200/80 border border-rose-300 rounded-lg py-1.5 px-2 transition">
+                                            Lihat seluruh {{ $b1['count'] }} ASN di Kotak I (+{{ $b1['count'] - 5 }} lainnya) &rarr;
+                                        </a>
+                                    @endif
                                 </div>
                                 <div class="pt-3 mt-3 border-t border-rose-200 text-[10px] text-rose-800">
                                     <b>Tindak Lanjut:</b> Konseling disiplin, evaluasi jabatan, mekanisme PP 94/2021.
@@ -492,7 +626,11 @@
                                             <h3 class="text-xs font-extrabold text-amber-950 mt-1">Pekerja Efektif</h3>
                                             <p class="text-[10px] text-amber-700 mt-0.5">Kinerja Sedang & Potensi Rendah</p>
                                         </div>
-                                        <span class="px-2.5 py-1 rounded-full text-xs font-black bg-amber-500 text-white shadow-2xs">{{ $b4['count'] }}</span>
+                                        @if($b4['count'] > 0)
+                                            <a href="{{ $rekapUrls[4] }}" title="Lihat seluruh ASN di Kotak IV" class="px-2.5 py-1 rounded-full text-xs font-black bg-amber-500 hover:bg-amber-600 text-white shadow-2xs transition">{{ $b4['count'] }}</a>
+                                        @else
+                                            <span class="px-2.5 py-1 rounded-full text-xs font-black bg-amber-500 text-white shadow-2xs">{{ $b4['count'] }}</span>
+                                        @endif
                                     </div>
                                     <div class="mt-3 space-y-2 max-h-48 overflow-y-auto pr-1">
                                         @forelse($b4['items']->take(5) as $m)
@@ -508,6 +646,11 @@
                                             <p class="text-[11px] text-amber-600 italic py-4 text-center">Tidak ada pegawai di kuadran ini</p>
                                         @endforelse
                                     </div>
+                                    @if($b4['count'] > 5)
+                                        <a href="{{ $rekapUrls[4] }}" class="mt-2 block text-center text-[11px] font-bold text-amber-800 bg-amber-100/80 hover:bg-amber-200/80 border border-amber-300 rounded-lg py-1.5 px-2 transition">
+                                            Lihat seluruh {{ $b4['count'] }} ASN di Kotak IV (+{{ $b4['count'] - 5 }} lainnya) &rarr;
+                                        </a>
+                                    @endif
                                 </div>
                                 <div class="pt-3 mt-3 border-t border-amber-200 text-[10px] text-amber-800">
                                     <b>Tindak Lanjut:</b> Dipertahankan, pelatihan penyegaran tugas teknis ABK.
@@ -524,7 +667,11 @@
                                             <h3 class="text-xs font-extrabold text-cyan-950 mt-1">Spesialis (Solid Performer)</h3>
                                             <p class="text-[10px] text-cyan-700 mt-0.5">Kinerja Tinggi & Potensi Rendah</p>
                                         </div>
-                                        <span class="px-2.5 py-1 rounded-full text-xs font-black bg-cyan-600 text-white shadow-2xs">{{ $b7['count'] }}</span>
+                                        @if($b7['count'] > 0)
+                                            <a href="{{ $rekapUrls[7] }}" title="Lihat seluruh ASN di Kotak VII" class="px-2.5 py-1 rounded-full text-xs font-black bg-cyan-600 hover:bg-cyan-700 text-white shadow-2xs transition">{{ $b7['count'] }}</a>
+                                        @else
+                                            <span class="px-2.5 py-1 rounded-full text-xs font-black bg-cyan-600 text-white shadow-2xs">{{ $b7['count'] }}</span>
+                                        @endif
                                     </div>
                                     <div class="mt-3 space-y-2 max-h-48 overflow-y-auto pr-1">
                                         @forelse($b7['items']->take(5) as $m)
@@ -540,6 +687,11 @@
                                             <p class="text-[11px] text-cyan-600 italic py-4 text-center">Tidak ada pegawai di kuadran ini</p>
                                         @endforelse
                                     </div>
+                                    @if($b7['count'] > 5)
+                                        <a href="{{ $rekapUrls[7] }}" class="mt-2 block text-center text-[11px] font-bold text-cyan-900 bg-cyan-100/80 hover:bg-cyan-200/80 border border-cyan-300 rounded-lg py-1.5 px-2 transition">
+                                            Lihat seluruh {{ $b7['count'] }} ASN di Kotak VII (+{{ $b7['count'] - 5 }} lainnya) &rarr;
+                                        </a>
+                                    @endif
                                 </div>
                                 <div class="pt-3 mt-3 border-t border-cyan-200 text-[10px] text-cyan-800">
                                     <b>Tindak Lanjut:</b> Dipertahankan pada posisinya saat ini, apresiasi kinerja.

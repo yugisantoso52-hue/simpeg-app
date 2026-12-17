@@ -154,13 +154,15 @@
 
                                     </label>
 
-                                    <input
-                                        type="text"
+                                    <select
                                         name="jenis_diklat"
-                                        value="{{ old('jenis_diklat') }}"
-                                        placeholder="Struktural / Teknis / Fungsional"
-
                                         class="w-full rounded-lg border @error('jenis_diklat') border-red-500 @else border-gray-300 @enderror focus:border-blue-500 focus:ring-blue-500">
+                                        @foreach(['Struktural', 'Fungsional', 'Teknis', 'Workshop', 'Seminar', 'Bimtek', 'Lainnya'] as $jenisOpt)
+                                            <option value="{{ $jenisOpt }}" @selected(old('jenis_diklat', 'Teknis') === $jenisOpt)>
+                                                {{ $jenisOpt }}
+                                            </option>
+                                        @endforeach
+                                    </select>
 
                                     @error('jenis_diklat')
 
@@ -200,6 +202,37 @@
 
                                         </p>
 
+                                    @enderror
+
+                                </div>
+
+                                {{-- Jumlah Jam Pelajaran (JP) --}}
+                                <div>
+
+                                    <label for="jumlah_jam" class="block mb-2 text-sm font-semibold text-gray-700">
+
+                                        Jumlah Jam Pelajaran (JP)
+
+                                    </label>
+
+                                    <input
+                                        id="jumlah_jam"
+                                        type="number"
+                                        name="jumlah_jam"
+                                        min="1"
+                                        max="1000"
+                                        value="{{ old('jumlah_jam') }}"
+                                        placeholder="Contoh: 20"
+                                        class="w-full rounded-lg border @error('jumlah_jam') border-red-500 @else border-gray-300 @enderror focus:border-blue-500 focus:ring-blue-500 font-mono">
+
+                                    <p class="mt-1 text-xs text-gray-500">
+                                        Diperlukan untuk penilaian pemenuhan hak 20 JP/tahun pada Matriks 9-Box Talenta ASN.
+                                    </p>
+
+                                    @error('jumlah_jam')
+                                        <p class="mt-1 text-sm text-red-600">
+                                            {{ $message }}
+                                        </p>
                                     @enderror
 
                                 </div>
@@ -369,7 +402,7 @@
 
                             <p class="mt-2 text-xs text-gray-500">
 
-                                Format: PDF, JPG, JPEG, PNG (maks. 2 MB)
+                                Format: PDF, JPG, JPEG, PNG (maks. 5 MB)
 
                             </p>
 
