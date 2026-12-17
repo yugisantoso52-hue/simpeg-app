@@ -17,8 +17,8 @@
                     <span>📖</span> {{ Auth::user()->pegawai_id ? 'Buku Cuti Saya' : 'Buku Kendali Cuti' }}
                 </a>
 
-                {{-- Khusus Admin & Pimpinan --}}
-                @if(Auth::user()->hasRole('admin'))
+                {{-- Khusus Admin & Pimpinan / Eksekutif --}}
+                @if(Auth::user()->hasRole(['admin', 'pimpinan']) || Auth::user()->canAccessExecutiveKepegawaianMenus())
                     <a href="{{ route('pengajuan-cuti.rekap-kuota') }}"
                        class="inline-flex items-center gap-1.5 rounded-lg border border-indigo-300 bg-indigo-50 px-3.5 py-2.5 text-xs font-semibold text-indigo-800 shadow-xs hover:bg-indigo-100 transition">
                         <span>📊</span> Rekap Kuota Pegawai

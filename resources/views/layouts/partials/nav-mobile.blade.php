@@ -354,7 +354,7 @@
                 <x-icon name="book-open" class="w-3.5 h-3.5 text-teal-600" />
                 <span>Buku Kendali Cuti Saya</span>
             </x-responsive-nav-link>
-            @if(Auth::user()->hasRole('admin'))
+            @if(Auth::user()->hasRole(['admin', 'pimpinan']) || Auth::user()->canAccessExecutiveKepegawaianMenus())
                 <x-responsive-nav-link :href="route('pengajuan-cuti.rekap-kuota')" :active="request()->routeIs('pengajuan-cuti.rekap-kuota*')" class="flex items-center gap-2 text-xs rounded-lg">
                     <x-icon name="table" class="w-3.5 h-3.5 text-indigo-600" />
                     <span>Rekap Kuota Cuti Pegawai (N, N-1, N-2)</span>

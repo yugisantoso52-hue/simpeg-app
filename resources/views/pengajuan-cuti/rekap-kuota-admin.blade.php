@@ -10,11 +10,14 @@
                 </p>
             </div>
 
+            @php $canEdit = $canEditKuota ?? Auth::user()->hasRole('admin'); @endphp
             <div class="flex items-center gap-2" x-data="{ openBulkInitModal: false, openExportMenu: false }">
-                <button type="button" @click="openBulkInitModal = true"
-                        class="inline-flex items-center gap-1.5 px-3.5 py-2 bg-amber-600 hover:bg-amber-700 text-white rounded-lg text-xs font-semibold shadow-xs transition">
-                    <span>⚡</span> Inisialisasi Kuota Massal ({{ $tahun }})
-                </button>
+                @if($canEdit)
+                    <button type="button" @click="openBulkInitModal = true"
+                            class="inline-flex items-center gap-1.5 px-3.5 py-2 bg-amber-600 hover:bg-amber-700 text-white rounded-lg text-xs font-semibold shadow-xs transition">
+                        <span>⚡</span> Inisialisasi Kuota Massal ({{ $tahun }})
+                    </button>
+                @endif
 
                 {{-- Dropdown Sub-Menu Ekspor Rekap PDF (Gabungan & Per Tabel I-IV) --}}
                 <div class="relative" @click.outside="openExportMenu = false" @keydown.escape.window="openExportMenu = false">
@@ -78,7 +81,8 @@
                     ← Kembali ke E-Cuti
                 </a>
 
-                {{-- Modal Bulk Init --}}
+                {{-- Modal Bulk Init (Khusus Admin) --}}
+                @if($canEdit)
                 <div x-show="openBulkInitModal" x-cloak
                      class="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/60 backdrop-blur-xs"
                      @keydown.escape.window="openBulkInitModal = false">
@@ -115,6 +119,7 @@
                         </form>
                     </div>
                 </div>
+                @endif
             </div>
         </div>
     </x-slot>

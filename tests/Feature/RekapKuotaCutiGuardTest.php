@@ -210,4 +210,62 @@ class RekapKuotaCutiGuardTest extends TestCase
             ->get(route('pengajuan-cuti.rekap-kuota.export-pdf', ['tahun' => 2026, 'filter' => 'tendik_pppk']));
         $pdfRes->assertOk();
     }
+
+    public function test_pimpinan_can_view_and_export_rekap_kuota_readonly_while_write_is_admin_only(): void
+    {
+        $pimpinanRole = Role::firstOrCreate(['name' => 'pimpinan'], ['display_name' => 'Pimpinan']);
+        $pegawaiRole  = Role::firstOrCreate(['name' => 'pegawai'], ['display_name' => 'Pegawai']);
+
+        $pimpinan = User::factory()->create(['role_id' => $pimpinanRole->id, 'must_change_password' => false]);
+        $pegawai  = User::factory()->create(['role_id' => $pegawaiRole->id, 'must_change_password' => false]);
+
+        $pns = Pegawai::create([
+            'nip'            => '198706222010121099',
+            'nama'           => 'Pegawai Uji Pimpinan',
+            'jenis_pegawai'  => 'PNS',
+            'status_asn'     => 'ASN',
+            'status_pegawai' => 'Aktif',
+        ]);
+
+        // 1. Pimpinan melihat menu Rekap Kuota di Dashboard/Navbar & halaman Index E-Cuti
+        $this->actingAs($pimpinan)
+            ->get(route('dashboard'))
+            ->assertOk()
+            ->assertSee('Rekap Kuota Cuti Pegawai (N, N-1, N-2)');
+
+        // 2. Pimpinan dapat membuka Rekap Kuota (read-only: tanpa tombol Inisialisasi Massal & tanpa ikon edit)
+        $this->actingAs($pimpinan)
+            ->get(route('pengajuan-cuti.rekap-kuota', ['tahun' => 2026]))
+            ->assertOk()
+            ->assertSee('Pegawai Uji Pimpinan')
+            ->assertSee('Ekspor Rekap PDF')
+            ->assertDontSee('Inisialisasi Kuota Massal')
+            ->assertDontSee('Koreksi Kuota N');
+
+        // 3. Pimpinan dapat mengekspor PDF (gabungan & per tabel)
+        $this->actingAs($pimpinan)
+            ->get(route('pengajuan-cuti.rekap-kuota.export-pdf', ['tahun' => 2026, 'filter' => 'tendik_pns']))
+            ->assertOk();
+
+        // 4. Pimpinan DITOLAK (403) pada aksi tulis (simpan & bulk-init tetap khusus Admin)
+        $this->actingAs($pimpinan)
+            ->post(route('pengajuan-cuti.rekap-kuota.simpan'), [
+                'pegawai_id'     => $pns->id,
+                'tahun'          => 2026,
+                'kuota_awal'     => 12,
+                'kuota_terpakai' => 2,
+            ])
+            ->assertForbidden();
+
+        $this->actingAs($pimpinan)
+            ->post(route('pengajuan-cuti.rekap-kuota.bulk-init'), [
+                'tahun'      => 2026,
+                'kuota_awal' => 12,
+            ])
+            ->assertForbidden();
+
+        // 5. Pegawai biasa tetap DITOLAK (403) membuka Rekap Kuota & Export PDF
+        $this->actingAs($pegawai)->get(route('pengajuan-cuti.rekap-kuota'))->assertForbidden();
+        $this->actingAs($pegawai)->get(route('pengajuan-cuti.rekap-kuota.export-pdf'))->assertForbidden();
+    }
 }

@@ -371,7 +371,7 @@
             <x-icon name="book-open" class="w-4 h-4 text-teal-600 shrink-0" />
             <span>Buku Kendali Cuti Saya</span>
         </x-dropdown-link>
-        @if(Auth::user()->hasRole('admin'))
+        @if(Auth::user()->hasRole(['admin', 'pimpinan']) || Auth::user()->canAccessExecutiveKepegawaianMenus())
             <x-dropdown-link :href="route('pengajuan-cuti.rekap-kuota')" class="flex items-center gap-2 {{ request()->routeIs('pengajuan-cuti.rekap-kuota*') ? 'bg-indigo-50 text-indigo-700 font-semibold' : '' }}">
                 <x-icon name="table" class="w-4 h-4 text-indigo-600 shrink-0" />
                 <span>Rekap Kuota Cuti Pegawai (N, N-1, N-2)</span>

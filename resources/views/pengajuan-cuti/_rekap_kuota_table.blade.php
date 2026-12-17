@@ -2,6 +2,7 @@
     'items',
     'tahun',
     'filterKey' => null,
+    'canEditKuota' => null,
     'sectionTitle',
     'sectionSubtitle' => '',
     'icon' => '👥',
@@ -10,6 +11,7 @@
 ])
 
 @php
+    $canEditRow = $canEditKuota ?? Auth::user()->hasRole('admin');
     $theme = match ($accent) {
         'purple'  => ['bar' => 'bg-purple-50 border-purple-600', 'title' => 'text-purple-900', 'badge' => 'bg-purple-600 text-white', 'sub' => 'text-purple-700'],
         'emerald' => ['bar' => 'bg-emerald-50 border-emerald-600', 'title' => 'text-emerald-900', 'badge' => 'bg-emerald-600 text-white', 'sub' => 'text-emerald-700'],
@@ -115,9 +117,11 @@
                                 @else
                                     <span class="text-slate-300">-</span>
                                 @endif
-                                <button type="button" title="Koreksi Kuota N-2"
-                                        @click="openEdit({{ $p->id }}, {{ \Illuminate\Support\Js::from($p->nama_lengkap ?? $p->nama) }}, {{ $tahun - 2 }}, {{ $recN2?->kuota_awal ?? 12 }}, {{ $recN2?->kuota_terpakai ?? 0 }}, {{ \Illuminate\Support\Js::from($recN2?->catatan_penyesuaian ?? '') }})"
-                                        class="text-[9px] text-gray-300 hover:text-blue-600">✏️</button>
+                                @if($canEditRow)
+                                    <button type="button" title="Koreksi Kuota N-2"
+                                            @click="openEdit({{ $p->id }}, {{ \Illuminate\Support\Js::from($p->nama_lengkap ?? $p->nama) }}, {{ $tahun - 2 }}, {{ $recN2?->kuota_awal ?? 12 }}, {{ $recN2?->kuota_terpakai ?? 0 }}, {{ \Illuminate\Support\Js::from($recN2?->catatan_penyesuaian ?? '') }})"
+                                            class="text-[9px] text-gray-300 hover:text-blue-600">✏️</button>
+                                @endif
                             </div>
                         </td>
                         {{-- N-1 --}}
@@ -128,9 +132,11 @@
                                 @else
                                     <span class="text-slate-300">-</span>
                                 @endif
-                                <button type="button" title="Koreksi Kuota N-1"
-                                        @click="openEdit({{ $p->id }}, {{ \Illuminate\Support\Js::from($p->nama_lengkap ?? $p->nama) }}, {{ $tahun - 1 }}, {{ $recN1?->kuota_awal ?? 12 }}, {{ $recN1?->kuota_terpakai ?? 0 }}, {{ \Illuminate\Support\Js::from($recN1?->catatan_penyesuaian ?? '') }})"
-                                        class="text-[9px] text-gray-300 hover:text-amber-600">✏️</button>
+                                @if($canEditRow)
+                                    <button type="button" title="Koreksi Kuota N-1"
+                                            @click="openEdit({{ $p->id }}, {{ \Illuminate\Support\Js::from($p->nama_lengkap ?? $p->nama) }}, {{ $tahun - 1 }}, {{ $recN1?->kuota_awal ?? 12 }}, {{ $recN1?->kuota_terpakai ?? 0 }}, {{ \Illuminate\Support\Js::from($recN1?->catatan_penyesuaian ?? '') }})"
+                                            class="text-[9px] text-gray-300 hover:text-amber-600">✏️</button>
+                                @endif
                             </div>
                         </td>
                         {{-- N (Terpakai) --}}
@@ -141,9 +147,11 @@
                                 @else
                                     <span class="text-slate-300">-</span>
                                 @endif
-                                <button type="button" title="Koreksi Kuota N"
-                                        @click="openEdit({{ $p->id }}, {{ \Illuminate\Support\Js::from($p->nama_lengkap ?? $p->nama) }}, {{ $tahun }}, {{ $recN?->kuota_awal ?? 12 }}, {{ $recN?->kuota_terpakai ?? 0 }}, {{ \Illuminate\Support\Js::from($recN?->catatan_penyesuaian ?? '') }})"
-                                        class="text-[9px] text-gray-300 hover:text-emerald-600">✏️</button>
+                                @if($canEditRow)
+                                    <button type="button" title="Koreksi Kuota N"
+                                            @click="openEdit({{ $p->id }}, {{ \Illuminate\Support\Js::from($p->nama_lengkap ?? $p->nama) }}, {{ $tahun }}, {{ $recN?->kuota_awal ?? 12 }}, {{ $recN?->kuota_terpakai ?? 0 }}, {{ \Illuminate\Support\Js::from($recN?->catatan_penyesuaian ?? '') }})"
+                                            class="text-[9px] text-gray-300 hover:text-emerald-600">✏️</button>
+                                @endif
                             </div>
                         </td>
                         {{-- Sisa N --}}

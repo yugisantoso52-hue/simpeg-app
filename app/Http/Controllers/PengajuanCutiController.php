@@ -752,9 +752,11 @@ class PengajuanCutiController extends Controller
     public function rekapKuotaAdmin(Request $request)
     {
         $user = $request->user();
-        if (!$user->hasRole('admin')) {
-            abort(403, 'Hanya Administrator Kepegawaian yang berhak mengelola rekap kuota cuti.');
+        if (!$user->hasRole(['admin', 'pimpinan']) && !$user->canAccessExecutiveKepegawaianMenus()) {
+            abort(403, 'Hanya Administrator Kepegawaian & Pimpinan yang berhak mengakses rekap kuota cuti.');
         }
+
+        $canEditKuota = $user->hasRole('admin');
 
         $tahun = (int) $request->input('tahun', now()->year);
         $search = trim((string) $request->input('search', ''));
@@ -830,7 +832,7 @@ class PengajuanCutiController extends Controller
         return view('pengajuan-cuti.rekap-kuota-admin', compact(
             'dosenPnsList', 'dosenPppkList', 'tendikPnsList', 'tendikPppkList',
             'statistics', 'unitKerjaList', 'tahun', 'search', 'unitKerjaId',
-            'jenisPegawai', 'statusAsn', 'filter'
+            'jenisPegawai', 'statusAsn', 'filter', 'canEditKuota'
         ));
     }
 
@@ -943,7 +945,7 @@ class PengajuanCutiController extends Controller
     public function exportRekapPdf(Request $request)
     {
         $user = $request->user();
-        if (!$user->hasRole(['admin', 'pimpinan'])) {
+        if (!$user->hasRole(['admin', 'pimpinan']) && !$user->canAccessExecutiveKepegawaianMenus()) {
             abort(403, 'Akses ditolak.');
         }
 
