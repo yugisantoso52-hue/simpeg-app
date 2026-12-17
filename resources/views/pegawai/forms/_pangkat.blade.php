@@ -1,6 +1,13 @@
-<div x-show="kategori !== 'phl'" class="mt-6 border-t pt-6 space-y-4">
+@php
+    $pangkatGolonganList = $golonganPns ?? ($golongan ?? collect())->filter(fn ($g) => !method_exists($g, 'isPppk') || !$g->isPppk());
+@endphp
+<div id="section-pangkat" x-show="isPns" x-cloak class="mt-6 border-t pt-6 space-y-4">
+    <fieldset x-bind:disabled="!isPns" class="space-y-4 border-0 p-0 m-0 min-w-0">
     <div class="flex justify-between items-center">
-        <h3 class="text-lg font-semibold text-gray-800">Riwayat Pangkat/Golongan</h3>
+        <div>
+            <h3 class="text-lg font-semibold text-gray-800">Riwayat Pangkat/Golongan (PNS)</h3>
+            <p class="text-xs text-gray-500">Khusus PNS (Golongan Ruang I/a s.d. IV/e). Tidak berlaku untuk PPPK maupun Non-ASN.</p>
+        </div>
         <button type="button" id="add-pangkat-btn" class="bg-blue-600 hover:bg-blue-700 text-white text-xs font-semibold px-3 py-1.5 rounded-lg shadow-sm transition">
             + Tambah Riwayat Pangkat
         </button>
@@ -29,7 +36,7 @@
                         <td class="px-3 py-2">
                             <select name="riwayat_pangkat[{{ $index }}][golongan_id]" class="w-full border rounded px-2 py-1 text-xs">
                                 <option value="">-- Pilih Golongan --</option>
-                                @foreach($golongan as $g)
+                                @foreach($pangkatGolonganList as $g)
                                     <option value="{{ $g->id }}" @selected($rp->golongan_id == $g->id)>{{ $g->nama_golongan }} - {{ $g->nama_pangkat }}</option>
                                 @endforeach
                             </select>
@@ -66,7 +73,7 @@
                         <td class="px-3 py-2">
                             <select name="riwayat_pangkat[0][golongan_id]" class="w-full border rounded px-2 py-1 text-xs">
                                 <option value="">-- Pilih Golongan --</option>
-                                @foreach($golongan as $g)
+                                @foreach($pangkatGolonganList as $g)
                                     <option value="{{ $g->id }}">{{ $g->nama_golongan }} - {{ $g->nama_pangkat }}</option>
                                 @endforeach
                             </select>
@@ -97,13 +104,14 @@
             </tbody>
         </table>
     </div>
+    </fieldset>
 </div>
 
 <script>
 document.addEventListener('DOMContentLoaded', function () {
     const tbody = document.getElementById('pangkat-tbody');
     const addBtn = document.getElementById('add-pangkat-btn');
-    const golonganOptions = `@foreach($golongan as $g)<option value="{{ $g->id }}">{{ $g->nama_golongan }} - {{ $g->nama_pangkat }}</option>@endforeach`;
+    const golonganOptions = `@foreach($pangkatGolonganList as $g)<option value="{{ $g->id }}">{{ $g->nama_golongan }} - {{ $g->nama_pangkat }}</option>@endforeach`;
 
     if (addBtn && tbody) {
         addBtn.addEventListener('click', function () {

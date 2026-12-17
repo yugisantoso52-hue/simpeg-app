@@ -4,7 +4,7 @@
     $oldPenugasan = old('penugasan');
 @endphp
 
-<div class="mt-6 border-t pt-6 space-y-4">
+<div id="section-penugasan" class="mt-6 border-t pt-6 space-y-4">
     <div>
         <h3 class="text-lg font-semibold text-gray-800">Penugasan &amp; Keanggotaan Unit</h3>
         <p class="text-xs text-gray-500">
@@ -17,7 +17,14 @@
 
     <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
         @foreach(\App\Models\KelompokPenugasan::KATEGORI as $kat => $judul)
-            <div class="rounded-xl border border-gray-200 bg-white p-3">
+            @php
+                $itemsKat = $kelompokList[$kat] ?? collect();
+                $hasCheckedInKat = $itemsKat->contains(function ($kel) use ($oldPenugasan, $penugasanSaatIni) {
+                    return is_array($oldPenugasan) ? isset($oldPenugasan[$kel->id]) : $penugasanSaatIni->has($kel->id);
+                });
+                $isDosenOnlyKat = in_array($kat, ['senat', 'kjfd'], true);
+            @endphp
+            <div x-show="{{ $isDosenOnlyKat ? ($hasCheckedInKat ? 'true' : 'isDosen') : 'true' }}" x-cloak class="rounded-xl border border-gray-200 bg-white p-3">
                 <div class="text-xs font-bold text-gray-700 uppercase tracking-wide mb-2">{{ $judul }}</div>
                 <div class="space-y-1.5">
                     @foreach(($kelompokList[$kat] ?? collect()) as $kel)

@@ -98,7 +98,9 @@ class GajiService
      */
     public static function hitungGajiPegawai($pegawai, int $mkg): int
     {
-        $isPppk = str_contains(strtoupper($pegawai->jenis_pegawai ?? ''), 'PPPK');
+        $isPppk = $pegawai instanceof Pegawai
+            ? $pegawai->isPppk()
+            : (str_contains(strtoupper((string) ($pegawai->jenis_pegawai ?? '')), 'PPPK') || strtoupper((string) ($pegawai->status_asn ?? '')) === 'PPPK');
         $namaGolongan = $pegawai->golongan->nama_golongan ?? ($isPppk ? 'IX' : 'III/c');
 
         if ($isPppk) {
@@ -136,8 +138,8 @@ class GajiService
 
         $clean = strtoupper(trim(str_replace(['\\', ' '], ['/', ''], $input)));
         // Hapus keterangan pangkat jika ada
-        if (preg_match('/(I{1,3}|IV)\/[A-E]/', $clean, $matches)) {
-            return strtolower($matches[0]); // misal: III/c
+        if (preg_match('/(I{1,3}|IV)\/([A-E])/', $clean, $matches)) {
+            return $matches[1] . '/' . strtolower($matches[2]); // misal: III/c
         }
 
         return $clean;

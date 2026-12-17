@@ -23,26 +23,59 @@ class UpsertDataDiriPegawaiAction
      */
     public function execute(array $data, ?Pegawai $pegawai = null): Pegawai
     {
-        // 1. Sanitasi NIP (hanya angka)
-        if (!empty($data['nip'])) {
-            $data['nip'] = preg_replace('/[^0-9]/', '', (string)$data['nip']);
+        // 1. Sanitasi NIP (pertahankan prefix PHL-/ULP- untuk Non-ASN, digit saja untuk ASN)
+        if (array_key_exists('nip', $data) && $data['nip'] !== null && $data['nip'] !== '') {
+            $data['nip'] = Pegawai::sanitizeNip((string) $data['nip']);
         }
 
-        // 2. Kalkulasi KGB, KP, dan Satyalancana (pertahankan nilai lama jika partial update)
+        // Probe status efektif untuk kalkulasi tanggal karir yang sesuai kategori
+        $probe = new Pegawai(array_merge(
+            $pegawai ? $pegawai->only(['nip', 'jenis_pegawai', 'status_asn']) : [],
+            array_intersect_key($data, array_flip(['nip', 'jenis_pegawai', 'status_asn']))
+        ));
+        $isAsn = $probe->isAsn();
+        $isPns = $probe->isPns();
+
+        // 2. Kalkulasi KGB (ASN saja), KP (PNS saja), dan Satyalancana (PNS saja)
         $tmtKgb     = array_key_exists('tmt_kgb_terakhir', $data) ? $data['tmt_kgb_terakhir'] : $pegawai?->tmt_kgb_terakhir;
         $tmtPangkat = array_key_exists('tmt_pangkat_terakhir', $data) ? $data['tmt_pangkat_terakhir'] : $pegawai?->tmt_pangkat_terakhir;
-        $tmtPertama = array_key_exists('tmt_sk_pertama', $data) ? $data['tmt_sk_pertama'] : $pegawai?->tmt_sk_pertama;
+        $tmtPertama = array_key_exists('tmt_sk_pertama', $data)
+            ? $data['tmt_sk_pertama']
+            : ($pegawai?->tmt_sk_pertama ?? ($data['tanggal_masuk'] ?? $pegawai?->tanggal_masuk));
 
-        $data['kgb_berikutnya'] = $this->generateKGB($tmtKgb);
-        $data['kp_berikutnya']  = $this->generateKP($tmtPangkat);
+        $data['kgb_berikutnya'] = $isAsn ? $this->generateKGB($tmtKgb) : null;
+        $data['kp_berikutnya']  = $isPns ? $this->generateKP($tmtPangkat) : null;
 
-        $satyalancana = $this->generateSatyalancana($tmtPertama);
-        $data['satyalancana_terakhir']   = $satyalancana['terakhir'] ?? $pegawai?->satyalancana_terakhir;
-        $data['satyalancana_berikutnya'] = $satyalancana['berikutnya'] ?? $pegawai?->satyalancana_berikutnya;
+        if ($isPns) {
+            $satyalancana = $this->generateSatyalancana($tmtPertama);
+            $data['satyalancana_terakhir']   = $satyalancana['terakhir'] ?? $pegawai?->satyalancana_terakhir;
+            $data['satyalancana_berikutnya'] = $satyalancana['berikutnya'] ?? $pegawai?->satyalancana_berikutnya;
+        } else {
+            $data['satyalancana_terakhir']   = null;
+            $data['satyalancana_berikutnya'] = null;
+        }
+
+        // Hitung ulang tanggal_pensiun untuk ASN bila tanggal_lahir & BUP tersedia
+        if ($isAsn) {
+            $tglLahir = array_key_exists('tanggal_lahir', $data) ? $data['tanggal_lahir'] : $pegawai?->tanggal_lahir;
+            $bup      = array_key_exists('batas_usia_pensiun', $data) ? $data['batas_usia_pensiun'] : $pegawai?->batas_usia_pensiun;
+            if (!array_key_exists('tanggal_pensiun', $data) || empty($data['tanggal_pensiun'])) {
+                if (!empty($tglLahir) && !empty($bup)) {
+                    $data['tanggal_pensiun'] = Carbon::parse($tglLahir)->addYears((int) $bup)->format('Y-m-d');
+                }
+            }
+        } else {
+            $data['tanggal_pensiun'] = null;
+        }
 
         // 3. Default values
         $data['jumlah_anak']    = $data['jumlah_anak'] ?? ($pegawai?->jumlah_anak ?? 0);
         $data['status_pegawai'] = $data['status_pegawai'] ?? ($pegawai?->status_pegawai ?? 'Aktif');
+        $data['mkg_tahun']      = !$isAsn ? 0 : (int) ($data['mkg_tahun'] ?? ($pegawai?->mkg_tahun ?? 0));
+        $data['mkg_bulan']      = !$isAsn ? 0 : (int) ($data['mkg_bulan'] ?? ($pegawai?->mkg_bulan ?? 0));
+        if (array_key_exists('angka_kredit', $data) && $data['angka_kredit'] === null) {
+            $data['angka_kredit'] = 0;
+        }
 
         $filteredData = $this->filterPegawaiColumns($data);
 

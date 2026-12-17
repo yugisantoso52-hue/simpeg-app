@@ -85,24 +85,29 @@ class SyncPegawaiUsers extends Command
         $summary = [];
 
         foreach ($pegawais as $pegawai) {
-            $originalNip = $pegawai->nip;
-            $cleanedNip = preg_replace('/[^0-9]/', '', $originalNip);
+            $originalNip = $pegawai->getRawOriginal('nip') ?? $pegawai->nip;
+            $cleanedNip = (string) Pegawai::sanitizeNip((string) $originalNip);
 
-            // 1. Sanitasi NIP
+            // 1. Sanitasi NIP (pertahankan prefix PHL-/ULP- untuk Non-ASN)
             if ($originalNip !== $cleanedNip) {
                 $pegawai->nip = $cleanedNip;
                 $pegawai->save();
                 $cleanedCount++;
             }
 
-            // 2. Tentukan password default: Password
+            // Akun login untuk Non-ASN (PHL/ULP) bersifat opsional via Admin; lewati sinkronisasi otomatis kecuali sudah punya akun
+            $existingLinkedUser = User::where('pegawai_id', $pegawai->id)->first();
+            if ($pegawai->isNonAsn() && !$existingLinkedUser) {
+                continue;
+            }
+
+            // 2. Tentukan password default: Password & email default unik
             $defaultPassword = 'Password';
-            $emailTemp = $cleanedNip . '@staff.unri.ac.id';
+            $emailTemp = \App\Actions\Pegawai\SyncAkunUserPegawaiAction::generateDefaultEmail($pegawai);
 
             // 3. Sinkronisasi User
-            $user = User::where('pegawai_id', $pegawai->id)
-                ->orWhere('email', $emailTemp)
-                ->first();
+            $user = $existingLinkedUser
+                ?? User::where('email', $emailTemp)->first();
 
             if ($user) {
                 // Update user yang sudah ada

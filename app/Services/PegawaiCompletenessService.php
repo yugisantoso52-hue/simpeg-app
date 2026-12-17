@@ -11,7 +11,7 @@ class PegawaiCompletenessService
     /**
      * Cache key untuk kelengkapan fakultas
      */
-    public const CACHE_KEY = 'faculty_completeness_v3';
+    public const CACHE_KEY = 'faculty_completeness_v4';
 
     /**
      * Membersihkan cache kelengkapan data
@@ -21,6 +21,7 @@ class PegawaiCompletenessService
         Cache::forget(self::CACHE_KEY);
         Cache::forget('faculty_completeness_data');
         Cache::forget('faculty_completeness_v2');
+        Cache::forget('faculty_completeness_v3');
     }
     /**
      * Menghitung Persentase Kelengkapan Data Profil Pegawai (0% - 100%)
@@ -43,6 +44,11 @@ class PegawaiCompletenessService
         $earnedPoints = 0;
         $totalPoints = 100;
 
+        $isPns    = $p->isPns();
+        $isPppk   = $p->isPppk();
+        $isNonAsn = $p->isNonAsn();
+        $isDosen  = $p->isDosen();
+
         // ==========================================
         // KATEGORI 1: IDENTITAS & KONTAK (BOBOT: 20%)
         // ==========================================
@@ -58,9 +64,10 @@ class PegawaiCompletenessService
         if ($hasFoto) $earnedPoints += 5;
 
         $hasNip = !empty($p->nip) && $p->nip !== '-';
+        $nipItemLabel = $isPppk ? 'Nomor Induk PPPK (NI PPPK)' : ($isNonAsn ? 'Kode Pegawai PHL / ULP' : 'Nomor NIP / NIDN / NUPTK / ID');
         $items[] = [
             'category' => 'Identitas & Kontak',
-            'label'    => 'Nomor NIP / NIDN / NUPTK / ID',
+            'label'    => $nipItemLabel,
             'points'   => 5,
             'is_complete' => $hasNip,
             'action_label' => 'Isi Identitas',
@@ -115,10 +122,10 @@ class PegawaiCompletenessService
         ];
         if ($hasUnit) $earnedPoints += 6;
 
-        $hasGolongan = !empty($p->golongan_id) || str_contains(strtolower((string)$p->jenis_pegawai), 'phl');
+        $hasGolongan = !empty($p->golongan_id) || $isNonAsn;
         $items[] = [
             'category' => 'Kepegawaian',
-            'label'    => 'Pangkat / Golongan',
+            'label'    => $isPppk ? 'Golongan PPPK' : 'Pangkat / Golongan',
             'points'   => 6,
             'is_complete' => $hasGolongan,
             'action_label' => 'Set Golongan',
@@ -130,9 +137,12 @@ class PegawaiCompletenessService
         // KATEGORI 3: DOKUMEN ARSIP & SK (BOBOT: 30%)
         // ==========================================
         $hasSkPertama = !empty($p->file_sk_pertama);
+        $skPertamaLabel = $isPppk
+            ? 'Upload PDF SK Pengangkatan PPPK'
+            : ($isNonAsn ? 'Upload PDF SK Kontrak Awal' : 'Upload PDF SK Pertama (CPNS)');
         $items[] = [
             'category' => 'Berkas Digital',
-            'label'    => 'Upload PDF SK Pertama (CPNS/Kontrak)',
+            'label'    => $skPertamaLabel,
             'points'   => 6,
             'is_complete' => $hasSkPertama,
             'action_label' => 'Upload SK Pertama',
@@ -140,7 +150,7 @@ class PegawaiCompletenessService
         ];
         if ($hasSkPertama) $earnedPoints += 6;
 
-        $hasSkPangkat = !empty($p->file_sk_pangkat_terakhir) || str_contains(strtolower((string)$p->jenis_pegawai), 'phl');
+        $hasSkPangkat = !empty($p->file_sk_pangkat_terakhir) || !$isPns;
         $items[] = [
             'category' => 'Berkas Digital',
             'label'    => 'Upload PDF SK Pangkat Terakhir',
@@ -151,7 +161,7 @@ class PegawaiCompletenessService
         ];
         if ($hasSkPangkat) $earnedPoints += 6;
 
-        $hasSkKgb = !empty($p->file_sk_kgb_terakhir) || str_contains(strtolower((string)$p->jenis_pegawai), 'phl');
+        $hasSkKgb = !empty($p->file_sk_kgb_terakhir) || $isNonAsn;
         $items[] = [
             'category' => 'Berkas Digital',
             'label'    => 'Upload PDF SK KGB Terakhir',
@@ -162,7 +172,7 @@ class PegawaiCompletenessService
         ];
         if ($hasSkKgb) $earnedPoints += 6;
 
-        $hasKarpeg = !empty($p->file_karpeg);
+        $hasKarpeg = !empty($p->file_karpeg) || !$isPns;
         $items[] = [
             'category' => 'Berkas Digital',
             'label'    => 'Upload Fotocopy / Scan KARPEG',
@@ -173,7 +183,7 @@ class PegawaiCompletenessService
         ];
         if ($hasKarpeg) $earnedPoints += 6;
 
-        $hasPak = !empty($p->file_pak) || !str_contains(strtolower((string)$p->jenis_pegawai), 'dosen');
+        $hasPak = !empty($p->file_pak) || !$isDosen;
         $items[] = [
             'category' => 'Berkas Digital',
             'label'    => 'Upload PDF Dokumen SK PAK / Dupak',
@@ -212,7 +222,7 @@ class PegawaiCompletenessService
         // ==========================================
         // KATEGORI 5: RIWAYAT SKP & LEGALITAS (BOBOT: 15%)
         // ==========================================
-        $hasSkp = isset($p->riwayatSkp) ? $p->riwayatSkp->count() > 0 : false;
+        $hasSkp = (isset($p->riwayatSkp) ? $p->riwayatSkp->count() > 0 : false) || $isNonAsn;
         $items[] = [
             'category' => 'Kinerja & SKP',
             'label'    => 'Minimal 1 Riwayat Nilai SKP',
@@ -224,7 +234,7 @@ class PegawaiCompletenessService
         if ($hasSkp) $earnedPoints += 10;
 
         $hasStr = isset($p->riwayatStrSip) ? $p->riwayatStrSip->count() > 0 : false;
-        $isDosenOrKlinis = str_contains(strtolower((string)$p->jenis_pegawai), 'dosen') || str_contains(strtolower((string)$p->jabatan?->nama_jabatan), 'perawat');
+        $isDosenOrKlinis = $isDosen || str_contains(strtolower((string)$p->jabatan?->nama_jabatan), 'perawat');
         $hasStrOrNotNeeded = $hasStr || !$isDosenOrKlinis;
         $items[] = [
             'category' => 'Kinerja & SKP',

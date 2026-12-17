@@ -47,6 +47,15 @@
                 <div class="grid grid-cols-1 md:grid-cols-3 gap-8">
                     
                     {{-- Side Profil (Foto & Ringkasan Utama) --}}
+                    @php
+                        $isDosen = $pegawai->isDosen();
+                        $isPns = $pegawai->isPns();
+                        $isPppk = $pegawai->isPppk();
+                        $isAsn = $pegawai->isAsn();
+                        $isNonAsn = $pegawai->isNonAsn();
+                        $nipLabel = $isPppk ? 'NI PPPK' : ($isNonAsn ? ($pegawai->profil_kategori === 'ulp' ? 'Kode ULP' : 'Kode PHL') : 'NIP');
+                        $nipLongLabel = $isPppk ? 'NI PPPK (Nomor Induk PPPK)' : ($isNonAsn ? 'Kode Pegawai Non-ASN' : 'NIP (Nomor Induk Pegawai)');
+                    @endphp
                     <div class="flex flex-col items-center md:border-r border-gray-100 pb-6 md:pb-0 md:pr-6">
                         <img src="{{ $pegawai->foto_url ?? asset('images/default-avatar.png') }}" 
                              alt="Foto Profil"
@@ -56,17 +65,15 @@
                             <h3 class="text-lg font-bold text-gray-900 leading-snug">
                                 {{ $pegawai->nama_lengkap }}
                             </h3>
-                            <p class="text-sm text-gray-500 font-mono mt-1">NIP: {{ $pegawai->nip ?? '-' }}</p>
+                            <p class="text-sm text-gray-500 font-mono mt-1">{{ $nipLabel }}: {{ $pegawai->nip ?? '-' }}</p>
 
                             <div class="mt-3 flex items-center justify-center gap-2 flex-wrap">
                                 <span class="px-2.5 py-0.5 rounded-full text-xs font-semibold {{ ($pegawai->status_pegawai ?? 'Aktif') == 'Aktif' ? 'bg-green-100 text-green-800' : 'bg-red-100 text-red-800' }}">
                                     {{ $pegawai->status_pegawai ?? 'Aktif' }}
                                 </span>
-                                @if(!empty($pegawai->jenis_pegawai))
-                                    <span class="px-2.5 py-0.5 rounded-full text-xs font-semibold bg-blue-100 text-blue-800">
-                                        {{ $pegawai->jenis_pegawai }}
-                                    </span>
-                                @endif
+                                <span class="px-2.5 py-0.5 rounded-full text-xs font-semibold bg-blue-100 text-blue-800">
+                                    {{ $pegawai->profil_label }}
+                                </span>
                             </div>
                         </div>
 
@@ -112,7 +119,11 @@
                                         </button>
                                     </form>
                                 @else
-                                    <p class="text-[11px] text-slate-500 italic">Akun login belum dibuatkan untuk pegawai ini (akan dibuat otomatis saat pegawai pertama kali login).</p>
+                                    @if($isAsn)
+                                        <p class="text-[11px] text-slate-500 italic">Akun login belum dibuatkan untuk pegawai ini (akan dibuat otomatis saat pegawai ASN pertama kali login).</p>
+                                    @else
+                                        <p class="text-[11px] text-slate-500 italic">Pegawai Non-ASN belum memiliki akun login (dapat dibuat dari halaman Edit Pegawai bila diperlukan).</p>
+                                    @endif
                                 @endif
                             </div>
                         @endif
@@ -129,7 +140,7 @@
                             <table class="w-full text-sm text-gray-600">
                                 <tbody>
                                     <tr class="border-b border-gray-50">
-                                        <td class="py-1.5 font-medium text-gray-500 w-48">NIP (Nomor Induk Pegawai)</td>
+                                        <td class="py-1.5 font-medium text-gray-500 w-48">{{ $nipLongLabel }}</td>
                                         <td class="py-1.5 text-gray-900 font-mono">{{ $pegawai->nip ?? '-' }}</td>
                                     </tr>
                                     <tr class="border-b border-gray-50">
@@ -328,8 +339,9 @@
                                              @endif
                                          </td>
                                      </tr>
+                                     @if($isAsn || !empty($pegawai->golongan_id) || !empty($pegawai->getRawOriginal('golongan')))
                                      <tr class="border-b border-gray-50">
-                                         <td class="py-1.5 font-medium text-gray-500">Golongan / Pangkat</td>
+                                         <td class="py-1.5 font-medium text-gray-500">{{ $isPppk ? 'Golongan PPPK' : 'Golongan / Pangkat' }}</td>
                                          <td class="py-1.5 text-gray-900">
                                              {{ $pegawai->golongan?->nama_golongan ?? $pegawai->golongan ?? '-' }}
                                              @if(!empty($pegawai->golongan?->nama_pangkat))
@@ -337,6 +349,8 @@
                                              @endif
                                          </td>
                                      </tr>
+                                     @endif
+                                     @if($isAsn || !empty($pegawai->jenis_jabatan))
                                      <tr class="border-b border-gray-50">
                                          <td class="py-1.5 font-medium text-gray-500">Jenis Jabatan</td>
                                          <td class="py-1.5 text-gray-900">
@@ -349,6 +363,8 @@
                                              @endif
                                          </td>
                                      </tr>
+                                     @endif
+                                     @if($isDosen || ((float) ($pegawai->angka_kredit ?? 0) > 0) || !empty($pegawai->nomor_pak) || (!empty($pegawai->file_pak) && $pegawai->file_pak !== '-'))
                                      <tr class="border-b border-gray-50">
                                          <td class="py-1.5 font-medium text-gray-500">Penilaian Angka Kredit (PAK)</td>
                                          <td class="py-1.5 text-gray-900">
@@ -366,18 +382,20 @@
                                              @endif
                                          </td>
                                      </tr>
+                                     @endif
                                      <tr class="border-b border-gray-50">
                                          <td class="py-1.5 font-medium text-gray-500">Jenis Pegawai</td>
                                          <td class="py-1.5 text-gray-900 font-semibold">{{ $pegawai->jenis_pegawai ?? '-' }}</td>
                                      </tr>
                                      <tr class="border-b border-gray-50">
-                                         <td class="py-1.5 font-medium text-gray-500">Status ASN</td>
-                                         <td class="py-1.5 text-gray-900">{{ $pegawai->status_asn ?? '-' }}</td>
+                                         <td class="py-1.5 font-medium text-gray-500">Status ASN / Kepegawaian</td>
+                                         <td class="py-1.5 text-gray-900">{{ $pegawai->status_asn_standar ?? ($pegawai->status_asn ?? '-') }}</td>
                                      </tr>
                                      <tr class="border-b border-gray-50">
                                          <td class="py-1.5 font-medium text-gray-500">Pendidikan Terakhir</td>
                                          <td class="py-1.5 text-gray-900">{{ $pegawai->pendidikan_terakhir ?? '-' }}</td>
                                      </tr>
+                                     @if($isAsn || ((int) ($pegawai->mkg_tahun ?? 0) > 0) || ((int) ($pegawai->mkg_bulan ?? 0) > 0))
                                      <tr class="border-b border-gray-50">
                                          <td class="py-1.5 font-medium text-gray-500">MKG (Masa Kerja Golongan) Tahun</td>
                                          <td class="py-1.5 text-gray-900 font-mono">{{ $pegawai->mkg_tahun ?? 0 }} Tahun</td>
@@ -386,6 +404,7 @@
                                          <td class="py-1.5 font-medium text-gray-500">MKG (Masa Kerja Golongan) Bulan</td>
                                          <td class="py-1.5 text-gray-900 font-mono">{{ $pegawai->mkg_bulan ?? 0 }} Bulan</td>
                                      </tr>
+                                     @endif
                                  </tbody>
                             </table>
                         </div>
@@ -397,6 +416,7 @@
                             <h4 class="text-xs font-bold uppercase text-blue-600 tracking-wider mb-2 border-b pb-1">5. Administrasi Kepegawaian & Legalitas</h4>
                             <table class="w-full text-sm text-gray-600">
                                 <tbody>
+                                    @if($isPns || !empty($pegawai->karpeg_karis_karsu) || (!empty($pegawai->file_karpeg) && $pegawai->file_karpeg !== '-'))
                                     <tr class="border-b border-gray-50">
                                         <td class="py-1.5 font-medium text-gray-500 w-48">KARPEG / KARIS / KARSU</td>
                                         <td class="py-1.5 text-gray-900 font-mono">
@@ -408,10 +428,14 @@
                                             @endif
                                         </td>
                                     </tr>
+                                    @endif
+                                    @if($isDosen || !empty($pegawai->nidn_nuptk))
                                     <tr class="border-b border-gray-50">
-                                        <td class="py-1.5 font-medium text-gray-500">NIDN / NUPTK</td>
+                                        <td class="py-1.5 font-medium text-gray-500 w-48">NIDN / NUPTK</td>
                                         <td class="py-1.5 text-gray-900 font-mono">{{ $pegawai->nidn_nuptk ?? '-' }}</td>
                                     </tr>
+                                    @endif
+                                    @if($isDosen || !empty($pegawai->nomor_str))
                                     <tr class="border-b border-gray-50">
                                         <td class="py-1.5 font-medium text-gray-500">Surat Tanda Registrasi (STR)</td>
                                         <td class="py-1.5 text-gray-900">
@@ -430,6 +454,8 @@
                                             @endif
                                         </td>
                                     </tr>
+                                    @endif
+                                    @if($isDosen || !empty($pegawai->nomor_sip))
                                     <tr class="border-b border-gray-50">
                                         <td class="py-1.5 font-medium text-gray-500">Surat Izin Praktik (SIP)</td>
                                         <td class="py-1.5 text-gray-900">
@@ -448,6 +474,7 @@
                                             @endif
                                         </td>
                                     </tr>
+                                    @endif
                                     <tr class="border-b border-gray-50">
                                         <td class="py-1.5 font-medium text-gray-500">Tanggal Masuk / TMT Awal</td>
                                         <td class="py-1.5 text-gray-900">
@@ -463,7 +490,9 @@
                                         </td>
                                     </tr>
                                     <tr class="border-b border-gray-50">
-                                        <td class="py-1.5 font-medium text-gray-500">TMT SK Pertama</td>
+                                        <td class="py-1.5 font-medium text-gray-500">
+                                            {{ $isPppk ? 'TMT SK Pengangkatan PPPK' : ($isNonAsn ? 'TMT SK Kontrak Awal' : 'TMT SK Pertama / CPNS') }}
+                                        </td>
                                         <td class="py-1.5 text-gray-900">
                                             <div>{{ $pegawai->tmt_sk_pertama ? (is_string($pegawai->tmt_sk_pertama) ? \Carbon\Carbon::parse($pegawai->tmt_sk_pertama)->translatedFormat('d F Y') : $pegawai->tmt_sk_pertama->translatedFormat('d F Y')) : '-' }}</div>
                                             @if($pegawai->nomor_sk_pertama || $pegawai->tanggal_sk_pertama || $pegawai->file_sk_pertama)
@@ -481,6 +510,7 @@
                                             @endif
                                         </td>
                                     </tr>
+                                    @if($isPns || !empty($pegawai->tmt_pangkat_terakhir) || !empty($pegawai->nomor_sk_pangkat_terakhir))
                                     <tr class="border-b border-gray-50">
                                         <td class="py-1.5 font-medium text-gray-500">TMT Pangkat Terakhir</td>
                                         <td class="py-1.5 text-gray-900">
@@ -500,6 +530,8 @@
                                             @endif
                                         </td>
                                     </tr>
+                                    @endif
+                                    @if($isAsn || !empty($pegawai->tmt_kgb_terakhir) || (!empty($pegawai->file_sk_kgb_terakhir) && $pegawai->file_sk_kgb_terakhir !== '-'))
                                     <tr class="border-b border-gray-50">
                                         <td class="py-1.5 font-medium text-gray-500">TMT KGB Terakhir</td>
                                         <td class="py-1.5 text-gray-900">
@@ -511,6 +543,8 @@
                                             </div>
                                         </td>
                                     </tr>
+                                    @endif
+                                    @if($isAsn || !empty($pegawai->batas_usia_pensiun) || !empty($pegawai->tanggal_pensiun))
                                     <tr class="border-b border-gray-50">
                                         <td class="py-1.5 font-medium text-gray-500">Batas Usia Pensiun (BUP)</td>
                                         <td class="py-1.5 text-gray-900">
@@ -523,13 +557,16 @@
                                             {{ $pegawai->tanggal_pensiun ? (is_string($pegawai->tanggal_pensiun) ? \Carbon\Carbon::parse($pegawai->tanggal_pensiun)->translatedFormat('d F Y') : $pegawai->tanggal_pensiun->translatedFormat('d F Y')) : '-' }}
                                         </td>
                                     </tr>
-                                    @if($pegawai->jenis_pegawai === 'PHL' || $pegawai->jenis_kontrak || $pegawai->tanggal_kontrak_mulai)
+                                    @endif
+                                    @if($isPppk || $isNonAsn || $pegawai->jenis_kontrak || $pegawai->tanggal_kontrak_mulai || $pegawai->tanggal_kontrak_selesai)
                                     <tr class="border-b border-gray-50 bg-amber-50/40">
-                                        <td class="py-1.5 font-medium text-amber-800">Jenis Kontrak (PHL)</td>
-                                        <td class="py-1.5 text-amber-900 font-semibold">{{ $pegawai->jenis_kontrak ?? 'Kontrak Kerja' }}</td>
+                                        <td class="py-1.5 font-medium text-amber-800">
+                                            {{ $isPppk ? 'Jenis Perjanjian Kerja (PPPK)' : 'Jenis Kontrak (' . ($pegawai->profil_kategori === 'ulp' ? 'ULP' : 'PHL') . ')' }}
+                                        </td>
+                                        <td class="py-1.5 text-amber-900 font-semibold">{{ $pegawai->jenis_kontrak ?? ($isPppk ? 'Perjanjian Kerja PPPK' : 'Kontrak Kerja') }}</td>
                                     </tr>
                                     <tr class="border-b border-gray-50 bg-amber-50/40">
-                                        <td class="py-1.5 font-medium text-amber-800">Masa Kontrak Kerja</td>
+                                        <td class="py-1.5 font-medium text-amber-800">{{ $isPppk ? 'Masa Perjanjian Kerja PPPK' : 'Masa Kontrak Kerja' }}</td>
                                         <td class="py-1.5 text-amber-900">
                                             {{ $pegawai->tanggal_kontrak_mulai ? (is_string($pegawai->tanggal_kontrak_mulai) ? \Carbon\Carbon::parse($pegawai->tanggal_kontrak_mulai)->format('d/m/Y') : $pegawai->tanggal_kontrak_mulai->format('d/m/Y')) : '?' }} 
                                             s.d. 
@@ -549,6 +586,7 @@
                         {{-- ========================================================================= --}}
                         {{-- 6. RIWAYAT PANGKAT / GOLONGAN                                             --}}
                         {{-- ========================================================================= --}}
+                        @if($isPns || ($pegawai->riwayatPangkat && $pegawai->riwayatPangkat->count() > 0))
                         <div>
                             <div class="flex items-center justify-between border-b pb-1 mb-2">
                                 <h4 class="text-xs font-bold uppercase text-blue-600 tracking-wider">6. Riwayat Pangkat / Golongan</h4>
@@ -602,6 +640,7 @@
                                 <p class="text-sm text-gray-500 italic py-1">Belum ada data riwayat pangkat tercatat.</p>
                             @endif
                         </div>
+                        @endif
 
                         {{-- ========================================================================= --}}
                         {{-- 7. RIWAYAT JABATAN                                                        --}}
@@ -775,6 +814,7 @@
                         {{-- ========================================================================= --}}
                         {{-- 10. LEGALITAS PROFESI (STR & SIP / SIKP)                                  --}}
                         {{-- ========================================================================= --}}
+                        @if($isDosen || !empty($pegawai->nomor_str) || !empty($pegawai->nomor_sip) || ($pegawai->riwayatStrSip && $pegawai->riwayatStrSip->count() > 0))
                         <div>
                             <div class="flex items-center justify-between border-b pb-1 mb-2">
                                 <h4 class="text-xs font-bold uppercase text-blue-600 tracking-wider">10. Legalitas Profesi (STR & SIP)</h4>
@@ -837,10 +877,12 @@
                                 <p class="text-sm text-gray-500 italic py-1">Belum ada data STR / SIP tercatat.</p>
                             @endif
                         </div>
+                        @endif
 
                         {{-- ========================================================================= --}}
                         {{-- 11. PENGARSIPAN SKP (SASARAN KINERJA PEGAWAI - 2 TAHUN)                   --}}
                         {{-- ========================================================================= --}}
+                        @if($isAsn || ($pegawai->riwayatSkp && $pegawai->riwayatSkp->count() > 0))
                         <div>
                             <div class="flex items-center justify-between border-b pb-1 mb-3">
                                 <h4 class="text-xs font-bold uppercase text-blue-600 tracking-wider">11. Pengarsipan SKP (Sasaran Kinerja Pegawai - 2 Tahun)</h4>
@@ -1027,6 +1069,7 @@
                                 </div>
                             @endif
                         </div>
+                        @endif
 
                         {{-- ========================================================================= --}}
                         {{-- 12. RIWAYAT PENGHARGAAN & TANDA JASA                                      --}}
@@ -1127,6 +1170,7 @@
                         {{-- ========================================================================= --}}
                         {{-- 14. RIWAYAT PUBLIKASI ILMIAH & KARYA                                      --}}
                         {{-- ========================================================================= --}}
+                        @if($isDosen || ($pegawai->riwayatPublikasi && $pegawai->riwayatPublikasi->count() > 0))
                         <div>
                             <div class="flex items-center justify-between border-b pb-1 mb-2">
                                 <h4 class="text-xs font-bold uppercase text-blue-600 tracking-wider">14. Riwayat Publikasi Ilmiah & Karya</h4>
@@ -1187,10 +1231,12 @@
                                 <p class="text-sm text-gray-500 italic py-1">Belum ada riwayat publikasi ilmiah tercatat.</p>
                             @endif
                         </div>
+                        @endif
 
                         {{-- ========================================================================= --}}
                         {{-- 15. TUGAS BELAJAR & IZIN BELAJAR                                          --}}
                         {{-- ========================================================================= --}}
+                        @if($isAsn || ($pegawai->tugasBelajar && $pegawai->tugasBelajar->count() > 0))
                         <div>
                             <div class="flex items-center justify-between border-b pb-1 mb-2">
                                 <h4 class="text-xs font-bold uppercase text-blue-600 tracking-wider">15. Tugas Belajar & Izin Belajar (Studi Lanjut)</h4>
@@ -1268,6 +1314,7 @@
                                 <p class="text-sm text-gray-500 italic py-1">Belum ada riwayat tugas belajar / izin belajar tercatat.</p>
                             @endif
                         </div>
+                        @endif
 
                         {{-- ========================================================================= --}}
                         {{-- 16. RIWAYAT MUTASI PEGAWAI                                                --}}

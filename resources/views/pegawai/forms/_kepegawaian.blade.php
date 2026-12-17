@@ -1,11 +1,18 @@
+@php
+    $pnsGolonganList = $golonganPns ?? ($golongan ?? collect())->filter(fn ($g) => !$g->isPppk());
+    $pppkGolonganList = $golonganPppk ?? ($golongan ?? collect())->filter(fn ($g) => $g->isPppk());
+    $selectedGolId = (int) old('golongan_id', $pegawai->golongan_id ?? 0);
+@endphp
+
 <x-enterprise.forms.section
+    id="section-kepegawaian"
     title="Data Kepegawaian & Jabatan"
-    description="Unit kerja, jabatan, golongan, jenis pegawai, dan Angka Kredit PAK">
+    description="Unit kerja, jabatan, golongan (PNS / PPPK), jenis jabatan, Angka Kredit PAK, dan Masa Kerja Golongan">
 
     <x-enterprise.forms.row cols="3">
         <x-enterprise.forms.field>
-            <x-enterprise.form-group label="Unit Kerja / Program Studi" required>
-                <x-enterprise.select name="unit_kerja_id" id="field_unit_kerja_id" onchange="syncActiveRiwayatJabatan()" required>
+            <x-enterprise.form-group label="Unit Kerja / Program Studi" :required="$canManage">
+                <x-enterprise.select name="unit_kerja_id" id="field_unit_kerja_id" onchange="syncActiveRiwayatJabatan()" :disabled="!$canManage" :required="$canManage">
                     <option value="">-- Pilih Unit Kerja --</option>
                     @foreach($unitKerja as $item)
                         <option value="{{ $item->id }}" @selected(old('unit_kerja_id', $pegawai->unit_kerja_id ?? '')==$item->id)>
@@ -39,19 +46,41 @@
             </x-enterprise.form-group>
         </x-enterprise.forms.field>
 
-        {{-- Golongan (Disembunyikan jika PHL) --}}
+        {{-- Golongan Terfilter Otomatis: PNS (I/a-IV/e) vs PPPK (I-XVII), Tersembunyi untuk Non-ASN --}}
         <x-enterprise.forms.field>
-            <div x-show="kategori !== 'phl'">
-                <x-enterprise.form-group label="Golongan / Ruang">
-                    <x-enterprise.select name="golongan_id">
-                        <option value="">Pilih Golongan</option>
-                        @foreach($golongan as $item)
-                            <option value="{{ $item->id }}" @selected(old('golongan_id', $pegawai->golongan_id ?? '')==$item->id)>
-                                {{ $item->nama_golongan ?? $item->nama }}
-                            </option>
-                        @endforeach
-                    </x-enterprise.select>
-                </x-enterprise.form-group>
+            <div x-show="isAsn">
+                {{-- Dropdown Golongan PNS --}}
+                <div x-show="isPns">
+                    <x-enterprise.form-group label="Golongan / Pangkat (PNS)">
+                        <x-enterprise.select name="golongan_id" id="field_golongan_id_pns"
+                            x-bind:disabled="!isPns || {{ $canManage ? 'false' : 'true' }}">
+                            <option value="">-- Pilih Golongan PNS (I/a – IV/e) --</option>
+                            @foreach($pnsGolonganList as $item)
+                                <option value="{{ $item->id }}" @selected($selectedGolId === (int) $item->id)>
+                                    {{ $item->nama_golongan }}@if(!empty($item->nama_pangkat)) — {{ $item->nama_pangkat }}@endif
+                                </option>
+                            @endforeach
+                        </x-enterprise.select>
+                    </x-enterprise.form-group>
+                </div>
+
+                {{-- Dropdown Golongan PPPK --}}
+                <div x-show="isPppk">
+                    <x-enterprise.form-group label="Golongan PPPK (Perpres No. 11/2024)">
+                        <x-enterprise.select name="golongan_id" id="field_golongan_id_pppk"
+                            x-bind:disabled="!isPppk || {{ $canManage ? 'false' : 'true' }}">
+                            <option value="">-- Pilih Golongan PPPK (I – XVII) --</option>
+                            @foreach($pppkGolonganList as $item)
+                                <option value="{{ $item->id }}" @selected($selectedGolId === (int) $item->id)>
+                                    Golongan {{ $item->nama_golongan }}@if(!empty($item->nama_pangkat) && $item->nama_pangkat !== 'Golongan ' . $item->nama_golongan) — {{ str_replace('Golongan ' . $item->nama_golongan, '', $item->nama_pangkat) }}@endif
+                                </option>
+                            @endforeach
+                        </x-enterprise.select>
+                    </x-enterprise.form-group>
+                </div>
+            </div>
+            <div x-show="isNonAsn" class="text-xs text-slate-400 pt-7 italic">
+                Non-ASN (PHL / ULP) tidak memiliki golongan kepegawaian.
             </div>
         </x-enterprise.forms.field>
     </x-enterprise.forms.row>
@@ -66,50 +95,52 @@
 
     <div class="p-4 bg-slate-50/80 rounded-xl border border-slate-200 my-4 space-y-4">
         <div class="font-bold text-slate-800 text-sm flex items-center justify-between">
-            <span class="flex items-center gap-2">🏛️ Hirarki Alur Persetujuan & Verifikator (Approval Flow)</span>
-            <span class="text-xs text-slate-500 font-normal">*Digunakan untuk modul Logbook Kinerja & E-Cuti</span>
+            <span class="flex items-center gap-2">🏛️ Hirarki Alur Persetujuan &amp; Verifikator (Approval Flow)</span>
+            <span class="text-xs text-slate-500 font-normal">*Digunakan untuk modul Logbook Kinerja &amp; E-Cuti</span>
         </div>
 
-        <x-enterprise.forms.row cols="3">
-            <x-enterprise.forms.field>
-                <x-enterprise.form-group label="Atasan Langsung Utama" hint="Atasan umum struktural pegawai">
-                    <x-enterprise.select name="atasan_id">
-                        <option value="">-- Otomatis Sesuai Matriks Jabatan --</option>
-                        @foreach($listAtasan as $item)
-                            <option value="{{ $item->id }}" @selected($selectedAtasan == $item->id)>
-                                {{ $item->nama_lengkap ?? $item->nama }} {{ $item->jabatan ? '— ' . ($item->jabatan->nama_jabatan ?? $item->jabatan->nama) : '' }}
-                            </option>
-                        @endforeach
-                    </x-enterprise.select>
-                </x-enterprise.form-group>
-            </x-enterprise.forms.field>
+        <fieldset {{ $canManage ? '' : 'disabled' }} class="border-0 p-0 m-0 min-w-0 w-full">
+            <x-enterprise.forms.row cols="3">
+                <x-enterprise.forms.field>
+                    <x-enterprise.form-group label="Atasan Langsung Utama" hint="Atasan umum struktural pegawai">
+                        <x-enterprise.select name="atasan_id">
+                            <option value="">-- Otomatis Sesuai Matriks Jabatan --</option>
+                            @foreach($listAtasan as $item)
+                                <option value="{{ $item->id }}" @selected($selectedAtasan == $item->id)>
+                                    {{ $item->nama_lengkap ?? $item->nama }} {{ $item->jabatan ? '— ' . ($item->jabatan->nama_jabatan ?? $item->jabatan->nama) : '' }}
+                                </option>
+                            @endforeach
+                        </x-enterprise.select>
+                    </x-enterprise.form-group>
+                </x-enterprise.forms.field>
 
-            <x-enterprise.forms.field>
-                <x-enterprise.form-group label="Pejabat Penilai Kinerja (Logbook)" hint="Pejabat verifikator logbook harian & bulanan">
-                    <x-enterprise.select name="pejabat_penilai_id">
-                        <option value="">-- Ikut Atasan Langsung / Matriks --</option>
-                        @foreach($listAtasan as $item)
-                            <option value="{{ $item->id }}" @selected($selectedPenilai == $item->id)>
-                                {{ $item->nama_lengkap ?? $item->nama }} {{ $item->jabatan ? '— ' . ($item->jabatan->nama_jabatan ?? $item->jabatan->nama) : '' }}
-                            </option>
-                        @endforeach
-                    </x-enterprise.select>
-                </x-enterprise.form-group>
-            </x-enterprise.forms.field>
+                <x-enterprise.forms.field>
+                    <x-enterprise.form-group label="Pejabat Penilai Kinerja (Logbook)" hint="Pejabat verifikator logbook harian &amp; bulanan">
+                        <x-enterprise.select name="pejabat_penilai_id">
+                            <option value="">-- Ikut Atasan Langsung / Matriks --</option>
+                            @foreach($listAtasan as $item)
+                                <option value="{{ $item->id }}" @selected($selectedPenilai == $item->id)>
+                                    {{ $item->nama_lengkap ?? $item->nama }} {{ $item->jabatan ? '— ' . ($item->jabatan->nama_jabatan ?? $item->jabatan->nama) : '' }}
+                                </option>
+                            @endforeach
+                        </x-enterprise.select>
+                    </x-enterprise.form-group>
+                </x-enterprise.forms.field>
 
-            <x-enterprise.forms.field>
-                <x-enterprise.form-group label="Atasan Pertimbangan Cuti (E-Cuti)" hint="Pejabat pemberi pertimbangan usulan cuti">
-                    <x-enterprise.select name="atasan_cuti_id">
-                        <option value="">-- Ikut Aturan Cuti Resmi --</option>
-                        @foreach($listAtasan as $item)
-                            <option value="{{ $item->id }}" @selected($selectedAtasanCuti == $item->id)>
-                                {{ $item->nama_lengkap ?? $item->nama }} {{ $item->jabatan ? '— ' . ($item->jabatan->nama_jabatan ?? $item->jabatan->nama) : '' }}
-                            </option>
-                        @endforeach
-                    </x-enterprise.select>
-                </x-enterprise.form-group>
-            </x-enterprise.forms.field>
-        </x-enterprise.forms.row>
+                <x-enterprise.forms.field>
+                    <x-enterprise.form-group label="Atasan Pertimbangan Cuti (E-Cuti)" hint="Pejabat pemberi pertimbangan usulan cuti">
+                        <x-enterprise.select name="atasan_cuti_id">
+                            <option value="">-- Ikut Aturan Cuti Resmi --</option>
+                            @foreach($listAtasan as $item)
+                                <option value="{{ $item->id }}" @selected($selectedAtasanCuti == $item->id)>
+                                    {{ $item->nama_lengkap ?? $item->nama }} {{ $item->jabatan ? '— ' . ($item->jabatan->nama_jabatan ?? $item->jabatan->nama) : '' }}
+                                </option>
+                            @endforeach
+                        </x-enterprise.select>
+                    </x-enterprise.form-group>
+                </x-enterprise.forms.field>
+            </x-enterprise.forms.row>
+        </fieldset>
 
         <div class="text-xs text-slate-500 bg-white p-2.5 rounded-lg border border-slate-200 leading-relaxed">
             <span class="font-semibold text-slate-700 block mb-1">📌 Panduan Hirarki Penilai / Verifikator FKp UNRI:</span>
@@ -121,165 +152,208 @@
         </div>
     </div>
 
-    {{-- Legalitas Profesi Kesehatan (STR & SIP Dosen / Nakes) --}}
-    <div class="p-4 bg-emerald-50/60 rounded-xl border border-emerald-200 my-4 space-y-4">
-        <div class="font-bold text-emerald-900 text-sm flex items-center justify-between">
-            <span class="flex items-center gap-2">🩺 Legalitas Profesi Kesehatan (STR & SIP Dosen / Tenaga Medis)</span>
-            <span class="text-xs text-emerald-700 font-normal">*Khusus Dosen Keperawatan & Tenaga Kesehatan/Ners</span>
+    {{-- Legalitas Profesi Kesehatan (STR & SIP: Wajib relevan u/ Dosen, Opsional toggle u/ Tendik) --}}
+    <div x-show="isAsn" class="my-4">
+        {{-- Toggle opt-in khusus Tendik --}}
+        <div x-show="isTendik && !showStrSipTendik" class="p-3 bg-emerald-50/40 rounded-xl border border-dashed border-emerald-300 flex flex-wrap items-center justify-between gap-2">
+            <span class="text-xs text-emerald-900">
+                <strong>🩺 Legalitas STR &amp; SIP (Opsional untuk Tendik):</strong> Hanya diperlukan bagi Laboran / Ners / Tenaga Kesehatan.
+            </span>
+            <button type="button" @click="showStrSipTendik = true" class="px-3 py-1 rounded-lg bg-emerald-600 text-white text-xs font-semibold hover:bg-emerald-700 transition">
+                + Tampilkan Kolom STR &amp; SIP
+            </button>
         </div>
 
-        {{-- Section STR --}}
-        <div class="bg-white p-3.5 rounded-lg border border-emerald-100 space-y-3">
-            <span class="font-semibold text-xs text-emerald-800 uppercase tracking-wide flex items-center gap-1.5">
-                📜 Surat Tanda Registrasi (STR)
-            </span>
-            <x-enterprise.forms.row cols="3">
-                <x-enterprise.forms.field>
-                    <x-enterprise.form-group label="Nomor STR">
-                        <x-enterprise.input name="nomor_str" :value="old('nomor_str', $pegawai->nomor_str ?? '')" placeholder="Nomor STR perawat/dosen..." />
-                    </x-enterprise.form-group>
-                </x-enterprise.forms.field>
+        <div x-show="isDosen || (isTendik && showStrSipTendik)">
+            <fieldset x-bind:disabled="isNonAsn || (isTendik && !showStrSipTendik)" class="border-0 p-0 m-0 min-w-0 w-full">
+                <div class="p-4 bg-emerald-50/60 rounded-xl border border-emerald-200 space-y-4">
+                    <div class="font-bold text-emerald-900 text-sm flex flex-wrap items-center justify-between gap-2">
+                        <span class="flex items-center gap-2">🩺 Legalitas Profesi Kesehatan (STR &amp; SIP Dosen / Tenaga Medis)</span>
+                        <div class="flex items-center gap-2">
+                            <span class="text-xs text-emerald-700 font-normal">*Khusus Dosen Keperawatan &amp; Tenaga Kesehatan/Ners</span>
+                            <button x-show="isTendik" type="button" @click="showStrSipTendik = false" class="text-[11px] text-slate-600 hover:underline">Sembunyikan</button>
+                        </div>
+                    </div>
 
-                <x-enterprise.forms.field>
-                    <x-enterprise.form-group label="Masa Berlaku STR (Tanggal Kadaluarsa)">
-                        <x-enterprise.date-picker name="tanggal_kadaluarsa_str" :value="old('tanggal_kadaluarsa_str', (isset($pegawai->tanggal_kadaluarsa_str) && $pegawai->tanggal_kadaluarsa_str) ? \Carbon\Carbon::parse($pegawai->tanggal_kadaluarsa_str)->format('Y-m-d') : '')" />
-                    </x-enterprise.form-group>
-                </x-enterprise.forms.field>
+                    {{-- Section STR --}}
+                    <div class="bg-white p-3.5 rounded-lg border border-emerald-100 space-y-3">
+                        <span class="font-semibold text-xs text-emerald-800 uppercase tracking-wide flex items-center gap-1.5">
+                            📜 Surat Tanda Registrasi (STR)
+                        </span>
+                        <x-enterprise.forms.row cols="3">
+                            <x-enterprise.forms.field>
+                                <x-enterprise.form-group label="Nomor STR">
+                                    <x-enterprise.input name="nomor_str" :value="old('nomor_str', $pegawai->nomor_str ?? '')" placeholder="Nomor STR perawat/dosen..." />
+                                </x-enterprise.form-group>
+                            </x-enterprise.forms.field>
 
-                <x-enterprise.forms.field>
-                    <x-enterprise.form-group label="Upload Dokumen STR (PDF/Gambar)">
-                        <x-enterprise.file-upload name="file_str" accept=".pdf,.jpg,.jpeg,.png"/>
-                        @if(isset($pegawai->file_str) && $pegawai->file_str && $pegawai->file_str !== '-')
-                            <p class="text-xs text-gray-500 mt-1">File saat ini: <a href="{{ route('document.preview', ['path' => $pegawai->file_str]) }}" target="_blank" class="text-blue-600 underline font-semibold">Lihat Berkas STR</a></p>
-                        @endif
-                    </x-enterprise.form-group>
-                </x-enterprise.forms.field>
-            </x-enterprise.forms.row>
-        </div>
+                            <x-enterprise.forms.field>
+                                <x-enterprise.form-group label="Masa Berlaku STR (Tanggal Kadaluarsa)">
+                                    <x-enterprise.date-picker name="tanggal_kadaluarsa_str" :value="old('tanggal_kadaluarsa_str', (isset($pegawai->tanggal_kadaluarsa_str) && $pegawai->tanggal_kadaluarsa_str) ? \Carbon\Carbon::parse($pegawai->tanggal_kadaluarsa_str)->format('Y-m-d') : '')" />
+                                </x-enterprise.form-group>
+                            </x-enterprise.forms.field>
 
-        {{-- Section SIP --}}
-        <div class="bg-white p-3.5 rounded-lg border border-emerald-100 space-y-3">
-            <span class="font-semibold text-xs text-emerald-800 uppercase tracking-wide flex items-center gap-1.5">
-                🏥 Surat Izin Praktik (SIP)
-            </span>
-            <x-enterprise.forms.row cols="3">
-                <x-enterprise.forms.field>
-                    <x-enterprise.form-group label="Nomor SIP">
-                        <x-enterprise.input name="nomor_sip" :value="old('nomor_sip', $pegawai->nomor_sip ?? '')" placeholder="Nomor SIP..." />
-                    </x-enterprise.form-group>
-                </x-enterprise.forms.field>
+                            <x-enterprise.forms.field>
+                                <x-enterprise.form-group label="Upload Dokumen STR (PDF/Gambar)">
+                                    <x-enterprise.file-upload name="file_str" accept=".pdf,.jpg,.jpeg,.png"/>
+                                    @if(isset($pegawai->file_str) && $pegawai->file_str && $pegawai->file_str !== '-')
+                                        <p class="text-xs text-gray-500 mt-1">File saat ini: <a href="{{ route('document.preview', ['path' => $pegawai->file_str]) }}" target="_blank" class="text-blue-600 underline font-semibold">Lihat Berkas STR</a></p>
+                                    @endif
+                                </x-enterprise.form-group>
+                            </x-enterprise.forms.field>
+                        </x-enterprise.forms.row>
+                    </div>
 
-                <x-enterprise.forms.field>
-                    <x-enterprise.form-group label="Masa Berlaku SIP (Tanggal Kadaluarsa)">
-                        <x-enterprise.date-picker name="tanggal_kadaluarsa_sip" :value="old('tanggal_kadaluarsa_sip', (isset($pegawai->tanggal_kadaluarsa_sip) && $pegawai->tanggal_kadaluarsa_sip) ? \Carbon\Carbon::parse($pegawai->tanggal_kadaluarsa_sip)->format('Y-m-d') : '')" />
-                    </x-enterprise.form-group>
-                </x-enterprise.forms.field>
+                    {{-- Section SIP --}}
+                    <div class="bg-white p-3.5 rounded-lg border border-emerald-100 space-y-3">
+                        <span class="font-semibold text-xs text-emerald-800 uppercase tracking-wide flex items-center gap-1.5">
+                            🏥 Surat Izin Praktik (SIP)
+                        </span>
+                        <x-enterprise.forms.row cols="3">
+                            <x-enterprise.forms.field>
+                                <x-enterprise.form-group label="Nomor SIP">
+                                    <x-enterprise.input name="nomor_sip" :value="old('nomor_sip', $pegawai->nomor_sip ?? '')" placeholder="Nomor SIP..." />
+                                </x-enterprise.form-group>
+                            </x-enterprise.forms.field>
 
-                <x-enterprise.forms.field>
-                    <x-enterprise.form-group label="Upload Dokumen SIP (PDF/Gambar)">
-                        <x-enterprise.file-upload name="file_sip" accept=".pdf,.jpg,.jpeg,.png"/>
-                        @if(isset($pegawai->file_sip) && $pegawai->file_sip && $pegawai->file_sip !== '-')
-                            <p class="text-xs text-gray-500 mt-1">File saat ini: <a href="{{ route('document.preview', ['path' => $pegawai->file_sip]) }}" target="_blank" class="text-blue-600 underline font-semibold">Lihat Berkas SIP</a></p>
-                        @endif
-                    </x-enterprise.form-group>
-                </x-enterprise.forms.field>
-            </x-enterprise.forms.row>
+                            <x-enterprise.forms.field>
+                                <x-enterprise.form-group label="Masa Berlaku SIP (Tanggal Kadaluarsa)">
+                                    <x-enterprise.date-picker name="tanggal_kadaluarsa_sip" :value="old('tanggal_kadaluarsa_sip', (isset($pegawai->tanggal_kadaluarsa_sip) && $pegawai->tanggal_kadaluarsa_sip) ? \Carbon\Carbon::parse($pegawai->tanggal_kadaluarsa_sip)->format('Y-m-d') : '')" />
+                                </x-enterprise.form-group>
+                            </x-enterprise.forms.field>
+
+                            <x-enterprise.forms.field>
+                                <x-enterprise.form-group label="Upload Dokumen SIP (PDF/Gambar)">
+                                    <x-enterprise.file-upload name="file_sip" accept=".pdf,.jpg,.jpeg,.png"/>
+                                    @if(isset($pegawai->file_sip) && $pegawai->file_sip && $pegawai->file_sip !== '-')
+                                        <p class="text-xs text-gray-500 mt-1">File saat ini: <a href="{{ route('document.preview', ['path' => $pegawai->file_sip]) }}" target="_blank" class="text-blue-600 underline font-semibold">Lihat Berkas SIP</a></p>
+                                    @endif
+                                </x-enterprise.form-group>
+                            </x-enterprise.forms.field>
+                        </x-enterprise.forms.row>
+                    </div>
+                </div>
+            </fieldset>
         </div>
     </div>
 
-    {{-- Jenis Jabatan --}}
-    <x-enterprise.forms.row cols="1">
-        <x-enterprise.forms.field>
-            <x-enterprise.form-group label="Jenis Jabatan">
-                <x-enterprise.select name="jenis_jabatan">
-                    <option value="">Pilih Jenis Jabatan</option>
-                    @php
-                        $listJenisJabatan = $jenisJabatan ?? \App\Models\JenisJabatan::orderBy('nama_jenis_jabatan')->get();
-                        $currentVal = old('jenis_jabatan', $pegawai->jenis_jabatan ?? '');
-                    @endphp
-                    @foreach($listJenisJabatan as $item)
-                        <option value="{{ $item->nama_jenis_jabatan }}" @selected($currentVal == $item->nama_jenis_jabatan)>
-                            {{ $item->nama_jenis_jabatan }}
-                        </option>
-                    @endforeach
-                    @if($currentVal && !$listJenisJabatan->contains('nama_jenis_jabatan', $currentVal))
-                        <option value="{{ $currentVal }}" selected>{{ $currentVal }}</option>
-                    @endif
-                </x-enterprise.select>
-            </x-enterprise.form-group>
-        </x-enterprise.forms.field>
-    </x-enterprise.forms.row>
-
-    {{-- Penilaian Angka Kredit (PAK) - Khusus Dosen & Pranata Laboratorium Pendidikan (PLP) --}}
-    <div x-show="kategori !== 'phl'" class="p-4 bg-blue-50/50 rounded-xl border border-blue-200 my-4 space-y-4">
-        <div class="font-bold text-blue-900 text-sm flex items-center justify-between">
-            <span class="flex items-center gap-2">📊 Penilaian Angka Kredit (PAK) — Khusus Dosen & Pranata Laboratorium Pendidikan (PLP)</span>
-            <span class="text-xs text-blue-600 font-normal">*Syarat Wajib Usulan Kenaikan Pangkat Fungsional</span>
-        </div>
-        <x-enterprise.forms.row cols="4">
-            <x-enterprise.forms.field>
-                <x-enterprise.form-group label="Angka Kredit Kumulatif">
-                    <x-enterprise.input
-                        type="number"
-                        step="0.01"
-                        name="angka_kredit"
-                        :value="old('angka_kredit', $pegawai->angka_kredit ?? 0)"
-                        placeholder="Contoh: 150.00"
-                    />
-                </x-enterprise.form-group>
-            </x-enterprise.forms.field>
-
-            <x-enterprise.forms.field>
-                <x-enterprise.form-group label="Nomor SK PAK">
-                    <x-enterprise.input
-                        name="nomor_pak"
-                        :value="old('nomor_pak', $pegawai->nomor_pak ?? '')"
-                        placeholder="Nomor SK PAK..."
-                    />
-                </x-enterprise.form-group>
-            </x-enterprise.forms.field>
-
-            <x-enterprise.forms.field>
-                <x-enterprise.form-group label="Tanggal SK PAK">
-                    <x-enterprise.date-picker
-                        name="tanggal_pak"
-                        :value="old('tanggal_pak', (isset($pegawai->tanggal_pak) && $pegawai->tanggal_pak) ? \Carbon\Carbon::parse($pegawai->tanggal_pak)->format('Y-m-d') : '')"
-                    />
-                </x-enterprise.form-group>
-            </x-enterprise.forms.field>
-
-            <x-enterprise.forms.field>
-                <x-enterprise.form-group label="Upload Dokumen/SK PAK (PDF/Gambar)">
-                    <x-enterprise.file-upload name="file_pak" accept=".pdf,.jpg,.jpeg,.png"/>
-                    @if(isset($pegawai->file_pak) && $pegawai->file_pak && $pegawai->file_pak !== '-')
-                        <p class="text-xs text-gray-500 mt-1">File saat ini: <a href="{{ route('document.preview', ['path' => $pegawai->file_pak]) }}" target="_blank" class="text-blue-600 underline font-semibold">Lihat Berkas PAK</a></p>
-                    @endif
-                </x-enterprise.form-group>
-            </x-enterprise.forms.field>
-        </x-enterprise.forms.row>
+    {{-- Jenis Jabatan ASN (Menggunakan Klasifikasi Baku agar selaras dengan BUP & Anjab) --}}
+    <div x-show="isAsn" class="my-4">
+        <fieldset x-bind:disabled="!isAsn || {{ $canManage ? 'false' : 'true' }}" class="border-0 p-0 m-0 min-w-0 w-full">
+            <x-enterprise.forms.row cols="1">
+                <x-enterprise.forms.field>
+                    <x-enterprise.form-group label="Klasifikasi Jenis Jabatan ASN">
+                        @php
+                            $standarJenisJabatan = [
+                                'Fungsional'      => 'Jabatan Fungsional (Dosen / JFT / PLP / Pranata)',
+                                'Struktural'      => 'Jabatan Struktural / Manajerial',
+                                'Pelaksana'       => 'Jabatan Pelaksana / Staf Administrasi (JFU)',
+                                'Pimpinan Tinggi' => 'Jabatan Pimpinan Tinggi (JPT)',
+                                'Lainnya'         => 'Lainnya',
+                            ];
+                            $currentJenisJabatan = (string) old('jenis_jabatan', $pegawai->jenis_jabatan ?? '');
+                        @endphp
+                        <x-enterprise.select name="jenis_jabatan">
+                            <option value="">-- Pilih Klasifikasi Jenis Jabatan --</option>
+                            @foreach($standarJenisJabatan as $val => $label)
+                                <option value="{{ $val }}" @selected($currentJenisJabatan === $val)>{{ $label }}</option>
+                            @endforeach
+                            @if($currentJenisJabatan !== '' && !array_key_exists($currentJenisJabatan, $standarJenisJabatan))
+                                <option value="{{ $currentJenisJabatan }}" selected>{{ $currentJenisJabatan }}</option>
+                            @endif
+                        </x-enterprise.select>
+                    </x-enterprise.form-group>
+                </x-enterprise.forms.field>
+            </x-enterprise.forms.row>
+        </fieldset>
     </div>
 
+    {{-- Penilaian Angka Kredit (PAK) - Dosen wajib/relevan, Tendik opsional untuk PLP/JFT, Non-ASN disembunyikan --}}
+    <div x-show="isAsn" class="my-4">
+        <div x-show="isTendik && !showPakTendik" class="p-3 bg-blue-50/40 rounded-xl border border-dashed border-blue-300 flex flex-wrap items-center justify-between gap-2">
+            <span class="text-xs text-blue-900">
+                <strong>📊 Penilaian Angka Kredit / PAK (Opsional untuk Tendik):</strong> Hanya diisi bagi JFT / Pranata Laboratorium Pendidikan (PLP).
+            </span>
+            <button type="button" @click="showPakTendik = true" class="px-3 py-1 rounded-lg bg-blue-600 text-white text-xs font-semibold hover:bg-blue-700 transition">
+                + Tampilkan Kolom PAK
+            </button>
+        </div>
+
+        <div x-show="isDosen || (isTendik && showPakTendik)">
+            <fieldset x-bind:disabled="isNonAsn || (isTendik && !showPakTendik) || {{ $canManage ? 'false' : 'true' }}" class="border-0 p-0 m-0 min-w-0 w-full">
+                <div class="p-4 bg-blue-50/50 rounded-xl border border-blue-200 space-y-4">
+                    <div class="font-bold text-blue-900 text-sm flex flex-wrap items-center justify-between gap-2">
+                        <span class="flex items-center gap-2">📊 Penilaian Angka Kredit (PAK) — Dosen &amp; Pranata Laboratorium Pendidikan (PLP)</span>
+                        <div class="flex items-center gap-2">
+                            <span class="text-xs text-blue-600 font-normal">*Syarat Usulan Jabatan / KP Fungsional</span>
+                            <button x-show="isTendik" type="button" @click="showPakTendik = false" class="text-[11px] text-slate-600 hover:underline">Sembunyikan</button>
+                        </div>
+                    </div>
+                    <x-enterprise.forms.row cols="4">
+                        <x-enterprise.forms.field>
+                            <x-enterprise.form-group label="Angka Kredit Kumulatif">
+                                <x-enterprise.input
+                                    type="number"
+                                    step="0.01"
+                                    name="angka_kredit"
+                                    :value="old('angka_kredit', $pegawai->angka_kredit ?? 0)"
+                                    placeholder="Contoh: 150.00"
+                                />
+                            </x-enterprise.form-group>
+                        </x-enterprise.forms.field>
+
+                        <x-enterprise.forms.field>
+                            <x-enterprise.form-group label="Nomor SK PAK">
+                                <x-enterprise.input
+                                    name="nomor_pak"
+                                    :value="old('nomor_pak', $pegawai->nomor_pak ?? '')"
+                                    placeholder="Nomor SK PAK..."
+                                />
+                            </x-enterprise.form-group>
+                        </x-enterprise.forms.field>
+
+                        <x-enterprise.forms.field>
+                            <x-enterprise.form-group label="Tanggal SK PAK">
+                                <x-enterprise.date-picker
+                                    name="tanggal_pak"
+                                    :value="old('tanggal_pak', (isset($pegawai->tanggal_pak) && $pegawai->tanggal_pak) ? \Carbon\Carbon::parse($pegawai->tanggal_pak)->format('Y-m-d') : '')"
+                                />
+                            </x-enterprise.form-group>
+                        </x-enterprise.forms.field>
+
+                        <x-enterprise.forms.field>
+                            <x-enterprise.form-group label="Upload Dokumen/SK PAK (PDF/Gambar)">
+                                <x-enterprise.file-upload name="file_pak" accept=".pdf,.jpg,.jpeg,.png"/>
+                                @if(isset($pegawai->file_pak) && $pegawai->file_pak && $pegawai->file_pak !== '-')
+                                    <p class="text-xs text-gray-500 mt-1">File saat ini: <a href="{{ route('document.preview', ['path' => $pegawai->file_pak]) }}" target="_blank" class="text-blue-600 underline font-semibold">Lihat Berkas PAK</a></p>
+                                @endif
+                            </x-enterprise.form-group>
+                        </x-enterprise.forms.field>
+                    </x-enterprise.forms.row>
+                </div>
+            </fieldset>
+        </div>
+    </div>
+
+    {{-- Ringkasan Kategori (Single Source of Truth dari Selector 2-Sumbu) & Pendidikan Terakhir --}}
     <x-enterprise.forms.row cols="3">
         <x-enterprise.forms.field>
-            <x-enterprise.form-group label="Jenis Pegawai">
-                <x-enterprise.select name="jenis_pegawai">
-                    <option value="">Pilih Jenis Pegawai</option>
-                    <option value="Dosen"  @selected(old('jenis_pegawai', $pegawai->jenis_pegawai ?? '')=='Dosen')>Dosen</option>
-                    <option value="PNS"    @selected(old('jenis_pegawai', $pegawai->jenis_pegawai ?? '')=='PNS')>PNS</option>
-                    <option value="PPPK"   @selected(old('jenis_pegawai', $pegawai->jenis_pegawai ?? '')=='PPPK')>PPPK</option>
-                    <option value="PHL"    @selected(old('jenis_pegawai', $pegawai->jenis_pegawai ?? '')=='PHL' || old('jenis_pegawai', $pegawai->jenis_pegawai ?? '')=='Honorer')>PHL</option>
-                    <option value="ULP"    @selected(old('jenis_pegawai', $pegawai->jenis_pegawai ?? '')=='ULP')>ULP</option>
-                </x-enterprise.select>
+            <x-enterprise.form-group label="Jenis Pegawai (Otomatis dari Selector)">
+                <div class="w-full rounded-xl border border-slate-200 bg-slate-50 px-4 py-2.5 text-sm font-semibold text-slate-800 flex items-center justify-between">
+                    <span x-text="resolvedJenisPegawai"></span>
+                    @if($canManage)
+                        <a href="#category-selector-container" class="text-[11px] text-blue-600 hover:underline font-normal">Ubah di Atas ↑</a>
+                    @endif
+                </div>
             </x-enterprise.form-group>
         </x-enterprise.forms.field>
 
         <x-enterprise.forms.field>
-            <x-enterprise.form-group label="Status ASN">
-                <x-enterprise.select name="status_asn">
-                    <option value="">Pilih Status ASN</option>
-                    <option value="ASN"     @selected(old('status_asn', $pegawai->status_asn ?? '')=='ASN')>ASN</option>
-                    <option value="Non ASN" @selected(old('status_asn', $pegawai->status_asn ?? '')=='Non ASN')>Non ASN</option>
-                </x-enterprise.select>
+            <x-enterprise.form-group label="Status ASN Baku (Otomatis)">
+                <div class="w-full rounded-xl border border-slate-200 bg-slate-50 px-4 py-2.5 text-sm font-semibold text-slate-800 flex items-center justify-between">
+                    <span x-text="resolvedStatusAsn"></span>
+                    <span class="text-[11px] text-slate-500 font-normal" x-text="activeProfileLabel"></span>
+                </div>
             </x-enterprise.form-group>
         </x-enterprise.forms.field>
 
@@ -304,35 +378,37 @@
         </x-enterprise.forms.field>
     </x-enterprise.forms.row>
 
-    {{-- Masa Kerja Golongan (MKG) - Khusus ASN/PNS/Tendik/Dosen --}}
-    <div x-show="kategori !== 'phl'">
-        <x-enterprise.forms.row cols="2">
-            <x-enterprise.forms.field>
-                <x-enterprise.form-group label="MKG — Masa Kerja Golongan (Tahun)">
-                    <x-enterprise.input
-                        type="number"
-                        name="mkg_tahun"
-                        :value="old('mkg_tahun', $pegawai->mkg_tahun ?? 0)"
-                        min="0"
-                        max="40"
-                        placeholder="0"
-                    />
-                </x-enterprise.form-group>
-            </x-enterprise.forms.field>
+    {{-- Masa Kerja Golongan (MKG) - Khusus ASN (PNS & PPPK) --}}
+    <div x-show="isAsn" class="mt-4">
+        <fieldset x-bind:disabled="!isAsn || {{ $canManage ? 'false' : 'true' }}" class="border-0 p-0 m-0 min-w-0 w-full">
+            <x-enterprise.forms.row cols="2">
+                <x-enterprise.forms.field>
+                    <x-enterprise.form-group label="MKG — Masa Kerja Golongan (Tahun)">
+                        <x-enterprise.input
+                            type="number"
+                            name="mkg_tahun"
+                            :value="old('mkg_tahun', $pegawai->mkg_tahun ?? 0)"
+                            min="0"
+                            max="40"
+                            placeholder="0"
+                        />
+                    </x-enterprise.form-group>
+                </x-enterprise.forms.field>
 
-            <x-enterprise.forms.field>
-                <x-enterprise.form-group label="MKG — Masa Kerja Golongan (Bulan)">
-                    <x-enterprise.input
-                        type="number"
-                        name="mkg_bulan"
-                        :value="old('mkg_bulan', $pegawai->mkg_bulan ?? 0)"
-                        min="0"
-                        max="11"
-                        placeholder="0"
-                    />
-                </x-enterprise.form-group>
-            </x-enterprise.forms.field>
-        </x-enterprise.forms.row>
+                <x-enterprise.forms.field>
+                    <x-enterprise.form-group label="MKG — Masa Kerja Golongan (Bulan)">
+                        <x-enterprise.input
+                            type="number"
+                            name="mkg_bulan"
+                            :value="old('mkg_bulan', $pegawai->mkg_bulan ?? 0)"
+                            min="0"
+                            max="11"
+                            placeholder="0"
+                        />
+                    </x-enterprise.form-group>
+                </x-enterprise.forms.field>
+            </x-enterprise.forms.row>
+        </fieldset>
     </div>
 
 </x-enterprise.forms.section>
@@ -343,7 +419,7 @@
         if (!selectedOpt) return;
         const unitId = selectedOpt.getAttribute('data-unit-id');
         const unitSelect = document.getElementById('field_unit_kerja_id');
-        if (unitId && unitSelect) {
+        if (unitId && unitSelect && !unitSelect.disabled) {
             unitSelect.value = unitId;
         }
         syncActiveRiwayatJabatan();
@@ -355,7 +431,6 @@
         const unitId = unitSelect ? unitSelect.value : null;
         const jabId = jabatanSelect ? jabatanSelect.value : null;
 
-        // Cari baris riwayat jabatan yang berstatus 'aktif' di tabel Riwayat Jabatan
         const rows = document.querySelectorAll('#jabatan-tbody tr.jabatan-row');
         rows.forEach(row => {
             const statusSelect = row.querySelector('select[name$="[status]"]');

@@ -110,8 +110,7 @@ class KelayakanKarirService
      */
     public function evaluasiKp(Pegawai $pegawai): array
     {
-        $isPns = str_contains(strtoupper($pegawai->jenis_pegawai ?? ''), 'PNS') || 
-                 (!str_contains(strtoupper($pegawai->jenis_pegawai ?? ''), 'PPPK') && !str_contains(strtoupper($pegawai->jenis_pegawai ?? ''), 'PHL'));
+        $isPns = $pegawai->isPns();
 
         $periodeBkn = $this->getPeriodeBknStatus();
         $kpService = app(KpService::class);
@@ -156,7 +155,7 @@ class KelayakanKarirService
      */
     public function evaluasiKgb(Pegawai $pegawai): array
     {
-        $isEligibleRole = !str_contains(strtoupper($pegawai->jenis_pegawai ?? ''), 'PHL');
+        $isEligibleRole = $pegawai->isAsn();
 
         $kgbService = app(KgbService::class);
         $waktuCukup = $kgbService->cekKelayakanKgb($pegawai, 3);
@@ -176,11 +175,16 @@ class KelayakanKarirService
         }
 
         $hasSkPangkat = (!empty($pegawai->file_sk_pangkat_terakhir) && $pegawai->file_sk_pangkat_terakhir !== '-')
-            || ($pegawai->riwayatPangkat()->whereNotNull('file_sk')->where('file_sk', '!=', '')->where('file_sk', '!=', '-')->exists());
+            || ($pegawai->riwayatPangkat()->whereNotNull('file_sk')->where('file_sk', '!=', '')->where('file_sk', '!=', '-')->exists())
+            || ($pegawai->isPppk() && !empty($pegawai->file_sk_pertama) && $pegawai->file_sk_pertama !== '-');
         $hasSkKgb = !empty($pegawai->file_sk_kgb_terakhir) && $pegawai->file_sk_kgb_terakhir !== '-';
         $skpRecords = $pegawai->riwayatSkp()->orderBy('tahun', 'desc')->get();
         $skpValid = $skpRecords->filter(fn($s) => (!empty($s->file_evaluasi_skp) && $s->file_evaluasi_skp !== '-') || (!empty($s->file_rencana_skp) && $s->file_rencana_skp !== '-'));
         $hasSkp = $skpValid->count() >= 2;
+
+        $skDasarUrl = (!empty($pegawai->file_sk_pangkat_terakhir) && $pegawai->file_sk_pangkat_terakhir !== '-')
+            ? $pegawai->file_sk_pangkat_terakhir_url
+            : ($pegawai->isPppk() ? $pegawai->file_sk_pertama_url : null);
 
         $syaratBerkas = [
             'is_lengkap' => $hasSkPangkat && $hasSkKgb && $hasSkp,
@@ -189,8 +193,8 @@ class KelayakanKarirService
                 [
                     'label'       => 'SK Pangkat Terakhir / SK Pengangkatan',
                     'status'      => $hasSkPangkat,
-                    'file_url'    => $pegawai->file_sk_pangkat_terakhir_url,
-                    'field'       => 'file_sk_pangkat_terakhir',
+                    'file_url'    => $skDasarUrl,
+                    'field'       => $pegawai->isPppk() ? 'file_sk_pertama' : 'file_sk_pangkat_terakhir',
                 ],
                 [
                     'label'       => 'SK KGB Terakhir',
@@ -232,8 +236,7 @@ class KelayakanKarirService
      */
     public function evaluasiSatyalancana(Pegawai $pegawai): array
     {
-        $isPns = str_contains(strtoupper($pegawai->jenis_pegawai ?? ''), 'PNS') || 
-                 (!str_contains(strtoupper($pegawai->jenis_pegawai ?? ''), 'PPPK') && !str_contains(strtoupper($pegawai->jenis_pegawai ?? ''), 'PHL'));
+        $isPns = $pegawai->isPns();
 
         $tanggalAcuan = $pegawai->tmt_sk_pertama ?? $pegawai->tanggal_masuk;
         $masaKerjaTahun = 0;

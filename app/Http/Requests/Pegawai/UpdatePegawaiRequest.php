@@ -2,19 +2,28 @@
 
 namespace App\Http\Requests\Pegawai;
 
+use App\Http\Requests\Pegawai\Concerns\NormalizesPegawaiProfilInput;
+use App\Models\Pegawai;
 use Illuminate\Foundation\Http\FormRequest;
 use Illuminate\Validation\Rule;
 
 class UpdatePegawaiRequest extends FormRequest
 {
-    public function authorize(): bool
+    use NormalizesPegawaiProfilInput;
+
+    protected function resolveRoutePegawai(): ?Pegawai
     {
         $pegawai = $this->route('pegawai');
-        if ($pegawai) {
-            $pegawaiModel = is_object($pegawai) ? $pegawai : \App\Models\Pegawai::find($pegawai);
-            if ($pegawaiModel) {
-                return $this->user()?->can('update', $pegawaiModel) ?? false;
-            }
+        if ($pegawai instanceof Pegawai) {
+            return $pegawai;
+        }
+        return $pegawai ? Pegawai::find($pegawai) : null;
+    }
+
+    public function authorize(): bool
+    {
+        if ($pegawaiModel = $this->resolveRoutePegawai()) {
+            return $this->user()?->can('update', $pegawaiModel) ?? false;
         }
 
         return $this->user()?->hasRole('admin') ?? false;
@@ -22,36 +31,10 @@ class UpdatePegawaiRequest extends FormRequest
 
     protected function prepareForValidation(): void
     {
-        if ($this->filled('nama_lengkap') && !$this->filled('nama')) {
-            $this->merge([
-                'nama' => $this->input('nama_lengkap'),
-            ]);
-        } elseif ($this->filled('nama') && !$this->filled('nama_lengkap')) {
-            $this->merge([
-                'nama_lengkap' => $this->input('nama'),
-            ]);
-        }
+        $user = $this->user();
+        $canManageKepegawaian = $user && ($user->hasRole('admin') || $user->canAccessExecutiveKepegawaianMenus());
 
-        if ($this->filled('jenis_kelamin')) {
-            $jk = strtoupper(trim((string)$this->input('jenis_kelamin')));
-            if (in_array($jk, ['L', 'LAKI-LAKI', 'LAKI LAKI', 'PRIA'], true)) {
-                $this->merge(['jenis_kelamin' => 'L']);
-            } elseif (in_array($jk, ['P', 'PEREMPUAN', 'WANITA'], true)) {
-                $this->merge(['jenis_kelamin' => 'P']);
-            }
-        }
-
-        if ($this->filled('kategori') && !$this->filled('kategori_kepegawaian')) {
-            $katMap = [
-                'dosen' => 'Dosen',
-                'tendik' => 'Tendik',
-                'phl' => 'PHL',
-            ];
-            $katVal = strtolower((string)$this->input('kategori'));
-            $this->merge([
-                'kategori_kepegawaian' => $katMap[$katVal] ?? ucfirst($katVal),
-            ]);
-        }
+        $this->normalizePegawaiProfilInput($this->resolveRoutePegawai(), $canManageKepegawaian);
     }
 
     public function validated($key = null, $default = null)
@@ -71,15 +54,25 @@ class UpdatePegawaiRequest extends FormRequest
         if (!$canManageKepegawaian) {
             unset(
                 $data['nip'],
+                $data['unit_kerja_id'],
                 $data['jabatan_id'],
                 $data['golongan_id'],
                 $data['atasan_id'],
                 $data['pejabat_penilai_id'],
                 $data['atasan_cuti_id'],
+                $data['nidn_nuptk'],
+                $data['karpeg_karis_karsu'],
+                $data['file_karpeg'],
+                $data['mkg_tahun'],
+                $data['mkg_bulan'],
+                $data['tanggal_masuk'],
                 $data['status_pegawai'],
                 $data['status_asn'],
                 $data['jenis_pegawai'],
                 $data['jenis_jabatan'],
+                $data['profil_kategori'],
+                $data['sub_status'],
+                $data['create_user_account'],
                 $data['angka_kredit'],
                 $data['batas_usia_pensiun'],
                 $data['tanggal_pensiun'],
@@ -100,7 +93,9 @@ class UpdatePegawaiRequest extends FormRequest
                 $data['file_sk_pertama'],
                 $data['file_sk_pangkat_terakhir'],
                 $data['file_sk_kgb_terakhir'],
-                $data['file_pak']
+                $data['file_pak'],
+                $data['riwayat_pangkat'],
+                $data['tugas_belajar']
             );
         }
 
@@ -109,9 +104,10 @@ class UpdatePegawaiRequest extends FormRequest
 
     public function rules(): array
     {
-        // Mengambil ID dari parameter route binding (/pegawai/{id} atau /pegawai/{pegawai})
+        // Mengambil ID & model dari parameter route binding (/pegawai/{id} atau /pegawai/{pegawai})
+        $pegawaiModel = $this->resolveRoutePegawai();
         $pegawai = $this->route('pegawai');
-        $pegawaiId = is_object($pegawai) ? $pegawai->id : $pegawai;
+        $pegawaiId = $pegawaiModel?->id ?? (is_object($pegawai) ? $pegawai->id : $pegawai);
 
         $user = auth()->user();
         $canManageKepegawaian = $user && ($user->hasRole('admin') || $user->canAccessExecutiveKepegawaianMenus());
@@ -137,14 +133,18 @@ class UpdatePegawaiRequest extends FormRequest
             'tanggal_lahir'        => 'nullable|date',
             'jenis_kelamin'        => 'nullable|string|in:L,P,Laki-laki,Perempuan',
             'agama'                => 'nullable|string|max:30',
-            'email'                => 'nullable|email|max:100',
+            'email'                => ['nullable', 'email', 'max:100', $this->emailUserUniqueClosure($pegawaiModel)],
             'no_hp'                => 'nullable|string|max:20',
             'alamat'               => 'nullable|string',
             'pendidikan_terakhir'  => 'nullable|string|max:100',
-            'jenis_pegawai'        => 'nullable|in:Dosen,PNS,PPPK,PHL,ULP',
+            'profil_kategori'      => 'nullable|string|in:dosen,tendik,non_asn,phl',
+            'sub_status'           => 'nullable|string|in:PNS,PPPK,PHL,ULP',
+            'create_user_account'  => 'nullable|boolean',
+            '_profile_form_submitted' => 'nullable|boolean',
+            'jenis_pegawai'        => 'nullable|in:Dosen,PNS,PPPK,PHL,ULP,Tendik',
             'kategori'             => 'nullable|string',
             'kategori_kepegawaian' => 'nullable|string|in:Dosen,Tendik,PHL',
-            'status_asn'           => 'nullable|in:ASN,Non ASN',
+            'status_asn'           => 'nullable|in:PNS,PPPK,Non-ASN',
             'status_pernikahan'    => 'nullable|string|max:50',
             'nama_pasangan'        => 'nullable|string|max:150',
             'jumlah_anak'          => 'nullable|integer|min:0',
@@ -163,7 +163,7 @@ class UpdatePegawaiRequest extends FormRequest
             // Kepegawaian Teknis
             'jenis_jabatan'            => 'nullable|string|max:100',
             'angka_kredit'             => 'nullable|numeric|min:0',
-            'batas_usia_pensiun'       => 'nullable|integer|in:56,58,60,65',
+            'batas_usia_pensiun'       => 'nullable|integer|in:56,58,60,65,70',
             'tanggal_pensiun'          => 'nullable|date',
             'no_sk_pensiun'            => 'nullable|string|max:100',
             'tmt_pensiun'              => 'nullable|date',

@@ -79,24 +79,29 @@ class PegawaiStorageService
             $rawName   = (string)($pegawai['nama_lengkap'] ?? $pegawai['nama'] ?? '');
         }
 
-        // 2. Tentukan Klasifikasi: DOSEN vs TENDIK
-        $klasifikasi = 'TENDIK';
-        if (stripos($jp, 'dosen') !== false) {
-            $klasifikasi = 'DOSEN';
+        // 2 & 3. Tentukan Klasifikasi (DOSEN vs TENDIK) dan Status (PNS vs PPPK vs NON_ASN)
+        if ($pegawai instanceof Pegawai) {
+            $klasifikasi = $pegawai->isDosen() ? 'DOSEN' : 'TENDIK';
+            $status = $pegawai->isNonAsn() ? 'NON_ASN' : ($pegawai->isPppk() ? 'PPPK' : 'PNS');
+        } else {
+            $jpUpper = strtoupper(trim($jp));
+            $normStatus = Pegawai::normalizeStatusAsn($statusAsn, $jp, $rawNip) ?? 'PNS';
+            $klasifikasi = str_contains($jpUpper, 'DOSEN') ? 'DOSEN' : 'TENDIK';
+
+            if ($normStatus === 'Non-ASN' || in_array($jpUpper, ['PHL', 'ULP', 'HONORER', 'TENAGA KONTRAK'], true)) {
+                $status = 'NON_ASN';
+            } elseif ($normStatus === 'PPPK') {
+                $status = 'PPPK';
+            } else {
+                $status = 'PNS';
+            }
         }
 
-        // 3. Tentukan Status Kepegawaian: PNS vs PPPK vs NON_ASN
-        $status = 'PNS';
-        $jpLower  = strtolower($jp);
-        $asnLower = strtolower($statusAsn);
-        if (str_contains($jpLower, 'pppk') || str_contains($asnLower, 'pppk')) {
-            $status = 'PPPK';
-        } elseif (str_contains($jpLower, 'phl') || str_contains($jpLower, 'honorer') || str_contains($asnLower, 'non')) {
-            $status = 'NON_ASN';
+        // 4. Tentukan Folder Identitas Pegawai: [NIP / Kode Non-ASN] - [Nama Pegawai]
+        $cleanNip  = (string) (Pegawai::sanitizeNip($rawNip) ?? '');
+        if ($cleanNip === '-') {
+            $cleanNip = '';
         }
-
-        // 4. Tentukan Folder Identitas Pegawai: [NIP] - [Nama Pegawai]
-        $cleanNip  = preg_replace('/[^0-9]/', '', $rawNip);
         $cleanName = preg_replace('/[\\\\\/:\*\?"<>\|]/', '_', $rawName);
         $cleanName = trim(preg_replace('/\s+/', ' ', $cleanName));
 

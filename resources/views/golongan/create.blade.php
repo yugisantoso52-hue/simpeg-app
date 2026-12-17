@@ -14,6 +14,17 @@
                     <form method="POST" action="{{ route('golongan.store') }}">
                         @csrf
 
+                        {{-- Kategori ASN --}}
+                        <div class="mb-4">
+                            <label class="block text-gray-700 text-sm font-semibold mb-2" for="kategori">Kategori ASN</label>
+                            <select name="kategori"
+                                    id="kategori"
+                                    class="w-full border-gray-300 rounded-md shadow-sm focus:border-blue-500 focus:ring focus:ring-blue-200 focus:ring-opacity-50 px-3 py-2 text-sm text-gray-900">
+                                <option value="PNS" {{ old('kategori', 'PNS') === 'PNS' ? 'selected' : '' }}>PNS (I/a – IV/e)</option>
+                                <option value="PPPK" {{ old('kategori') === 'PPPK' ? 'selected' : '' }}>PPPK (I – XVII)</option>
+                            </select>
+                        </div>
+
                         {{-- Input Nama Golongan --}}
                         <div class="mb-4">
                             <label class="block text-gray-700 text-sm font-semibold mb-2" for="nama_golongan">Nama Golongan</label>
@@ -22,7 +33,7 @@
                                    id="nama_golongan"
                                    value="{{ old('nama_golongan') }}"
                                    class="w-full border-gray-300 rounded-md shadow-sm focus:border-blue-500 focus:ring focus:ring-blue-200 focus:ring-opacity-50 px-3 py-2 text-sm text-gray-900 @error('nama_golongan') border-red-500 @enderror"
-                                   placeholder="Contoh: III/a, IV/b">
+                                   placeholder="Contoh PNS: III/a, IV/b | Contoh PPPK: IX, X">
                             @error('nama_golongan')
                                 <p class="text-red-500 text-xs mt-1 font-medium">{{ $message }}</p>
                             @enderror

@@ -11,13 +11,21 @@ class GolonganController extends Controller
     {
         $query = Golongan::query();
 
-        if ($request->search) {
-            $query->where('nama_golongan', 'like', '%'.$request->search.'%')
-                  ->orWhere('nama_pangkat', 'like', '%'.$request->search.'%')
-                  ->orWhere('keterangan', 'like', '%'.$request->search.'%');
+        if ($request->filled('kategori') && in_array(strtoupper((string) $request->kategori), ['PNS', 'PPPK'], true)) {
+            $kat = strtoupper((string) $request->kategori);
+            $kat === 'PPPK' ? $query->pppk() : $query->pns();
         }
 
-        $golongan = $query->latest()->paginate(10)->withQueryString();
+        if ($request->filled('search')) {
+            $search = $request->search;
+            $query->where(function ($q) use ($search) {
+                $q->where('nama_golongan', 'like', '%' . $search . '%')
+                  ->orWhere('nama_pangkat', 'like', '%' . $search . '%')
+                  ->orWhere('keterangan', 'like', '%' . $search . '%');
+            });
+        }
+
+        $golongan = $query->orderBy('kategori', 'asc')->ordered()->paginate(15)->withQueryString();
 
         return view('golongan.index', compact('golongan'));
     }
@@ -31,14 +39,18 @@ class GolonganController extends Controller
     {
         $request->validate([
             'nama_golongan' => 'required|unique:golongan,nama_golongan',
-            'nama_pangkat' => 'required',
-            'keterangan' => 'nullable|max:255'
+            'nama_pangkat'  => 'required',
+            'kategori'      => 'nullable|in:PNS,PPPK',
+            'urutan'        => 'nullable|integer|min:1|max:999',
+            'keterangan'    => 'nullable|max:255',
         ]);
 
         Golongan::create([
             'nama_golongan' => $request->nama_golongan,
-            'nama_pangkat' => $request->nama_pangkat,
-            'keterangan' => $request->keterangan,
+            'nama_pangkat'  => $request->nama_pangkat,
+            'kategori'      => $request->kategori ?: null,
+            'urutan'        => $request->urutan ?: null,
+            'keterangan'    => $request->keterangan,
         ]);
 
         \Illuminate\Support\Facades\Cache::forget('dashboard_grafik_golongan');
@@ -61,15 +73,19 @@ class GolonganController extends Controller
         $golongan = Golongan::findOrFail($id);
 
         $request->validate([
-            'nama_golongan' => 'required|unique:golongan,nama_golongan,'.$id,
-            'nama_pangkat' => 'required',
-            'keterangan' => 'nullable|max:255'
+            'nama_golongan' => 'required|unique:golongan,nama_golongan,' . $id,
+            'nama_pangkat'  => 'required',
+            'kategori'      => 'nullable|in:PNS,PPPK',
+            'urutan'        => 'nullable|integer|min:1|max:999',
+            'keterangan'    => 'nullable|max:255',
         ]);
 
         $golongan->update([
             'nama_golongan' => $request->nama_golongan,
-            'nama_pangkat' => $request->nama_pangkat,
-            'keterangan' => $request->keterangan,
+            'nama_pangkat'  => $request->nama_pangkat,
+            'kategori'      => $request->kategori ?: $golongan->kategori,
+            'urutan'        => $request->urutan ?: $golongan->urutan,
+            'keterangan'    => $request->keterangan,
         ]);
 
         \Illuminate\Support\Facades\Cache::forget('dashboard_grafik_golongan');

@@ -21,34 +21,12 @@ class DukExport implements FromCollection, WithMapping, WithHeadings, ShouldAuto
 
     public function __construct(?string $search = null)
     {
-        $baseQuery = function($type, $asnType = null) {
-            $q = Pegawai::$type()->with(['golongan', 'unitKerja', 'jabatan']);
-            if ($asnType === 'pns') {
-                $q->where(function ($sq) {
-                    $sq->where('jenis_pegawai', 'PNS')
-                       ->orWhere(function ($ssq) {
-                           $ssq->where('jenis_pegawai', 'not like', '%PPPK%')
-                               ->where(function ($sssq) {
-                                   $sssq->where('status_asn', 'ASN')
-                                        ->orWhereRaw('LENGTH(nip) = 18');
-                               });
-                       });
-                });
-            } elseif ($asnType === 'pppk') {
-                $q->where(function ($sq) {
-                    $sq->where('jenis_pegawai', 'like', '%PPPK%')
-                       ->orWhere('status_asn', 'PPPK')
-                       ->orWhereRaw('LENGTH(nip) = 21');
-                });
-            }
-            return $q;
-        };
-
-        $dosenPnsQuery   = $baseQuery('dosen', 'pns');
-        $dosenPppkQuery  = $baseQuery('dosen', 'pppk');
-        $tendikPnsQuery  = $baseQuery('tendik', 'pns');
-        $tendikPppkQuery = $baseQuery('tendik', 'pppk');
-        $phlQuery        = Pegawai::phl()->with(['golongan', 'unitKerja', 'jabatan']);
+        $relations       = ['golongan', 'unitKerja', 'jabatan'];
+        $dosenPnsQuery   = Pegawai::dosenPns()->with($relations);
+        $dosenPppkQuery  = Pegawai::dosenPppk()->with($relations);
+        $tendikPnsQuery  = Pegawai::tendikPns()->with($relations);
+        $tendikPppkQuery = Pegawai::tendikPppk()->with($relations);
+        $phlQuery        = Pegawai::phl()->with($relations);
 
         if ($search) {
             $filterSearch = function($q) use ($search) {

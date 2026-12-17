@@ -1,4 +1,4 @@
-<div class="mt-6 border-t pt-6 space-y-3">
+<div id="section-jabatan" class="mt-6 border-t pt-6 space-y-3">
     <div>
         <h3 class="text-lg font-semibold text-gray-800">Riwayat Jabatan</h3>
         <p class="text-xs text-gray-500">

@@ -31,7 +31,7 @@ class SatyalancanaController extends Controller
         }
 
         $user = Auth::user();
-        $allPegawai = Pegawai::with([
+        $allPegawai = Pegawai::pns()->with([
             'unitKerja', 'jabatan', 'golongan',
             'riwayatSkp' => fn($q) => $q->orderBy('tahun', 'desc'),
             'riwayatPangkat' => fn($q) => $q->orderBy('tmt', 'desc'),

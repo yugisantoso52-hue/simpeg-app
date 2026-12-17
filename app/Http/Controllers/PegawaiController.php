@@ -89,12 +89,15 @@ class PegawaiController extends Controller
         $kategori = strtolower((string)$request->get('kategori', 'all'));
 
         return view('pegawai.create', [
-            'kategori'     => $kategori,
-            'unitKerja'    => UnitKerja::orderBy('urutan', 'asc')->orderBy('id', 'asc')->get(),
-            'jabatan'      => $this->getOrderedJabatan(),
-            'golongan'     => Golongan::orderBy('nama_golongan')->get(),
-            'jenisJabatan' => JenisJabatan::orderBy('nama_jenis_jabatan')->get(),
-            'atasanList'   => Pegawai::with('jabatan')->where('status_pegawai', 'Aktif')->orderBy('nama')->get(['id', 'nama', 'gelar_depan', 'gelar_belakang', 'nip', 'jabatan_id']),
+            'kategori'            => $kategori,
+            'unitKerja'           => UnitKerja::orderBy('urutan', 'asc')->orderBy('id', 'asc')->get(),
+            'jabatan'             => $this->getOrderedJabatan(),
+            'golongan'            => Golongan::ordered()->get(),
+            'golonganPns'         => Golongan::pns()->ordered()->get(),
+            'golonganPppk'        => Golongan::pppk()->ordered()->get(),
+            'jenisJabatan'        => JenisJabatan::orderBy('nama_jenis_jabatan')->get(),
+            'canManageKepegawaian'=> true,
+            'atasanList'          => Pegawai::with('jabatan')->where('status_pegawai', 'Aktif')->orderBy('nama')->get(['id', 'nama', 'gelar_depan', 'gelar_belakang', 'nip', 'jabatan_id']),
         ]);
     }
 
@@ -151,15 +154,20 @@ class PegawaiController extends Controller
 
         $defaultKategori = strtolower($pegawai->kategori_kepegawaian ?? 'all');
         $kategori = strtolower((string)$request->get('kategori', $defaultKategori));
+        $currentUser = auth()->user();
+        $canManageKepegawaian = $currentUser && ($currentUser->hasRole('admin') || $currentUser->canAccessExecutiveKepegawaianMenus());
 
         return view('pegawai.edit', [
-            'pegawai'      => $pegawai,
-            'kategori'     => $kategori,
-            'unitKerja'    => UnitKerja::orderBy('urutan', 'asc')->orderBy('id', 'asc')->get(),
-            'jabatan'      => $this->getOrderedJabatan(),
-            'golongan'     => Golongan::orderBy('nama_golongan')->get(),
-            'jenisJabatan' => JenisJabatan::orderBy('nama_jenis_jabatan')->get(),
-            'atasanList'   => Pegawai::with('jabatan')->where('status_pegawai', 'Aktif')
+            'pegawai'             => $pegawai,
+            'kategori'            => $kategori,
+            'unitKerja'           => UnitKerja::orderBy('urutan', 'asc')->orderBy('id', 'asc')->get(),
+            'jabatan'             => $this->getOrderedJabatan(),
+            'golongan'            => Golongan::ordered()->get(),
+            'golonganPns'         => Golongan::pns()->ordered()->get(),
+            'golonganPppk'        => Golongan::pppk()->ordered()->get(),
+            'jenisJabatan'        => JenisJabatan::orderBy('nama_jenis_jabatan')->get(),
+            'canManageKepegawaian'=> $canManageKepegawaian,
+            'atasanList'          => Pegawai::with('jabatan')->where('status_pegawai', 'Aktif')
                 ->where('id', '!=', $id)
                 ->orderBy('nama')
                 ->get(['id', 'nama', 'gelar_depan', 'gelar_belakang', 'nip', 'jabatan_id']),
@@ -425,19 +433,9 @@ class PegawaiController extends Controller
         }
 
         if ($filter === 'pns') {
-            $query->where(function ($q) {
-                $q->where('jenis_pegawai', 'not like', '%PPPK%')
-                  ->where(function ($sq) {
-                      $sq->where('status_asn', 'ASN')
-                         ->orWhereRaw('LENGTH(nip) = 18');
-                  });
-            });
+            $query->pns();
         } elseif ($filter === 'pppk') {
-            $query->where(function ($q) {
-                $q->where('jenis_pegawai', 'like', '%PPPK%')
-                  ->orWhere('status_asn', 'PPPK')
-                  ->orWhereRaw('LENGTH(nip) = 21');
-            });
+            $query->pppk();
         } elseif ($filter === 'aktif') {
             $query->aktif();
         } elseif ($filter === 'tubel') {
@@ -446,20 +444,12 @@ class PegawaiController extends Controller
 
         $pegawai = $query->latest('id')->paginate(10)->withQueryString();
 
-        $dosenStats = Pegawai::dosen()->selectRaw("
-            COUNT(*) as total,
-            COALESCE(SUM(CASE WHEN status_pegawai = 'Aktif' THEN 1 ELSE 0 END), 0) as aktif,
-            COALESCE(SUM(CASE WHEN (jenis_pegawai NOT LIKE '%PPPK%' AND (status_asn = 'ASN' OR LENGTH(nip) = 18)) THEN 1 ELSE 0 END), 0) as pns,
-            COALESCE(SUM(CASE WHEN (jenis_pegawai LIKE '%PPPK%' OR status_asn = 'PPPK' OR LENGTH(nip) = 21) THEN 1 ELSE 0 END), 0) as pppk,
-            COALESCE(SUM(CASE WHEN status_pegawai = 'Tugas Belajar' THEN 1 ELSE 0 END), 0) as tubel
-        ")->first();
-
         $statistics = [
-            'total' => (int)($dosenStats->total ?? 0),
-            'aktif' => (int)($dosenStats->aktif ?? 0),
-            'pns'   => (int)($dosenStats->pns ?? 0),
-            'pppk'  => (int)($dosenStats->pppk ?? 0),
-            'tubel' => (int)($dosenStats->tubel ?? 0),
+            'total' => Pegawai::dosen()->count(),
+            'aktif' => Pegawai::dosen()->aktif()->count(),
+            'pns'   => Pegawai::dosenPns()->count(),
+            'pppk'  => Pegawai::dosenPppk()->count(),
+            'tubel' => Pegawai::dosen()->where('status_pegawai', 'Tugas Belajar')->count(),
         ];
 
         $kategoriTitle = 'Data Tenaga Pendidik / Dosen';
@@ -487,18 +477,9 @@ class PegawaiController extends Controller
         }
 
         if ($filter === 'pns') {
-            $query->where(function ($q) {
-                $q->where('jenis_pegawai', 'PNS')
-                  ->orWhere(function ($sq) {
-                      $sq->where('status_asn', 'ASN')
-                         ->where('jenis_pegawai', 'not like', '%PPPK%');
-                  });
-            });
+            $query->pns();
         } elseif ($filter === 'pppk') {
-            $query->where(function ($q) {
-                $q->where('jenis_pegawai', 'PPPK')
-                  ->orWhere('status_asn', 'PPPK');
-            });
+            $query->pppk();
         } elseif ($filter === 'aktif') {
             $query->aktif();
         } elseif ($filter === 'tubel') {
@@ -507,20 +488,12 @@ class PegawaiController extends Controller
 
         $pegawai = $query->latest('id')->paginate(10)->withQueryString();
 
-        $tendikStats = Pegawai::tendik()->selectRaw("
-            COUNT(*) as total,
-            COALESCE(SUM(CASE WHEN status_pegawai = 'Aktif' THEN 1 ELSE 0 END), 0) as aktif,
-            COALESCE(SUM(CASE WHEN (jenis_pegawai = 'PNS' OR (status_asn = 'ASN' AND (jenis_pegawai NOT LIKE '%PPPK%' OR jenis_pegawai IS NULL))) THEN 1 ELSE 0 END), 0) as pns,
-            COALESCE(SUM(CASE WHEN (jenis_pegawai = 'PPPK' OR status_asn = 'PPPK') THEN 1 ELSE 0 END), 0) as pppk,
-            COALESCE(SUM(CASE WHEN status_pegawai = 'Tugas Belajar' THEN 1 ELSE 0 END), 0) as tubel
-        ")->first();
-
         $statistics = [
-            'total' => (int)($tendikStats->total ?? 0),
-            'aktif' => (int)($tendikStats->aktif ?? 0),
-            'pns'   => (int)($tendikStats->pns ?? 0),
-            'pppk'  => (int)($tendikStats->pppk ?? 0),
-            'tubel' => (int)($tendikStats->tubel ?? 0),
+            'total' => Pegawai::tendik()->count(),
+            'aktif' => Pegawai::tendik()->aktif()->count(),
+            'pns'   => Pegawai::tendikPns()->count(),
+            'pppk'  => Pegawai::tendikPppk()->count(),
+            'tubel' => Pegawai::tendik()->where('status_pegawai', 'Tugas Belajar')->count(),
         ];
 
         $kategoriTitle = 'Data Tenaga Kependidikan (Tendik)';
@@ -550,25 +523,21 @@ class PegawaiController extends Controller
         if ($filter === 'aktif') {
             $query->aktif();
         } elseif ($filter === 'non_asn') {
-            $query->where('status_asn', 'Non ASN');
+            $query->nonAsn();
+        } elseif ($filter === 'ulp') {
+            $query->where('jenis_pegawai', 'ULP');
         } elseif ($filter === 'kontrak') {
             $query->whereNotNull('jenis_kontrak');
         }
 
         $pegawai = $query->latest('id')->paginate(10)->withQueryString();
 
-        $phlStats = Pegawai::phl()->selectRaw("
-            COUNT(*) as total,
-            COALESCE(SUM(CASE WHEN status_pegawai = 'Aktif' THEN 1 ELSE 0 END), 0) as aktif,
-            COALESCE(SUM(CASE WHEN status_asn = 'Non ASN' THEN 1 ELSE 0 END), 0) as non_asn,
-            COALESCE(SUM(CASE WHEN jenis_kontrak IS NOT NULL THEN 1 ELSE 0 END), 0) as kontrak
-        ")->first();
-
+        $totalNonAsn = Pegawai::phl()->count();
         $statistics = [
-            'total'   => (int)($phlStats->total ?? 0),
-            'aktif'   => (int)($phlStats->aktif ?? 0),
-            'non_asn' => (int)($phlStats->non_asn ?? 0),
-            'kontrak' => (int)($phlStats->kontrak ?? 0),
+            'total'   => $totalNonAsn,
+            'aktif'   => Pegawai::phl()->aktif()->count(),
+            'non_asn' => $totalNonAsn,
+            'kontrak' => Pegawai::phl()->whereNotNull('jenis_kontrak')->count(),
         ];
 
         $kategoriTitle = 'Data Pegawai Harian Lepas (PHL) & Tenaga Kontrak';
@@ -627,7 +596,7 @@ class PegawaiController extends Controller
         $user->save();
 
         // Bersihkan cache pembatasan keamanan
-        $cleanNip = preg_replace('/[^0-9]/', '', (string)$pegawai->nip);
+        $cleanNip = (string) Pegawai::sanitizeNip((string) $pegawai->nip);
         Cache::forget('security:account_fails:' . strtolower($cleanNip ?: (string)$pegawai->nip));
         Cache::forget('security:account_lockout:' . strtolower($cleanNip ?: (string)$pegawai->nip));
         if ($user->email) {
@@ -667,7 +636,7 @@ class PegawaiController extends Controller
         $user->suspended_reason = null;
         $user->save();
 
-        $cleanNip = preg_replace('/[^0-9]/', '', (string)$pegawai->nip);
+        $cleanNip = (string) Pegawai::sanitizeNip((string) $pegawai->nip);
         Cache::forget('security:account_fails:' . strtolower($cleanNip ?: (string)$pegawai->nip));
         Cache::forget('security:account_lockout:' . strtolower($cleanNip ?: (string)$pegawai->nip));
         if ($user->email) {

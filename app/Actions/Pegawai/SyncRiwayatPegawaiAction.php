@@ -292,6 +292,11 @@ class SyncRiwayatPegawaiAction
      */
     protected function syncPangkat(Pegawai $pegawai, array $data, array $files, bool $isUpdate): void
     {
+        // Riwayat Pangkat & KP PNS hanya berlaku bagi pegawai PNS
+        if (!$pegawai->isPns()) {
+            return;
+        }
+
         if (!array_key_exists('riwayat_pangkat', $data) || empty($data['riwayat_pangkat'])) {
             $activePangkat = $pegawai->riwayatPangkat()->whereIn('status', ['aktif', 'Aktif'])->first();
             if ($activePangkat && !empty($data['golongan_id'])) {
@@ -398,6 +403,10 @@ class SyncRiwayatPegawaiAction
      */
     protected function syncSkp(Pegawai $pegawai, array $data, array $files, bool $isUpdate): void
     {
+        if (!$pegawai->isAsn()) {
+            return;
+        }
+
         $incoming = $data['riwayat_skp'] ?? [];
         if (!is_array($incoming)) return;
 
@@ -466,6 +475,10 @@ class SyncRiwayatPegawaiAction
      */
     protected function syncSatyalancana(Pegawai $pegawai, array $data, array $files, bool $isUpdate): void
     {
+        if (!$pegawai->isPns()) {
+            return;
+        }
+
         $piagamData = $data['piagam_satyalancana'] ?? null;
         if (!is_array($piagamData)) return;
 
@@ -700,7 +713,7 @@ class SyncRiwayatPegawaiAction
      */
     protected function syncTugasBelajar(Pegawai $pegawai, array $data, array $files, bool $isUpdate): void
     {
-        if (!array_key_exists('tugas_belajar', $data)) {
+        if (!$pegawai->isAsn() || !array_key_exists('tugas_belajar', $data)) {
             return;
         }
         $incoming = $data['tugas_belajar'] ?? [];
@@ -745,11 +758,15 @@ class SyncRiwayatPegawaiAction
             $rawJenisTubel = $row['jenis_pengembangan'] ?? 'Tugas Belajar';
             $jenisTubel = in_array($rawJenisTubel, $validJenisTubel, true) ? $rawJenisTubel : 'Tugas Belajar';
 
-            $validJenjang = ['S2', 'S3', 'Spesialis', 'Subspesialis', 'Post Doctoral'];
-            $rawJenjang = $row['jenjang_studi'] ?? 'S2';
+            $validJenjang = ['D3', 'D4', 'S1', 'Profesi', 'S2', 'S3', 'Spesialis', 'Subspesialis', 'Post Doctoral'];
+            $rawJenjang = trim((string) ($row['jenjang_studi'] ?? 'S2'));
             $jenjangStudi = in_array($rawJenjang, $validJenjang, true)
                 ? $rawJenjang
-                : (str_contains($rawJenjang, 'S3') ? 'S3' : (str_contains($rawJenjang, 'S2') ? 'S2' : 'Spesialis'));
+                : (str_contains($rawJenjang, 'S3') ? 'S3'
+                    : (str_contains($rawJenjang, 'S2') ? 'S2'
+                    : (str_contains($rawJenjang, 'S1') ? 'S1'
+                    : (str_contains($rawJenjang, 'D4') ? 'D4'
+                    : (str_contains($rawJenjang, 'D3') ? 'D3' : 'Spesialis')))));
 
             $validStatusStudi = ['Sedang Studi', 'Perpanjangan', 'Lulus', 'Dibatalkan / DO'];
             $rawStatusStudi = $row['status_studi'] ?? 'Sedang Studi';

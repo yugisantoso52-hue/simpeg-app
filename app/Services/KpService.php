@@ -15,6 +15,10 @@ class KpService
      */
     public function cekKelayakanKp(Pegawai $pegawai, int $radarBulan = 6): bool
     {
+        if (!$pegawai->isPns()) {
+            return false;
+        }
+
         // 1. Cek jika tanggal kp_berikutnya sudah ada dan jatuh tempo dalam radar bulan ke depan atau sudah lewat
         if ($pegawai->kp_berikutnya) {
             $tglKp = Carbon::parse($pegawai->kp_berikutnya);
@@ -98,6 +102,10 @@ class KpService
      */
     public function prosesKenaikanPangkatOtomatis(Pegawai $pegawai): bool
     {
+        if (!$pegawai->isPns()) {
+            return false;
+        }
+
         return DB::transaction(function () use ($pegawai) {
             $tmtBaru = $pegawai->kp_berikutnya 
                 ? (is_string($pegawai->kp_berikutnya) ? $pegawai->kp_berikutnya : $pegawai->kp_berikutnya->format('Y-m-d'))
@@ -122,7 +130,7 @@ class KpService
             $targetGolonganId = null;
             if ($index !== false && isset($hierarkiGolongan[$index + 1])) {
                 $nextNamaGolongan = $hierarkiGolongan[$index + 1];
-                $nextGolongan = Golongan::where('nama_golongan', $nextNamaGolongan)->first();
+                $nextGolongan = Golongan::pns()->where('nama_golongan', $nextNamaGolongan)->first();
                 $targetGolonganId = $nextGolongan?->id;
             }
 

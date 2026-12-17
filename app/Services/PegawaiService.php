@@ -158,8 +158,8 @@ class PegawaiService
                 }
             }
 
-            // 4. Buat akun login user pegawai baru
-            $this->userAction->execute($pegawai, null, true);
+            // 4. Buat akun login user pegawai baru (opsional untuk Non-ASN via checkbox create_user_account)
+            $this->userAction->execute($pegawai, null, true, $data);
 
             // 5. Simpan seluruh riwayat awal (Pendidikan, Diklat, Jabatan, Pangkat, SKP, Satyalancana)
             $this->riwayatAction->execute($pegawai, $data, $files, false);
@@ -190,8 +190,8 @@ class PegawaiService
             // 2. Update data diri utama pegawai
             $pegawaiUpdated = $this->upsertAction->execute($data, $pegawai);
 
-            // 3. Sinkronisasikan akun user login (NIP, Nama, Email)
-            $this->userAction->execute($pegawaiUpdated, $oldNip, false);
+            // 3. Sinkronisasikan akun user login (NIP, Nama, Email, atau pembuatan akun PHL/ULP)
+            $this->userAction->execute($pegawaiUpdated, $oldNip, false, $data);
 
             // 4. Sinkronisasikan seluruh riwayat terkait
             $this->riwayatAction->execute($pegawaiUpdated, $data, $files, true);
@@ -480,42 +480,52 @@ class PegawaiService
             ]);
         }
 
-        // 2. Sinkronisasi Pangkat Terakhir
-        $activePangkat = $pegawai->riwayatPangkat()
-            ->whereIn('status', ['aktif', 'Aktif'])
-            ->orderByDesc('tmt')
-            ->first()
-            ?? $pegawai->riwayatPangkat()->orderByDesc('tmt')->first();
+        // 2. Sinkronisasi Pangkat Terakhir (khusus PNS; PPPK menyimpan golongan_id PPPK tanpa riwayat KP PNS)
+        if ($pegawai->isPns()) {
+            $activePangkat = $pegawai->riwayatPangkat()
+                ->whereIn('status', ['aktif', 'Aktif'])
+                ->orderByDesc('tmt')
+                ->first()
+                ?? $pegawai->riwayatPangkat()->orderByDesc('tmt')->first();
 
-        if ($activePangkat) {
-            $pegawai->golongan_id = $activePangkat->golongan_id;
-            $pegawai->tmt_pangkat_terakhir = $activePangkat->tmt;
-            if (!empty($activePangkat->nomor_sk) && $this->hasPegawaiColumn('nomor_sk_pangkat_terakhir', $columns)) {
-                $pegawai->nomor_sk_pangkat_terakhir = $activePangkat->nomor_sk;
+            if ($activePangkat) {
+                $pegawai->golongan_id = $activePangkat->golongan_id;
+                $pegawai->tmt_pangkat_terakhir = $activePangkat->tmt;
+                if (!empty($activePangkat->nomor_sk) && $this->hasPegawaiColumn('nomor_sk_pangkat_terakhir', $columns)) {
+                    $pegawai->nomor_sk_pangkat_terakhir = $activePangkat->nomor_sk;
+                }
+                if (!empty($activePangkat->tanggal_sk) && $this->hasPegawaiColumn('tanggal_sk_pangkat_terakhir', $columns)) {
+                    $pegawai->tanggal_sk_pangkat_terakhir = $activePangkat->tanggal_sk;
+                }
+                if (!empty($activePangkat->file_sk) && $this->hasPegawaiColumn('file_sk_pangkat_terakhir', $columns)) {
+                    $pegawai->file_sk_pangkat_terakhir = $activePangkat->file_sk;
+                }
+                if (!empty($activePangkat->tmt)) {
+                    $pegawai->kp_berikutnya = Carbon::parse($activePangkat->tmt)->addYears(4)->toDateString();
+                }
+            } elseif ($pegawai->golongan_id) {
+                $pegawai->riwayatPangkat()->create([
+                    'golongan_id' => $pegawai->golongan_id,
+                    'tmt'         => $pegawai->tmt_pangkat_terakhir ?? now(),
+                    'nomor_sk'    => $pegawai->nomor_sk_pangkat_terakhir ?? null,
+                    'tanggal_sk'  => $pegawai->tanggal_sk_pangkat_terakhir ?? null,
+                    'file_sk'     => $pegawai->file_sk_pangkat_terakhir ?? null,
+                    'status'      => 'aktif',
+                    'keterangan'  => 'Sinkronisasi otomatis dari data utama pegawai',
+                ]);
+                if (!empty($pegawai->tmt_pangkat_terakhir)) {
+                    $pegawai->kp_berikutnya = Carbon::parse($pegawai->tmt_pangkat_terakhir)->addYears(4)->toDateString();
+                }
+            } elseif ($pegawai->riwayatPangkat()->count() === 0) {
+                $pegawai->golongan_id = null;
+                $pegawai->tmt_pangkat_terakhir = null;
+                $pegawai->kp_berikutnya = null;
             }
-            if (!empty($activePangkat->tanggal_sk) && $this->hasPegawaiColumn('tanggal_sk_pangkat_terakhir', $columns)) {
-                $pegawai->tanggal_sk_pangkat_terakhir = $activePangkat->tanggal_sk;
-            }
-            if (!empty($activePangkat->file_sk) && $this->hasPegawaiColumn('file_sk_pangkat_terakhir', $columns)) {
-                $pegawai->file_sk_pangkat_terakhir = $activePangkat->file_sk;
-            }
-            if (!empty($activePangkat->tmt)) {
-                $pegawai->kp_berikutnya = Carbon::parse($activePangkat->tmt)->addYears(4)->toDateString();
-            }
-        } elseif ($pegawai->golongan_id) {
-            $pegawai->riwayatPangkat()->create([
-                'golongan_id' => $pegawai->golongan_id,
-                'tmt'         => $pegawai->tmt_pangkat_terakhir ?? now(),
-                'nomor_sk'    => $pegawai->nomor_sk_pangkat_terakhir ?? null,
-                'tanggal_sk'  => $pegawai->tanggal_sk_pangkat_terakhir ?? null,
-                'file_sk'     => $pegawai->file_sk_pangkat_terakhir ?? null,
-                'status'      => 'aktif',
-                'keterangan'  => 'Sinkronisasi otomatis dari data utama pegawai',
-            ]);
-            if (!empty($pegawai->tmt_pangkat_terakhir)) {
-                $pegawai->kp_berikutnya = Carbon::parse($pegawai->tmt_pangkat_terakhir)->addYears(4)->toDateString();
-            }
-        } elseif ($pegawai->riwayatPangkat()->count() === 0) {
+        } elseif ($pegawai->isPppk()) {
+            $pegawai->tmt_pangkat_terakhir = null;
+            $pegawai->kp_berikutnya = null;
+        } else {
+            // Non-ASN tidak memiliki golongan / pangkat / KP
             $pegawai->golongan_id = null;
             $pegawai->tmt_pangkat_terakhir = null;
             $pegawai->kp_berikutnya = null;
@@ -622,23 +632,11 @@ class PegawaiService
 
         $allPegawai = $query->get();
 
-        $isPns = function ($p) {
-            $jenis    = strtoupper(trim((string) $p->jenis_pegawai));
-            $asn      = strtoupper(trim((string) $p->status_asn));
-            $cleanNip = preg_replace('/[^0-9]/', '', (string) $p->nip);
-            return ($jenis === 'PNS' || (!str_contains($jenis, 'PPPK') && ($asn === 'ASN' || strlen($cleanNip) === 18)));
-        };
-
-        $isPppk = function ($p) {
-            $jenis    = strtoupper(trim((string) $p->jenis_pegawai));
-            $asn      = strtoupper(trim((string) $p->status_asn));
-            $cleanNip = preg_replace('/[^0-9]/', '', (string) $p->nip);
-            return (str_contains($jenis, 'PPPK') || $asn === 'PPPK' || strlen($cleanNip) === 21);
-        };
-
-        $dosenList  = $allPegawai->filter(fn ($p) => $p->kategori_kepegawaian === 'Dosen');
-        $tendikList = $allPegawai->filter(fn ($p) => $p->kategori_kepegawaian === 'Tendik');
-        $phlListRaw = $allPegawai->filter(fn ($p) => $p->kategori_kepegawaian === 'PHL');
+        $dosenPnsRaw   = $allPegawai->filter(fn ($p) => !$p->isNonAsn() && $p->isDosen() && $p->isPns());
+        $dosenPppkRaw  = $allPegawai->filter(fn ($p) => !$p->isNonAsn() && $p->isDosen() && $p->isPppk());
+        $tendikPnsRaw  = $allPegawai->filter(fn ($p) => !$p->isNonAsn() && !$p->isDosen() && $p->isPns());
+        $tendikPppkRaw = $allPegawai->filter(fn ($p) => !$p->isNonAsn() && !$p->isDosen() && $p->isPppk());
+        $phlListRaw    = $allPegawai->filter(fn ($p) => $p->isNonAsn());
 
         $assignRank = function ($collection) {
             $rank = 1;
@@ -648,10 +646,10 @@ class PegawaiService
             return $collection;
         };
 
-        $dosenPnsList   = $assignRank(Pegawai::sortDukCollection($dosenList->filter($isPns)));
-        $dosenPppkList  = $assignRank(Pegawai::sortDukCollection($dosenList->filter($isPppk)));
-        $tendikPnsList  = $assignRank(Pegawai::sortDukCollection($tendikList->filter($isPns)));
-        $tendikPppkList = $assignRank(Pegawai::sortDukCollection($tendikList->filter($isPppk)));
+        $dosenPnsList   = $assignRank(Pegawai::sortDukCollection($dosenPnsRaw));
+        $dosenPppkList  = $assignRank(Pegawai::sortDukCollection($dosenPppkRaw));
+        $tendikPnsList  = $assignRank(Pegawai::sortDukCollection($tendikPnsRaw));
+        $tendikPppkList = $assignRank(Pegawai::sortDukCollection($tendikPppkRaw));
         $phlList        = $assignRank(Pegawai::sortDukCollection($phlListRaw));
 
         $isExecutive = $user && $user->canAccessExecutiveKepegawaianMenus();

@@ -14,42 +14,30 @@ class DashboardRepository implements DashboardRepositoryInterface
      */
     public function getStatistics(): array
     {
-        $stats = Pegawai::selectRaw("
-            COUNT(*) as total,
-            COALESCE(SUM(CASE WHEN status_asn = 'ASN' THEN 1 ELSE 0 END), 0) as asn,
-            COALESCE(SUM(CASE WHEN status_asn = 'Non ASN' THEN 1 ELSE 0 END), 0) as non_asn,
-            COALESCE(SUM(CASE WHEN status_pegawai = 'Aktif' THEN 1 ELSE 0 END), 0) as aktif,
-            COALESCE(SUM(CASE WHEN status_pegawai = 'Pensiun' THEN 1 ELSE 0 END), 0) as pensiun,
-            COALESCE(SUM(CASE WHEN (jenis_pegawai LIKE '%Dosen%' OR (nidn_nuptk IS NOT NULL AND nidn_nuptk != '' AND nidn_nuptk != '-')) THEN 1 ELSE 0 END), 0) as dosen_total,
-            COALESCE(SUM(CASE WHEN (jenis_pegawai LIKE '%Dosen%' OR (nidn_nuptk IS NOT NULL AND nidn_nuptk != '' AND nidn_nuptk != '-')) AND (jenis_pegawai NOT LIKE '%PPPK%' AND (status_asn = 'ASN' OR LENGTH(nip) = 18)) THEN 1 ELSE 0 END), 0) as dosen_pns,
-            COALESCE(SUM(CASE WHEN (jenis_pegawai LIKE '%Dosen%' OR (nidn_nuptk IS NOT NULL AND nidn_nuptk != '' AND nidn_nuptk != '-')) AND (jenis_pegawai LIKE '%PPPK%' OR status_asn = 'PPPK' OR LENGTH(nip) = 21) THEN 1 ELSE 0 END), 0) as dosen_pppk,
-            COALESCE(SUM(CASE WHEN NOT (jenis_pegawai LIKE '%Dosen%' OR (nidn_nuptk IS NOT NULL AND nidn_nuptk != '' AND nidn_nuptk != '-')) AND (jenis_pegawai NOT IN ('PHL', 'Honorer', 'Tenaga Kontrak') OR jenis_pegawai IS NULL) THEN 1 ELSE 0 END), 0) as tendik_total,
-            COALESCE(SUM(CASE WHEN NOT (jenis_pegawai LIKE '%Dosen%' OR (nidn_nuptk IS NOT NULL AND nidn_nuptk != '' AND nidn_nuptk != '-')) AND (jenis_pegawai = 'PNS' OR (status_asn = 'ASN' AND jenis_pegawai NOT LIKE '%PPPK%')) THEN 1 ELSE 0 END), 0) as tendik_pns,
-            COALESCE(SUM(CASE WHEN NOT (jenis_pegawai LIKE '%Dosen%' OR (nidn_nuptk IS NOT NULL AND nidn_nuptk != '' AND nidn_nuptk != '-')) AND (jenis_pegawai = 'PPPK' OR status_asn = 'PPPK') THEN 1 ELSE 0 END), 0) as tendik_pppk,
-            COALESCE(SUM(CASE WHEN jenis_pegawai IN ('PHL', 'Honorer', 'Tenaga Kontrak') OR status_asn = 'Non ASN' THEN 1 ELSE 0 END), 0) as phl
-        ")->first();
-
-        $dosenPns = (int)($stats->dosen_pns ?? 0);
-        $dosenPppk = (int)($stats->dosen_pppk ?? 0);
-        $tendikPns = (int)($stats->tendik_pns ?? 0);
-        $tendikPppk = (int)($stats->tendik_pppk ?? 0);
+        $dosenPns    = Pegawai::dosenPns()->count();
+        $dosenPppk   = Pegawai::dosenPppk()->count();
+        $tendikPns   = Pegawai::tendikPns()->count();
+        $tendikPppk  = Pegawai::tendikPppk()->count();
+        $dosenTotal  = Pegawai::dosen()->count();
+        $tendikTotal = Pegawai::tendik()->count();
+        $nonAsn      = Pegawai::nonAsn()->count();
 
         return [
-            'total'       => (int)($stats->total ?? 0),
-            'asn'         => (int)($stats->asn ?? 0),
-            'non_asn'     => (int)($stats->non_asn ?? 0),
-            'aktif'       => (int)($stats->aktif ?? 0),
-            'pensiun'     => (int)($stats->pensiun ?? 0),
-            'dosen'       => (int)($stats->dosen_total ?? 0),
-            'dosen_total' => (int)($stats->dosen_total ?? 0),
-            'dosen_pns'   => $dosenPns,
-            'dosen_pppk'  => $dosenPppk,
-            'tendik_total'=> (int)($stats->tendik_total ?? 0),
-            'tendik_pns'  => $tendikPns,
-            'tendik_pppk' => $tendikPppk,
-            'pns'         => $dosenPns + $tendikPns,
-            'pppk'        => $dosenPppk + $tendikPppk,
-            'phl'         => (int)($stats->phl ?? 0),
+            'total'        => Pegawai::count(),
+            'asn'          => Pegawai::hanyaAsn()->count(),
+            'non_asn'      => $nonAsn,
+            'aktif'        => Pegawai::aktif()->count(),
+            'pensiun'      => Pegawai::where('status_pegawai', 'Pensiun')->count(),
+            'dosen'        => $dosenTotal,
+            'dosen_total'  => $dosenTotal,
+            'dosen_pns'    => $dosenPns,
+            'dosen_pppk'   => $dosenPppk,
+            'tendik_total' => $tendikTotal,
+            'tendik_pns'   => $tendikPns,
+            'tendik_pppk'  => $tendikPppk,
+            'pns'          => $dosenPns + $tendikPns,
+            'pppk'         => $dosenPppk + $tendikPppk,
+            'phl'          => $nonAsn,
         ];
     }
 
@@ -122,8 +110,9 @@ class DashboardRepository implements DashboardRepositoryInterface
         $hariTarget = Carbon::now()->addMonths(3)->endOfDay()->toDateTimeString();
         $hariTarget1Tahun = Carbon::now()->addYear()->endOfDay();
 
-        // 1. KGB (Filter SQL Direct - 3 Bulan ke Depan)
-        $kgb = Pegawai::where('status_pegawai', 'Aktif')
+        // 1. KGB (Khusus ASN PNS/PPPK - Filter SQL Direct - 3 Bulan ke Depan)
+        $kgb = Pegawai::hanyaAsn()
+            ->where('status_pegawai', 'Aktif')
             ->whereBetween('kgb_berikutnya', [$hariIni, $hariTarget])
             ->orderBy('kgb_berikutnya', 'asc')
             ->take(20)
@@ -138,8 +127,9 @@ class DashboardRepository implements DashboardRepositoryInterface
                 ];
             });
 
-        // 2. Kenaikan Pangkat (KP - Filter SQL Direct - 3 Bulan ke Depan)
-        $kp = Pegawai::where('status_pegawai', 'Aktif')
+        // 2. Kenaikan Pangkat (KP - Khusus PNS - 3 Bulan ke Depan)
+        $kp = Pegawai::pns()
+            ->where('status_pegawai', 'Aktif')
             ->whereBetween('kp_berikutnya', [$hariIni, $hariTarget])
             ->orderBy('kp_berikutnya', 'asc')
             ->take(20)
@@ -154,11 +144,12 @@ class DashboardRepository implements DashboardRepositoryInterface
                 ];
             });
 
-        // 3. Pensiun (BUP Dinamis 58/60/65/70 Tahun sesuai Jabatan & Kategori ASN - Radar 1 Tahun ke Depan)
+        // 3. Pensiun (Khusus ASN - BUP Dinamis 58/60/65/70 Tahun sesuai Jabatan & Kategori ASN - Radar 1 Tahun ke Depan)
         $analyticsService = app(\App\Services\ExecutiveAnalyticsService::class);
         $nowStart = Carbon::now()->startOfDay();
 
-        $pensiun = Pegawai::with('jabatan')
+        $pensiun = Pegawai::hanyaAsn()
+            ->with('jabatan')
             ->where('status_pegawai', 'Aktif')
             ->where(function ($q) {
                 $q->whereNotNull('tanggal_lahir')->orWhereNotNull('tanggal_pensiun');
@@ -185,8 +176,9 @@ class DashboardRepository implements DashboardRepositoryInterface
             ->take(20)
             ->values();
 
-        // 4. Satyalancana (Filter SQL Direct)
-        $satyalancana = Pegawai::where('status_pegawai', 'Aktif')
+        // 4. Satyalancana (Khusus PNS - Filter SQL Direct)
+        $satyalancana = Pegawai::pns()
+            ->where('status_pegawai', 'Aktif')
             ->whereBetween('satyalancana_berikutnya', [$hariIni, $hariTarget])
             ->orderBy('satyalancana_berikutnya', 'asc')
             ->take(20)

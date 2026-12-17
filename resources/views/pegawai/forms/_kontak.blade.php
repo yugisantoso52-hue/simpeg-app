@@ -1,4 +1,5 @@
 <x-enterprise.forms.section
+    id="section-kontak"
     title="Informasi Kontak & Domisili"
     description="Informasi komunikasi, kontak darurat, alamat asal dan domisili pegawai">
 

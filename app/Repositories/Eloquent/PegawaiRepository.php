@@ -49,58 +49,36 @@ class PegawaiRepository extends BaseRepository implements PegawaiRepositoryInter
                         $query->dosen();
                         break;
                     case 'dosen_pns':
-                        $query->dosen()->where(function ($q) {
-                            $q->where('jenis_pegawai', 'not like', '%PPPK%')
-                              ->where(function ($sq) {
-                                  $sq->where('status_asn', 'ASN')
-                                     ->orWhereRaw('LENGTH(nip) = 18');
-                              });
-                        });
+                        $query->dosenPns();
                         break;
                     case 'dosen_pppk':
-                        $query->dosen()->where(function ($q) {
-                            $q->where('jenis_pegawai', 'like', '%PPPK%')
-                              ->orWhere('status_asn', 'PPPK')
-                              ->orWhereRaw('LENGTH(nip) = 21');
-                        });
+                        $query->dosenPppk();
                         break;
                     case 'tendik':
                         $query->tendik();
                         break;
                     case 'tendik_pns':
-                        $query->tendik()->where(function ($q) {
-                            $q->where('jenis_pegawai', 'PNS')
-                              ->orWhere(function ($sq) {
-                                  $sq->where('status_asn', 'ASN')
-                                     ->where('jenis_pegawai', 'not like', '%PPPK%');
-                              });
-                        });
+                        $query->tendikPns();
                         break;
                     case 'tendik_pppk':
-                        $query->tendik()->where(function ($q) {
-                            $q->where('jenis_pegawai', 'PPPK')
-                              ->orWhere('status_asn', 'PPPK');
-                        });
+                        $query->tendikPppk();
                         break;
                     case 'pns':
-                        $query->where(function ($q) {
-                            $q->where('jenis_pegawai', 'PNS')
-                              ->orWhere(function ($sq) {
-                                  $sq->where('status_asn', 'ASN')
-                                     ->where('jenis_pegawai', 'not like', '%PPPK%');
-                              });
-                        });
+                        $query->pns();
                         break;
                     case 'pppk':
-                        $query->where(function ($q) {
-                            $q->where('jenis_pegawai', 'PPPK')
-                              ->orWhere('status_asn', 'PPPK')
-                              ->orWhereRaw('LENGTH(nip) = 21');
-                        });
+                        $query->pppk();
                         break;
+                    case 'asn':
+                        $query->hanyaAsn();
+                        break;
+                    case 'non_asn':
                     case 'phl':
                     case 'honorer':
                         $query->phl();
+                        break;
+                    case 'ulp':
+                        $query->where('jenis_pegawai', 'ULP');
                         break;
                     case 'aktif':
                         $query->aktif();
@@ -139,6 +117,8 @@ class PegawaiRepository extends BaseRepository implements PegawaiRepositoryInter
     public function getKGBBulanIni(): int
     {
         return $this->model
+            ->newQuery()
+            ->hanyaAsn()
             ->whereMonth('kgb_berikutnya', Carbon::now()->month)
             ->whereYear('kgb_berikutnya', Carbon::now()->year)
             ->count();
@@ -150,6 +130,8 @@ class PegawaiRepository extends BaseRepository implements PegawaiRepositoryInter
     public function getKPBulanIni(): int
     {
         return $this->model
+            ->newQuery()
+            ->pns()
             ->whereMonth('kp_berikutnya', Carbon::now()->month)
             ->whereYear('kp_berikutnya', Carbon::now()->year)
             ->count();
@@ -160,29 +142,28 @@ class PegawaiRepository extends BaseRepository implements PegawaiRepositoryInter
      */
     public function getStatistics(): array
     {
-        $stats = $this->model->selectRaw("
-            COUNT(*) as total,
-            COALESCE(SUM(CASE WHEN status_pegawai = 'Aktif' THEN 1 ELSE 0 END), 0) as aktif,
-            COALESCE(SUM(CASE WHEN status_pegawai = 'Pensiun' THEN 1 ELSE 0 END), 0) as pensiun,
-            COALESCE(SUM(CASE WHEN status_asn = 'ASN' THEN 1 ELSE 0 END), 0) as asn,
-            COALESCE(SUM(CASE WHEN status_asn = 'Non ASN' THEN 1 ELSE 0 END), 0) as non_asn,
-            COALESCE(SUM(CASE WHEN jenis_pegawai = 'PNS' THEN 1 ELSE 0 END), 0) as pns,
-            COALESCE(SUM(CASE WHEN jenis_pegawai = 'PPPK' THEN 1 ELSE 0 END), 0) as pppk,
-            COALESCE(SUM(CASE WHEN (jenis_pegawai LIKE '%Dosen%' OR (nidn_nuptk IS NOT NULL AND nidn_nuptk != '' AND nidn_nuptk != '-')) THEN 1 ELSE 0 END), 0) as dosen,
-            COALESCE(SUM(CASE WHEN jenis_pegawai IN ('PHL', 'Honorer', 'Tenaga Kontrak') OR status_asn = 'Non ASN' THEN 1 ELSE 0 END), 0) as phl
-        ")->first();
+        $dosenPns  = Pegawai::dosenPns()->count();
+        $dosenPppk = Pegawai::dosenPppk()->count();
+        $tendikPns = Pegawai::tendikPns()->count();
+        $tendikPppk = Pegawai::tendikPppk()->count();
+        $nonAsn    = Pegawai::phl()->count();
 
         return [
-            'total'   => (int)($stats->total ?? 0),
-            'aktif'   => (int)($stats->aktif ?? 0),
-            'pensiun' => (int)($stats->pensiun ?? 0),
-            'asn'     => (int)($stats->asn ?? 0),
-            'non_asn' => (int)($stats->non_asn ?? 0),
-            'pns'     => (int)($stats->pns ?? 0),
-            'pppk'    => (int)($stats->pppk ?? 0),
-            'dosen'   => (int)($stats->dosen ?? 0),
-            'phl'     => (int)($stats->phl ?? 0),
-            'honorer' => (int)($stats->phl ?? 0),
+            'total'       => Pegawai::count(),
+            'aktif'       => Pegawai::aktif()->count(),
+            'pensiun'     => Pegawai::where('status_pegawai', 'Pensiun')->count(),
+            'asn'         => Pegawai::hanyaAsn()->count(),
+            'non_asn'     => $nonAsn,
+            'pns'         => Pegawai::pns()->count(),
+            'pppk'        => Pegawai::pppk()->count(),
+            'dosen'       => Pegawai::dosen()->count(),
+            'dosen_pns'   => $dosenPns,
+            'dosen_pppk'  => $dosenPppk,
+            'tendik'      => Pegawai::tendik()->count(),
+            'tendik_pns'  => $tendikPns,
+            'tendik_pppk' => $tendikPppk,
+            'phl'         => $nonAsn,
+            'honorer'     => $nonAsn,
         ];
     }
 }

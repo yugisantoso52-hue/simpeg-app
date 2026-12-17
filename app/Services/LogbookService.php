@@ -73,8 +73,21 @@ class LogbookService
         }
 
         if ($kategoriPegawai && $kategoriPegawai !== 'semua') {
-            $query->whereHas('pegawai', function ($q) use ($kategoriPegawai) {
-                $q->where('jenis_pegawai', $kategoriPegawai);
+            $katNorm = strtolower(trim((string) $kategoriPegawai));
+            $query->whereHas('pegawai', function ($q) use ($katNorm, $kategoriPegawai) {
+                match ($katNorm) {
+                    'dosen' => $q->dosen(),
+                    'dosen_pns' => $q->dosenPns(),
+                    'dosen_pppk' => $q->dosenPppk(),
+                    'tendik' => $q->tendik(),
+                    'tendik_pns' => $q->tendikPns(),
+                    'tendik_pppk' => $q->tendikPppk(),
+                    'phl', 'non_asn', 'non-asn', 'honorer' => $q->phl(),
+                    'ulp' => $q->where('jenis_pegawai', 'ULP'),
+                    'pns' => $q->pns(),
+                    'pppk' => $q->pppk(),
+                    default => $q->where('jenis_pegawai', $kategoriPegawai),
+                };
             });
         }
 

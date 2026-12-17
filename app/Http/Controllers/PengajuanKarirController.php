@@ -85,7 +85,7 @@ class PengajuanKarirController extends Controller
                 ->get()
                 ->keyBy('pegawai_id');
 
-            $pegawaiQuery = Pegawai::with([
+            $pegawaiQuery = Pegawai::pns()->with([
                 'unitKerja', 'jabatan', 'golongan',
                 'riwayatSkp' => fn($q) => $q->orderBy('tahun', 'desc'),
                 'riwayatPangkat' => fn($q) => $q->orderBy('tmt', 'desc'),
@@ -136,14 +136,14 @@ class PengajuanKarirController extends Controller
         if ($tab === 'radar' || $isExecutive) {
             $hariIni = Carbon::now()->startOfDay();
             $hariTarget = Carbon::now()->addMonths(3)->endOfDay();
-            $allPegawaiRadar = Pegawai::with(['unitKerja', 'jabatan', 'golongan', 'pengajuanKarir'])
+            $allPegawaiRadar = Pegawai::hanyaAsn()->with(['unitKerja', 'jabatan', 'golongan', 'pengajuanKarir'])
                 ->where('status_pegawai', 'Aktif')
                 ->when(!$isExecutive || $request->query('scope') === 'saya', function ($q) use ($pegawaiId) {
                     $q->where('id', $pegawaiId ?: 0);
                 })
                 ->get();
             $reminderKp = $allPegawaiRadar->filter(function ($p) use ($hariIni, $hariTarget) {
-                if (!$p->kp_berikutnya) return false;
+                if (!$p->isPns() || !$p->kp_berikutnya) return false;
                 $tgl = Carbon::parse($p->kp_berikutnya);
                 return $tgl->between($hariIni, $hariTarget);
             })->sortBy('kp_berikutnya')->values();
@@ -191,17 +191,20 @@ class PengajuanKarirController extends Controller
             $pegawai = Pegawai::find((int) $request->input('pegawai_id'));
         }
 
+        $jenis = strtoupper($request->query('jenis', 'KGB'));
+        if (!in_array($jenis, ['KGB', 'KP'])) {
+            $jenis = 'KGB';
+        }
+
         if (!$pegawai && $canSelectPegawai) {
-            $pegawai = Pegawai::where('status_pegawai', 'Aktif')->orderBy('nama')->first();
+            $pegawai = ($jenis === 'KP' ? Pegawai::pns() : Pegawai::hanyaAsn())
+                ->where('status_pegawai', 'Aktif')
+                ->orderBy('nama')
+                ->first();
         }
 
         if (!$pegawai) {
             return redirect()->route('dashboard')->with('error', 'Akun Anda belum ditautkan dengan data induk Pegawai.');
-        }
-
-        $jenis = strtoupper($request->query('jenis', 'KGB'));
-        if (!in_array($jenis, ['KGB', 'KP'])) {
-            $jenis = 'KGB';
         }
 
         // Verifikasi kepatuhan waktu dan periode pengusulan sesuai peraturan perundangan
@@ -222,9 +225,9 @@ class PengajuanKarirController extends Controller
             }
         }
 
-        $golongans = Golongan::orderBy('id')->get();
+        $golongans = Golongan::pns()->ordered()->get();
         $syaratKp = $jenis === 'KP' ? $pegawai->evaluasiSyaratKp() : null;
-        $isPns = in_array(strtoupper((string) ($pegawai->jenis_pegawai ?? '')), ['PNS', 'CPNS'], true);
+        $isPns = $pegawai->isPns();
 
         // 6 Periode Kenaikan Pangkat BKN
         $periodeKpList = [
@@ -237,7 +240,10 @@ class PengajuanKarirController extends Controller
         ];
 
         $pegawaiList = $canSelectPegawai
-            ? Pegawai::where('status_pegawai', 'Aktif')->orderBy('nama')->get(['id', 'nama', 'nip', 'gelar_depan', 'gelar_belakang', 'jenis_pegawai', 'status_asn'])
+            ? ($jenis === 'KP' ? Pegawai::pns() : Pegawai::hanyaAsn())
+                ->where('status_pegawai', 'Aktif')
+                ->orderBy('nama')
+                ->get(['id', 'nama', 'nip', 'gelar_depan', 'gelar_belakang', 'jenis_pegawai', 'status_asn'])
             : collect();
 
         return view('pengajuan-karir.create', compact('pegawai', 'jenis', 'golongans', 'syaratKp', 'periodeKpList', 'isPns', 'canSelectPegawai', 'pegawaiList'));

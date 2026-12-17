@@ -2,10 +2,12 @@
 
 namespace App\Http\Requests\Pegawai;
 
+use App\Http\Requests\Pegawai\Concerns\NormalizesPegawaiProfilInput;
 use Illuminate\Foundation\Http\FormRequest;
 
 class StorePegawaiRequest extends FormRequest
 {
+    use NormalizesPegawaiProfilInput;
     public function authorize(): bool
     {
         return $this->user()?->hasRole('admin') ?? false;
@@ -33,13 +35,17 @@ class StorePegawaiRequest extends FormRequest
             'jenis_kelamin'        => 'nullable|string|in:L,P,Laki-laki,Perempuan',
             'agama'                => 'nullable|string|max:30',
             'pendidikan_terakhir'  => 'nullable|string|max:100',
-            'email'                => 'nullable|email|max:100',
+            'email'                => ['nullable', 'email', 'max:100', $this->emailUserUniqueClosure(null)],
             'no_hp'                => 'nullable|string|max:20',
             'alamat'               => 'nullable|string',
-            'jenis_pegawai'        => 'nullable|in:Dosen,PNS,PPPK,PHL',
+            'profil_kategori'      => 'nullable|string|in:dosen,tendik,non_asn,phl',
+            'sub_status'           => 'nullable|string|in:PNS,PPPK,PHL,ULP',
+            'create_user_account'  => 'nullable|boolean',
+            '_profile_form_submitted' => 'nullable|boolean',
+            'jenis_pegawai'        => 'nullable|in:Dosen,PNS,PPPK,PHL,ULP,Tendik',
             'kategori'             => 'nullable|string',
             'kategori_kepegawaian' => 'nullable|string|in:Dosen,Tendik,PHL',
-            'status_asn'           => 'nullable|in:ASN,Non ASN',
+            'status_asn'           => 'nullable|in:PNS,PPPK,Non-ASN',
             'status_pernikahan'    => 'nullable|string|max:50',
             'nama_pasangan'        => 'nullable|string|max:150',
             'jumlah_anak'          => 'nullable|integer|min:0',
@@ -58,7 +64,7 @@ class StorePegawaiRequest extends FormRequest
             // Kepegawaian Teknis
             'jenis_jabatan'            => 'nullable|string|max:100',
             'angka_kredit'             => 'nullable|numeric|min:0',
-            'batas_usia_pensiun'       => 'nullable|integer|in:56,58,60,65',
+            'batas_usia_pensiun'       => 'nullable|integer|in:56,58,60,65,70',
             'tanggal_pensiun'          => 'nullable|date',
             'no_sk_pensiun'            => 'nullable|string|max:100',
             'tmt_pensiun'              => 'nullable|date',
@@ -224,36 +230,7 @@ class StorePegawaiRequest extends FormRequest
 
     protected function prepareForValidation(): void
     {
-        if ($this->filled('nama_lengkap') && !$this->filled('nama')) {
-            $this->merge([
-                'nama' => $this->input('nama_lengkap'),
-            ]);
-        } elseif ($this->filled('nama') && !$this->filled('nama_lengkap')) {
-            $this->merge([
-                'nama_lengkap' => $this->input('nama'),
-            ]);
-        }
-
-        if ($this->filled('jenis_kelamin')) {
-            $jk = strtoupper(trim((string)$this->input('jenis_kelamin')));
-            if (in_array($jk, ['L', 'LAKI-LAKI', 'LAKI LAKI', 'PRIA'], true)) {
-                $this->merge(['jenis_kelamin' => 'L']);
-            } elseif (in_array($jk, ['P', 'PEREMPUAN', 'WANITA'], true)) {
-                $this->merge(['jenis_kelamin' => 'P']);
-            }
-        }
-
-        if ($this->filled('kategori') && !$this->filled('kategori_kepegawaian')) {
-            $katMap = [
-                'dosen'  => 'Dosen',
-                'tendik' => 'Tendik',
-                'phl'    => 'PHL',
-            ];
-            $katVal = strtolower((string)$this->input('kategori'));
-            $this->merge([
-                'kategori_kepegawaian' => $katMap[$katVal] ?? ucfirst($katVal),
-            ]);
-        }
+        $this->normalizePegawaiProfilInput(null, true);
     }
 
     public function attributes(): array

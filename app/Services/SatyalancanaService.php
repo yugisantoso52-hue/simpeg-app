@@ -14,6 +14,10 @@ class SatyalancanaService
      */
     public function cekKelayakanSatyalancana(Pegawai $pegawai): ?string
     {
+        if (!$pegawai->isPns()) {
+            return null;
+        }
+
         // 1. Ubah ke tmt_sk_pertama sesuai kolom di Model Pegawai Anda
         $tanggalAcuan = $pegawai->tmt_sk_pertama ?? $pegawai->tanggal_masuk;
 

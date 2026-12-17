@@ -50,9 +50,18 @@
                 {{-- Penyeimbang lebar kiri agar judul tetap berada tepat di tengah --}}
             </td>
             <td style="text-align: center; vertical-align: middle;">
+                @php
+                    $isDosen = $pegawai->isDosen();
+                    $isPns = $pegawai->isPns();
+                    $isPppk = $pegawai->isPppk();
+                    $isAsn = $pegawai->isAsn();
+                    $isNonAsn = $pegawai->isNonAsn();
+                    $nipLabel = $isPppk ? 'NI PPPK' : ($isNonAsn ? ($pegawai->profil_kategori === 'ulp' ? 'Kode ULP' : 'Kode PHL') : 'NIP');
+                    $nipLongLabel = $isPppk ? 'NI PPPK (Nomor Induk PPPK)' : ($isNonAsn ? 'Kode Pegawai Non-ASN' : 'NIP (Nomor Induk Pegawai)');
+                @endphp
                 <div class="document-title" style="margin-bottom: 0;">
                     <h4 style="margin: 0; font-size: 12pt; font-weight: bold; text-decoration: underline; text-transform: uppercase;">PROFIL LENGKAP PEGAWAI</h4>
-                    <p style="margin: 3px 0 0 0; font-size: 10.5pt; font-weight: bold;">NIP: {{ $pegawai->nip ?? '-' }}</p>
+                    <p style="margin: 3px 0 0 0; font-size: 10.5pt; font-weight: bold;">{{ $nipLabel }}: {{ $pegawai->nip ?? '-' }} &bull; {{ $pegawai->profil_label }}</p>
                 </div>
             </td>
             <td style="width: 85px; text-align: right; vertical-align: middle;">
@@ -85,7 +94,7 @@
     <div class="section-header">1. DATA PRIBADI</div>
     <table class="form-table">
         <tr>
-            <td style="width: 32%;" class="bold">NIP (Nomor Induk Pegawai)</td>
+            <td style="width: 32%;" class="bold">{{ $nipLongLabel }}</td>
             <td style="width: 3%;">:</td>
             <td>{{ $pegawai->nip ?? '-' }}</td>
         </tr>
@@ -237,8 +246,9 @@
             <td>:</td>
             <td>{{ $pegawai->atasanCuti ? ($pegawai->atasanCuti?->nama_lengkap ?? $pegawai->atasanCuti?->nama) : 'Mengikuti Regulasi Ketetapan Cuti' }}</td>
         </tr>
+        @if($isAsn || !empty($pegawai->golongan_id) || !empty($pegawai->getRawOriginal('golongan')))
         <tr>
-            <td class="bold">Golongan / Pangkat</td>
+            <td class="bold">{{ $isPppk ? 'Golongan PPPK' : 'Golongan / Pangkat' }}</td>
             <td>:</td>
             <td>
                 {{ $pegawai->golongan?->nama_golongan ?? $pegawai->golongan ?? '-' }}
@@ -247,11 +257,15 @@
                 @endif
             </td>
         </tr>
+        @endif
+        @if($isAsn || !empty($pegawai->jenis_jabatan))
         <tr>
             <td class="bold">Jenis Jabatan</td>
             <td>:</td>
             <td>{{ $pegawai->jenis_jabatan ?? '-' }}</td>
         </tr>
+        @endif
+        @if($isDosen || ((float) ($pegawai->angka_kredit ?? 0) > 0) || !empty($pegawai->nomor_pak) || (!empty($pegawai->file_pak) && $pegawai->file_pak !== '-'))
         <tr>
             <td class="bold">Penilaian Angka Kredit (PAK)</td>
             <td>:</td>
@@ -261,21 +275,23 @@
                 @if($pegawai->tanggal_pak) (Tgl: {{ is_string($pegawai->tanggal_pak) ? \Carbon\Carbon::parse($pegawai->tanggal_pak)->format('d/m/Y') : $pegawai->tanggal_pak->format('d/m/Y') }}) @endif
             </td>
         </tr>
+        @endif
         <tr>
             <td class="bold">Jenis Pegawai</td>
             <td>:</td>
             <td>{{ $pegawai->jenis_pegawai ?? '-' }}</td>
         </tr>
         <tr>
-            <td class="bold">Status ASN</td>
+            <td class="bold">Status ASN / Kepegawaian</td>
             <td>:</td>
-            <td>{{ $pegawai->status_asn ?? '-' }}</td>
+            <td>{{ $pegawai->status_asn_standar ?? ($pegawai->status_asn ?? '-') }}</td>
         </tr>
         <tr>
             <td class="bold">Pendidikan Terakhir</td>
             <td>:</td>
             <td>{{ $pegawai->pendidikan_terakhir ?? '-' }}</td>
         </tr>
+        @if($isAsn || ((int) ($pegawai->mkg_tahun ?? 0) > 0) || ((int) ($pegawai->mkg_bulan ?? 0) > 0))
         <tr>
             <td class="bold">MKG (Masa Kerja Golongan) Tahun</td>
             <td>:</td>
@@ -286,21 +302,26 @@
             <td>:</td>
             <td>{{ $pegawai->mkg_bulan ?? 0 }} Bulan</td>
         </tr>
+        @endif
     </table>
 
     <!-- 5. ADMINISTRASI KEPEGAWAIAN & LEGALITAS -->
     <div class="section-header">5. ADMINISTRASI KEPEGAWAIAN & LEGALITAS</div>
     <table class="form-table">
+        @if($isPns || !empty($pegawai->karpeg_karis_karsu) || (!empty($pegawai->file_karpeg) && $pegawai->file_karpeg !== '-'))
         <tr>
             <td style="width: 32%;" class="bold">KARPEG / KARIS / KARSU</td>
             <td style="width: 3%;">:</td>
             <td>{{ $pegawai->karpeg_karis_karsu ?? '-' }}</td>
         </tr>
+        @endif
+        @if($isDosen || !empty($pegawai->nidn_nuptk))
         <tr>
-            <td class="bold">NIDN / NUPTK</td>
-            <td>:</td>
+            <td style="width: 32%;" class="bold">NIDN / NUPTK</td>
+            <td style="width: 3%;">:</td>
             <td>{{ $pegawai->nidn_nuptk ?? '-' }}</td>
         </tr>
+        @endif
         <tr>
             <td class="bold">Tanggal Masuk / TMT Awal</td>
             <td>:</td>
@@ -312,13 +333,14 @@
             <td>{{ $pegawai->status_pegawai ?? 'Aktif' }}</td>
         </tr>
         <tr>
-            <td class="bold">TMT SK Pertama</td>
+            <td class="bold">{{ $isPppk ? 'TMT SK Pengangkatan PPPK' : ($isNonAsn ? 'TMT SK Kontrak Awal' : 'TMT SK Pertama / CPNS') }}</td>
             <td>:</td>
             <td>
                 {{ $pegawai->tmt_sk_pertama ? (is_string($pegawai->tmt_sk_pertama) ? \Carbon\Carbon::parse($pegawai->tmt_sk_pertama)->translatedFormat('d F Y') : $pegawai->tmt_sk_pertama->translatedFormat('d F Y')) : '-' }}
                 @if($pegawai->nomor_sk_pertama) (No. SK: {{ $pegawai->nomor_sk_pertama }}) @endif
             </td>
         </tr>
+        @if($isPns || !empty($pegawai->tmt_pangkat_terakhir) || !empty($pegawai->nomor_sk_pangkat_terakhir))
         <tr>
             <td class="bold">TMT Pangkat Terakhir</td>
             <td>:</td>
@@ -327,11 +349,15 @@
                 @if($pegawai->nomor_sk_pangkat_terakhir) (No. SK: {{ $pegawai->nomor_sk_pangkat_terakhir }}) @endif
             </td>
         </tr>
+        @endif
+        @if($isAsn || !empty($pegawai->tmt_kgb_terakhir))
         <tr>
             <td class="bold">TMT KGB Terakhir</td>
             <td>:</td>
             <td>{{ $pegawai->tmt_kgb_terakhir ? (is_string($pegawai->tmt_kgb_terakhir) ? \Carbon\Carbon::parse($pegawai->tmt_kgb_terakhir)->translatedFormat('d F Y') : $pegawai->tmt_kgb_terakhir->translatedFormat('d F Y')) : '-' }}</td>
         </tr>
+        @endif
+        @if($isAsn || !empty($pegawai->batas_usia_pensiun) || !empty($pegawai->tanggal_pensiun))
         <tr>
             <td class="bold">Batas Usia Pensiun (BUP)</td>
             <td>:</td>
@@ -342,14 +368,15 @@
             <td>:</td>
             <td>{{ $pegawai->tanggal_pensiun ? (is_string($pegawai->tanggal_pensiun) ? \Carbon\Carbon::parse($pegawai->tanggal_pensiun)->translatedFormat('d F Y') : $pegawai->tanggal_pensiun->translatedFormat('d F Y')) : '-' }}</td>
         </tr>
-        @if($pegawai->jenis_pegawai === 'PHL' || $pegawai->jenis_kontrak || $pegawai->tanggal_kontrak_mulai)
+        @endif
+        @if($isPppk || $isNonAsn || $pegawai->jenis_kontrak || $pegawai->tanggal_kontrak_mulai || $pegawai->tanggal_kontrak_selesai)
         <tr>
-            <td class="bold">Jenis Kontrak (PHL)</td>
+            <td class="bold">{{ $isPppk ? 'Jenis Perjanjian Kerja (PPPK)' : 'Jenis Kontrak (' . ($pegawai->profil_kategori === 'ulp' ? 'ULP' : 'PHL') . ')' }}</td>
             <td>:</td>
-            <td>{{ $pegawai->jenis_kontrak ?? 'Kontrak Kerja' }}</td>
+            <td>{{ $pegawai->jenis_kontrak ?? ($isPppk ? 'Perjanjian Kerja PPPK' : 'Kontrak Kerja') }}</td>
         </tr>
         <tr>
-            <td class="bold">Masa Kontrak Kerja</td>
+            <td class="bold">{{ $isPppk ? 'Masa Perjanjian Kerja PPPK' : 'Masa Kontrak Kerja' }}</td>
             <td>:</td>
             <td>
                 {{ $pegawai->tanggal_kontrak_mulai ? (is_string($pegawai->tanggal_kontrak_mulai) ? \Carbon\Carbon::parse($pegawai->tanggal_kontrak_mulai)->format('d/m/Y') : $pegawai->tanggal_kontrak_mulai->format('d/m/Y')) : '?' }} 
@@ -361,6 +388,7 @@
     </table>
 
     <!-- 6. RIWAYAT PANGKAT / GOLONGAN -->
+    @if($isPns || ($pegawai->riwayatPangkat && $pegawai->riwayatPangkat->count() > 0))
     <div class="section-header">6. RIWAYAT PANGKAT / GOLONGAN</div>
     @if($pegawai->riwayatPangkat && $pegawai->riwayatPangkat->count() > 0)
         <table class="data-table">
@@ -387,6 +415,7 @@
         </table>
     @else
         <p style="font-size: 9pt; font-style: italic; color: #555; margin: 4px 0 10px 0;">Belum ada riwayat pangkat yang tercatat.</p>
+    @endif
     @endif
 
     <!-- 7. RIWAYAT JABATAN -->
@@ -479,6 +508,7 @@
     @endif
 
     <!-- 10. LEGALITAS PROFESI (STR & SIP) -->
+    @if($isDosen || !empty($pegawai->nomor_str) || !empty($pegawai->nomor_sip) || ($pegawai->riwayatStrSip && $pegawai->riwayatStrSip->count() > 0))
     <div class="section-header">10. LEGALITAS PROFESI (STR & SIP)</div>
     @if($pegawai->riwayatStrSip && $pegawai->riwayatStrSip->count() > 0)
         <table class="data-table">
@@ -506,8 +536,10 @@
     @else
         <p style="font-size: 9pt; font-style: italic; color: #555; margin: 4px 0 10px 0;">Belum ada data STR / SIP tercatat.</p>
     @endif
+    @endif
 
     <!-- 11. PENGARSIPAN SKP (SASARAN KINERJA PEGAWAI - 2 TAHUN) -->
+    @if($isAsn || ($pegawai->riwayatSkp && $pegawai->riwayatSkp->count() > 0))
     <div class="section-header">11. PENGARSIPAN SKP (SASARAN KINERJA PEGAWAI - 2 TAHUN)</div>
     @if($pegawai->riwayatSkp && $pegawai->riwayatSkp->count() > 0)
         <table class="data-table">
@@ -540,6 +572,7 @@
         </table>
     @else
         <p style="font-size: 9pt; font-style: italic; color: #555; margin: 4px 0 10px 0;">Belum ada arsip SKP yang tercatat.</p>
+    @endif
     @endif
 
     <!-- 12. RIWAYAT PENGHARGAAN & TANDA JASA -->
@@ -599,6 +632,7 @@
     @endif
 
     <!-- 14. RIWAYAT PUBLIKASI ILMIAH & KARYA -->
+    @if($isDosen || ($pegawai->riwayatPublikasi && $pegawai->riwayatPublikasi->count() > 0))
     <div class="section-header">14. RIWAYAT PUBLIKASI ILMIAH & KARYA</div>
     @if($pegawai->riwayatPublikasi && $pegawai->riwayatPublikasi->count() > 0)
         <table class="data-table">
@@ -624,8 +658,10 @@
     @else
         <p style="font-size: 9pt; font-style: italic; color: #555; margin: 4px 0 10px 0;">Belum ada riwayat publikasi yang tercatat.</p>
     @endif
+    @endif
 
     <!-- 15. TUGAS BELAJAR & IZIN BELAJAR -->
+    @if($isAsn || ($pegawai->tugasBelajar && $pegawai->tugasBelajar->count() > 0))
     <div class="section-header">15. TUGAS BELAJAR & IZIN BELAJAR (STUDI LANJUT)</div>
     @if($pegawai->tugasBelajar && $pegawai->tugasBelajar->count() > 0)
         <table class="data-table">
@@ -650,6 +686,7 @@
         </table>
     @else
         <p style="font-size: 9pt; font-style: italic; color: #555; margin: 4px 0 10px 0;">Belum ada riwayat tugas belajar / izin belajar yang tercatat.</p>
+    @endif
     @endif
 
     <!-- 16. RIWAYAT MUTASI PEGAWAI -->

@@ -72,7 +72,7 @@ class RiwayatPangkatService
      */
     public function golongan()
     {
-        return Golongan::orderBy('nama_golongan')->get();
+        return Golongan::pns()->ordered()->get();
     }
 
     /**

@@ -50,17 +50,24 @@ class LoginRequest extends FormRequest
         $this->ensureIsNotRateLimited();
 
         $rawInput = trim((string)$this->input('login'));
+        $isEmailInput = (bool) filter_var($rawInput, FILTER_VALIDATE_EMAIL);
+        $hasLetters = !$isEmailInput && (bool) preg_match('/[A-Za-z]/', $rawInput);
+        $sanitizedInput = $isEmailInput ? '' : (string) Pegawai::sanitizeNip($rawInput);
         $cleanNip = preg_replace('/[^0-9]/', '', $rawInput);
+        $alphaSlug = $hasLetters ? strtolower((string) preg_replace('/[^A-Za-z0-9]/', '', $rawInput)) : '';
         $inputPassword = (string)$this->input('password');
         $ip = $this->ip();
-        $accountKey = Str::lower($cleanNip ?: $rawInput);
+        $accountKey = Str::lower($hasLetters ? ($sanitizedInput ?: $rawInput) : ($cleanNip ?: $rawInput));
 
         // 1. Cari Pegawai di database
         $pegawai = null;
-        if (!empty($cleanNip)) {
+        if ($hasLetters && $sanitizedInput !== '') {
+            $pegawai = Pegawai::whereRaw('UPPER(nip) = ?', [strtoupper($rawInput)])
+                ->orWhere('nip', $sanitizedInput)
+                ->first();
+        } elseif (!empty($cleanNip) && !$isEmailInput) {
             $pegawai = Pegawai::where('nip', $rawInput)
                 ->orWhere('nip', $cleanNip)
-                ->orWhere('nip', 'like', '%' . $cleanNip . '%')
                 ->first();
 
             if (!$pegawai) {
@@ -70,7 +77,7 @@ class LoginRequest extends FormRequest
             }
         }
 
-        if (!$pegawai && filter_var($rawInput, FILTER_VALIDATE_EMAIL)) {
+        if (!$pegawai && $isEmailInput) {
             $pegawai = Pegawai::where('email', $rawInput)->first();
         }
 
@@ -90,7 +97,11 @@ class LoginRequest extends FormRequest
                         })->orWhere('email', 'like', 'admin%');
                     }
                 })
-                ->when(!empty($cleanNip), function ($q) use ($cleanNip) {
+                ->when($alphaSlug !== '', function ($q) use ($alphaSlug, $sanitizedInput) {
+                    $q->orWhere('email', $alphaSlug . '@staff.unri.ac.id')
+                      ->orWhere('name', $sanitizedInput);
+                })
+                ->when(!$hasLetters && !empty($cleanNip), function ($q) use ($cleanNip) {
                     $q->orWhere('email', $cleanNip . '@staff.unri.ac.id')
                       ->orWhere('email', $cleanNip . '@simpeg.test')
                       ->orWhere('name', $cleanNip);
@@ -111,12 +122,13 @@ class LoginRequest extends FormRequest
             ]);
         }
 
-        // 4. Jika data pegawai ada tetapi akun user belum ada, buatkan on-the-fly
+        // 4. Jika data pegawai ASN ada tetapi akun user belum ada, buatkan on-the-fly.
+        //    Untuk pegawai Non-ASN (PHL/ULP), akun bersifat opsional & dikelola oleh Admin.
         $rolePegawai = Role::where('name', 'pegawai')->first();
         $roleId = $rolePegawai ? $rolePegawai->id : 2;
 
-        if ($pegawai && !$user) {
-            $emailUser = !empty($cleanNip) ? $cleanNip . '@staff.unri.ac.id' : 'pegawai_' . $pegawai->id . '@staff.unri.ac.id';
+        if ($pegawai && !$user && $pegawai->isAsn()) {
+            $emailUser = \App\Actions\Pegawai\SyncAkunUserPegawaiAction::generateDefaultEmail($pegawai);
             $user = User::create([
                 'name'                 => $pegawai->nama,
                 'email'                => $emailUser,
@@ -181,8 +193,9 @@ class LoginRequest extends FormRequest
     {
         $ip = $this->ip();
         $rawInput = trim((string)$this->input('login'));
+        $hasLetters = !filter_var($rawInput, FILTER_VALIDATE_EMAIL) && (bool) preg_match('/[A-Za-z]/', $rawInput);
         $cleanNip = preg_replace('/[^0-9]/', '', $rawInput);
-        $accountKey = Str::lower($cleanNip ?: $rawInput);
+        $accountKey = Str::lower($hasLetters ? ((string) Pegawai::sanitizeNip($rawInput) ?: $rawInput) : ($cleanNip ?: $rawInput));
 
         // A. Cek Pembatasan Global Berbasis IP (Rencana 3: Anti-Bot / Credential Spraying)
         $ipLockKey = 'security:ip_lockout:' . $ip;

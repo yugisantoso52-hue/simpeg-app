@@ -29,7 +29,8 @@ class KgbController extends Controller
             return redirect()->route('pengajuan-karir.index', ['tab' => 'kgb', 'jenis' => 'KGB']);
         }
 
-        $allPegawai = Pegawai::with(['unitKerja', 'jabatan', 'golongan', 'pengajuanKarir'])
+        $allPegawai = Pegawai::hanyaAsn()
+            ->with(['unitKerja', 'jabatan', 'golongan', 'pengajuanKarir'])
             ->where('status_pegawai', 'Aktif')
             ->get();
 

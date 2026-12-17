@@ -15,6 +15,17 @@
                         @csrf
                         @method('PUT')
 
+                        {{-- Kategori ASN --}}
+                        <div class="mb-4">
+                            <label class="block text-gray-700 text-sm font-semibold mb-2" for="kategori">Kategori ASN</label>
+                            <select name="kategori"
+                                    id="kategori"
+                                    class="w-full border-gray-300 rounded-md shadow-sm focus:border-blue-500 focus:ring focus:ring-blue-200 focus:ring-opacity-50 px-3 py-2 text-sm text-gray-900">
+                                <option value="PNS" {{ old('kategori', $golongan->kategori ?? ($golongan->isPppk() ? 'PPPK' : 'PNS')) === 'PNS' ? 'selected' : '' }}>PNS (I/a – IV/e)</option>
+                                <option value="PPPK" {{ old('kategori', $golongan->kategori ?? ($golongan->isPppk() ? 'PPPK' : 'PNS')) === 'PPPK' ? 'selected' : '' }}>PPPK (I – XVII)</option>
+                            </select>
+                        </div>
+
                         {{-- Edit Nama Golongan --}}
                         <div class="mb-4">
                             <label class="block text-gray-700 text-sm font-semibold mb-2" for="nama_golongan">Nama Golongan</label>

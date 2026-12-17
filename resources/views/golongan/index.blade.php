@@ -26,7 +26,14 @@
                             Tambah Golongan
                         </a>
 
-                        <form action="{{ route('golongan.index') }}" method="GET" class="flex w-full md:w-auto gap-2">
+                        <form action="{{ route('golongan.index') }}" method="GET" class="flex flex-wrap w-full md:w-auto gap-2">
+                            <select name="kategori"
+                                    onchange="this.form.submit()"
+                                    class="border-gray-300 rounded-md shadow-sm focus:border-blue-500 focus:ring focus:ring-blue-200 focus:ring-opacity-50 px-3 py-2 text-sm text-gray-900">
+                                <option value="">Semua Kategori</option>
+                                <option value="PNS" {{ strtoupper((string) request('kategori')) === 'PNS' ? 'selected' : '' }}>PNS (I/a – IV/e)</option>
+                                <option value="PPPK" {{ strtoupper((string) request('kategori')) === 'PPPK' ? 'selected' : '' }}>PPPK (I – XVII)</option>
+                            </select>
                             <div class="relative flex-grow">
                                 <input type="text"
                                        name="search"
@@ -35,7 +42,7 @@
                                        class="w-full md:w-64 border-gray-300 rounded-md shadow-sm focus:border-blue-500 focus:ring focus:ring-blue-200 focus:ring-opacity-50 px-3 py-2 text-sm text-gray-900">
                                 
                                 @if(request('search'))
-                                    <a href="{{ route('golongan.index') }}" class="absolute right-2 top-2.5 text-gray-400 hover:text-gray-600">
+                                    <a href="{{ route('golongan.index', array_filter(['kategori' => request('kategori')])) }}" class="absolute right-2 top-2.5 text-gray-400 hover:text-gray-600">
                                         <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12"/></svg>
                                     </a>
                                 @endif
@@ -53,6 +60,7 @@
                             <thead class="bg-gray-50 text-gray-700 font-semibold uppercase tracking-wider">
                                 <tr>
                                     <th class="border-b px-4 py-3 text-center w-16">No</th>
+                                    <th class="border-b px-4 py-3 text-center w-24">Kategori</th>
                                     <th class="border-b px-4 py-3 text-left w-32">Nama Golongan</th>
                                     <th class="border-b px-4 py-3 text-left">Nama Pangkat</th>
                                     <th class="border-b px-4 py-3 text-left">Keterangan</th>
@@ -68,6 +76,14 @@
                                             {{ ($golongan->currentPage() - 1) * $golongan->perPage() + $loop->iteration }}
                                         @else
                                             {{ $loop->iteration }}
+                                        @endif
+                                    </td>
+
+                                    <td class="px-4 py-3 text-center whitespace-nowrap">
+                                        @if($row->isPppk())
+                                            <span class="px-2 py-0.5 text-xs font-semibold rounded-full bg-teal-100 text-teal-800">PPPK</span>
+                                        @else
+                                            <span class="px-2 py-0.5 text-xs font-semibold rounded-full bg-blue-100 text-blue-800">PNS</span>
                                         @endif
                                     </td>
 
@@ -111,7 +127,7 @@
                                 </tr>
                             @empty
                                 <tr>
-                                    <td colspan="5" class="px-4 py-8 text-center text-gray-500">
+                                    <td colspan="6" class="px-4 py-8 text-center text-gray-500">
                                         <svg class="w-12 h-12 mx-auto text-gray-400 mb-2" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9.172 16.172a4 4 0 015.656 0M9 10h.01M15 10h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z"/></svg>
                                         <span class="text-base font-medium">Belum ada data golongan</span>
                                     </td>

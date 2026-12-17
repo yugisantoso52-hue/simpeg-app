@@ -34,13 +34,13 @@ class KpController extends Controller
         $enamBulanKedepan = \Carbon\Carbon::now()->addMonths(6)->endOfDay()->toDateString();
         $tigaSetengahTahunLalu = \Carbon\Carbon::now()->subMonths(42)->toDateString();
 
-        // 1. Query Pegawai Jatuh Tempo 3 Bulan ke Depan (Sesuai Dashboard Reminder)
-        $reminderQuery = Pegawai::where('status_pegawai', 'Aktif')
+        // 1. Query Pegawai Jatuh Tempo 3 Bulan ke Depan (Khusus PNS)
+        $reminderQuery = Pegawai::pns()->where('status_pegawai', 'Aktif')
             ->whereNotNull('kp_berikutnya')
             ->whereBetween('kp_berikutnya', [$hariIni->toDateString(), $hariTarget->toDateString()]);
 
-        // 2. Query Pegawai Lewat Waktu (Overdue / Belum Diproses dari Periode Sebelumnya)
-        $overdueQuery = Pegawai::where('status_pegawai', 'Aktif')
+        // 2. Query Pegawai Lewat Waktu (Overdue / Belum Diproses dari Periode Sebelumnya - Khusus PNS)
+        $overdueQuery = Pegawai::pns()->where('status_pegawai', 'Aktif')
             ->where(function ($query) use ($hariIni, $empatTahunLalu) {
                 $query->where(function ($q) use ($hariIni) {
                     $q->whereNotNull('kp_berikutnya')
@@ -59,8 +59,8 @@ class KpController extends Controller
                 });
             });
 
-        // 3. Query Semua Pegawai Layak Naik Pangkat (Radar 6 bulan / masa kerja >= 4 tahun)
-        $allLayakQuery = Pegawai::where('status_pegawai', 'Aktif')
+        // 3. Query Semua Pegawai Layak Naik Pangkat (Khusus PNS - Radar 6 bulan / masa kerja >= 4 tahun)
+        $allLayakQuery = Pegawai::pns()->where('status_pegawai', 'Aktif')
             ->where(function ($query) use ($enamBulanKedepan, $tigaSetengahTahunLalu) {
                 $query->where(function ($q) use ($enamBulanKedepan) {
                     $q->whereNotNull('kp_berikutnya')
@@ -94,7 +94,7 @@ class KpController extends Controller
             $overdueKp = $makeCountable((clone $overdueQuery)->count());
         }
 
-        $golongans = Golongan::all();
+        $golongans = Golongan::pns()->ordered()->get();
 
         return view('kp.index', compact('layakKp', 'golongans', 'filter', 'reminderKp', 'overdueKp', 'allLayakKp'));
     }

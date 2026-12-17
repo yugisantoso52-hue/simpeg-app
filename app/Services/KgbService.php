@@ -16,7 +16,7 @@ class KgbService
     {
         $jumlahDiproses = 0;
         
-        $semuaPegawai = Pegawai::whereNotNull('tmt_kgb_terakhir')->get();
+        $semuaPegawai = Pegawai::hanyaAsn()->whereNotNull('tmt_kgb_terakhir')->get();
 
         foreach ($semuaPegawai as $pegawai) {
             if ($this->cekKelayakanKgb($pegawai)) {
@@ -43,6 +43,10 @@ class KgbService
      */
     public function cekKelayakanKgb(Pegawai $pegawai, int $radarBulan = 6): bool
     {
+        if (!$pegawai->isAsn()) {
+            return false;
+        }
+
         // 1. Cek tanggal kgb_berikutnya
         if ($pegawai->kgb_berikutnya) {
             $tglKgb = Carbon::parse($pegawai->kgb_berikutnya);

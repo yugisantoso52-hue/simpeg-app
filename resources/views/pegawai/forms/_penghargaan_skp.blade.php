@@ -24,8 +24,10 @@
 <x-enterprise.forms.section
     id="section-penghargaan-skp"
     title="Pengarsipan SKP (2 Tahun) & Riwayat Penghargaan / Satyalancana"
-    description="Basis data penilaian SKP 2 tahun terakhir, Piagam Satyalancana, dan penghargaan/tanda jasa lainnya">
+    description="Basis data penilaian SKP, Piagam Satyalancana (PNS), dan penghargaan/tanda jasa lainnya">
 
+    <div x-show="isAsn" x-cloak>
+        <fieldset x-bind:disabled="!isAsn" class="border-0 p-0 m-0 min-w-0">
     <div class="mb-4 text-xs text-blue-800 bg-blue-50/80 p-3.5 rounded-xl border border-blue-200 leading-relaxed">
         <span class="font-bold block mb-1">📌 Regulasi Berkas Satyalancana Karya Satya & Layanan Kepegawaian (KP/KGB):</span>
         <ul class="list-disc list-inside space-y-0.5 text-blue-900">
@@ -187,10 +189,14 @@
             </x-enterprise.forms.field>
         </x-enterprise.forms.row>
     </div>
+        </fieldset>
+    </div>
 
     {{-- ========================================================================= --}}
-    {{-- 3. PIAGAM TANDA KEHORMATAN SATYALANCANA KARYA SATYA SEBELUMNYA            --}}
+    {{-- 3. PIAGAM TANDA KEHORMATAN SATYALANCANA KARYA SATYA SEBELUMNYA (KHUSUS PNS)--}}
     {{-- ========================================================================= --}}
+    <div x-show="isPns" x-cloak>
+        <fieldset x-bind:disabled="!isPns" class="border-0 p-0 m-0 min-w-0">
     <div class="p-4 bg-amber-50/60 rounded-xl border border-amber-200 space-y-3 mb-4">
         <div class="flex items-center justify-between">
             <span class="font-bold text-amber-950 text-xs uppercase tracking-wider flex items-center gap-2">
@@ -266,6 +272,8 @@
                 </x-enterprise.form-group>
             </x-enterprise.forms.field>
         </x-enterprise.forms.row>
+    </div>
+        </fieldset>
     </div>
 
     {{-- ========================================================================= --}}

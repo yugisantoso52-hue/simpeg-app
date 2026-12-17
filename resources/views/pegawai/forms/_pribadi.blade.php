@@ -1,12 +1,29 @@
 <x-enterprise.forms.section
+    id="section-pribadi"
     title="Data Pribadi"
     description="Informasi identitas utama, gelar, dan legalitas pegawai">
 
     <x-enterprise.forms.row cols="3">
         <x-enterprise.forms.field>
-            <x-enterprise.form-group label="NIP (Nomor Induk Pegawai)" required>
-                <x-enterprise.input name="nip" :value="old('nip', $pegawai->nip ?? '')" required placeholder="NIP 18 digit pegawai..." />
-            </x-enterprise.form-group>
+            <div class="w-full">
+                <label for="nip" class="mb-2 block text-sm font-medium text-slate-700">
+                    <span x-text="nipLabel">NIP (Nomor Induk Pegawai)</span>
+                    <span class="font-bold text-red-500">*</span>
+                </label>
+                <input
+                    type="text"
+                    name="nip"
+                    id="nip"
+                    value="{{ old('nip', $pegawai->nip ?? '') }}"
+                    @input="nipCode = $event.target.value"
+                    x-bind:placeholder="nipPlaceholder"
+                    {{ $canManage ? 'required' : 'readonly disabled' }}
+                    class="w-full rounded-xl border border-slate-300 bg-white px-4 py-2.5 text-sm text-slate-800 focus:border-blue-500 focus:outline-none focus:ring-2 focus:ring-blue-500/20 disabled:bg-slate-100 disabled:text-slate-500 {{ $errors->has('nip') ? 'border-red-500' : '' }}"
+                >
+                <p x-show="isNonAsn" class="mt-1 text-[11px] text-amber-700">
+                    Gunakan kode unik instansi seperti <span class="font-mono font-semibold">PHL-FKP-001</span> atau <span class="font-mono font-semibold">ULP-FKP-001</span>.
+                </p>
+            </div>
         </x-enterprise.forms.field>
 
         <x-enterprise.forms.field>
@@ -15,17 +32,51 @@
             </x-enterprise.form-group>
         </x-enterprise.forms.field>
 
-        {{-- NIDN / NUPTK (Dosen & Tendik Terdaftar) --}}
+        {{-- NIDN / NUPTK (Khusus Dosen PNS & Dosen PPPK) --}}
         <x-enterprise.forms.field>
-            <div x-show="kategori !== 'phl'">
-                <x-enterprise.form-group label="NIDN / NUPTK">
-                    <x-enterprise.input name="nidn_nuptk"
-                        :value="old('nidn_nuptk', $pegawai->nidn_nuptk ?? '')"
-                        placeholder="Nomor Induk Dosen / NUPTK..." />
-                </x-enterprise.form-group>
+            <div x-show="isDosen">
+                <fieldset x-bind:disabled="!isDosen || {{ $canManage ? 'false' : 'true' }}" class="border-0 p-0 m-0 min-w-0 w-full">
+                    <x-enterprise.form-group label="NIDN / NUPTK">
+                        <x-enterprise.input name="nidn_nuptk"
+                            :value="old('nidn_nuptk', $pegawai->nidn_nuptk ?? '')"
+                            placeholder="Nomor Induk Dosen / NUPTK..." />
+                    </x-enterprise.form-group>
+                </fieldset>
+            </div>
+            <div x-show="!isDosen" class="text-xs text-slate-400 pt-7 italic">
+                NIDN / NUPTK hanya berlaku untuk kategori Dosen.
             </div>
         </x-enterprise.forms.field>
     </x-enterprise.forms.row>
+
+    {{-- Opsi Akun Login SIKAP untuk PHL / ULP (Hanya Admin/Pengelola saat belum punya akun) --}}
+    @if($canManage)
+        <div x-show="isNonAsn" class="my-4 p-3.5 rounded-xl border border-amber-200 bg-amber-50/70">
+            @if(!($initHasExistingUser ?? false))
+                <label class="flex items-start gap-3 cursor-pointer">
+                    <input type="checkbox"
+                           name="create_user_account"
+                           value="1"
+                           x-model="createUserAccount"
+                           class="mt-0.5 rounded border-amber-400 text-amber-600 focus:ring-amber-500">
+                    <div class="text-xs">
+                        <div class="font-bold text-amber-950">Buat Akun Login SIKAP untuk Pegawai PHL / ULP ini (Opsional)</div>
+                        <p class="text-amber-800 mt-0.5 leading-relaxed">
+                            Secara default pegawai Non-ASN (PHL/ULP) tidak dibuatkan akun login otomatis. Centang opsi ini bila pegawai membutuhkan akses login (Logbook/Presensi).
+                            Email login unik otomatis: <span class="font-mono font-bold bg-white px-1.5 py-0.5 rounded border border-amber-200" x-text="previewEmailNonAsn"></span> (kata sandi awal: <span class="font-mono font-semibold">Password</span>).
+                        </p>
+                    </div>
+                </label>
+            @else
+                <div class="flex items-center justify-between gap-2 text-xs text-emerald-900">
+                    <div>
+                        <span class="font-bold">✅ Pegawai Non-ASN ini sudah memiliki akun login aktif:</span>
+                        <span class="font-mono font-semibold ml-1">{{ $pegawai->user->email }}</span>
+                    </div>
+                </div>
+            @endif
+        </div>
+    @endif
 
     <x-enterprise.forms.row cols="3">
         <x-enterprise.forms.field>
@@ -85,25 +136,28 @@
             </x-enterprise.form-group>
         </x-enterprise.forms.field>
 
-        {{-- Nomor Kartu ASN (Disembunyikan jika PHL) --}}
+        {{-- Kartu Pegawai ASN (Khusus PNS: Dosen PNS & Tendik PNS) --}}
         <x-enterprise.forms.field>
-            <div x-show="kategori !== 'phl'">
-                <x-enterprise.form-group label="KARPEG / KARIS / KARSU">
-                    <x-enterprise.input name="karpeg_karis_karsu"
-                        :value="old('karpeg_karis_karsu', $pegawai->karpeg_karis_karsu ?? '')"
-                        placeholder="Nomor Kartu ASN / KARIS / KARSU" />
-                </x-enterprise.form-group>
-                <div class="mt-2">
-                    <x-enterprise.form-group label="Upload Fotocopy KARPEG (PDF/Gambar)">
-                        <x-enterprise.file-upload name="file_karpeg" accept=".pdf,.jpg,.jpeg,.png"/>
-                        @if(isset($pegawai->file_karpeg) && $pegawai->file_karpeg && $pegawai->file_karpeg !== '-')
-                            <p class="text-xs text-gray-500 mt-1">File saat ini: <a href="{{ route('document.preview', ['path' => $pegawai->file_karpeg]) }}" target="_blank" class="text-blue-600 underline font-semibold">Lihat Berkas KARPEG</a></p>
-                        @endif
+            <div x-show="isPns">
+                <fieldset x-bind:disabled="!isPns || {{ $canManage ? 'false' : 'true' }}" class="border-0 p-0 m-0 min-w-0 w-full">
+                    <x-enterprise.form-group label="KARPEG / KARIS / KARSU (Khusus PNS)">
+                        <x-enterprise.input name="karpeg_karis_karsu"
+                            :value="old('karpeg_karis_karsu', $pegawai->karpeg_karis_karsu ?? '')"
+                            placeholder="Nomor Kartu ASN / KARIS / KARSU" />
                     </x-enterprise.form-group>
-                </div>
+                    <div class="mt-2">
+                        <x-enterprise.form-group label="Upload Fotocopy KARPEG (PDF/Gambar)">
+                            <x-enterprise.file-upload name="file_karpeg" accept=".pdf,.jpg,.jpeg,.png"/>
+                            @if(isset($pegawai->file_karpeg) && $pegawai->file_karpeg && $pegawai->file_karpeg !== '-')
+                                <p class="text-xs text-gray-500 mt-1">File saat ini: <a href="{{ route('document.preview', ['path' => $pegawai->file_karpeg]) }}" target="_blank" class="text-blue-600 underline font-semibold">Lihat Berkas KARPEG</a></p>
+                            @endif
+                        </x-enterprise.form-group>
+                    </div>
+                </fieldset>
             </div>
-            <div x-show="kategori === 'phl'" class="text-xs text-slate-400 pt-7">
-                <span class="italic text-amber-600">Khusus Non-ASN / PHL</span>
+            <div x-show="!isPns" class="text-xs text-slate-400 pt-7 italic">
+                <span x-show="isPppk">KARPEG / KARIS / KARSU hanya berlaku untuk pegawai berstatus PNS.</span>
+                <span x-show="isNonAsn">Khusus Non-ASN (PHL / ULP) tidak menggunakan KARPEG.</span>
             </div>
         </x-enterprise.forms.field>
     </x-enterprise.forms.row>

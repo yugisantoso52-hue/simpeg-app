@@ -99,36 +99,55 @@ class Pegawai extends Model
     protected static function booted(): void
     {
         static::saving(function (Pegawai $pegawai) {
-            // 1. Auto hitung KGB berikutnya (+2 Tahun)
-            if (empty($pegawai->kgb_berikutnya) && !empty($pegawai->tmt_kgb_terakhir)) {
-                $pegawai->kgb_berikutnya = Carbon::parse($pegawai->tmt_kgb_terakhir)->addYears(2)->toDateString();
-            }
+            $isAsn = $pegawai->isAsn();
+            $isPns = $pegawai->isPns();
 
-            // 2. Auto hitung KP berikutnya (+4 Tahun)
-            if (empty($pegawai->kp_berikutnya) && !empty($pegawai->tmt_pangkat_terakhir)) {
-                $pegawai->kp_berikutnya = Carbon::parse($pegawai->tmt_pangkat_terakhir)->addYears(4)->toDateString();
-            }
-
-            // 3. Auto hitung Satyalancana berikutnya (10, 20, 30 Tahun)
-            $tmtMasuk = $pegawai->tanggal_masuk ?? $pegawai->tmt_sk_pertama;
-            if (empty($pegawai->satyalancana_berikutnya) && !empty($tmtMasuk)) {
-                $start = Carbon::parse($tmtMasuk);
-                $years = $start->diffInYears(now());
-
-                if ($years < 10) {
-                    $pegawai->satyalancana_berikutnya = $start->copy()->addYears(10)->toDateString();
-                } elseif ($years < 20) {
-                    $pegawai->satyalancana_berikutnya = $start->copy()->addYears(20)->toDateString();
-                } elseif ($years < 30) {
-                    $pegawai->satyalancana_berikutnya = $start->copy()->addYears(30)->toDateString();
+            // 1. Auto hitung KGB berikutnya (+2 Tahun) — berlaku untuk ASN (PNS & PPPK)
+            if ($isAsn) {
+                if (empty($pegawai->kgb_berikutnya) && !empty($pegawai->tmt_kgb_terakhir)) {
+                    $pegawai->kgb_berikutnya = Carbon::parse($pegawai->tmt_kgb_terakhir)->addYears(2)->toDateString();
                 }
+            } else {
+                $pegawai->kgb_berikutnya = null;
             }
 
-            // 4. Auto hitung tanggal pensiun dari BUP + tanggal_lahir
-            if (empty($pegawai->tanggal_pensiun) && !empty($pegawai->tanggal_lahir) && !empty($pegawai->batas_usia_pensiun)) {
-                $pegawai->tanggal_pensiun = Carbon::parse($pegawai->tanggal_lahir)
-                    ->addYears((int) $pegawai->batas_usia_pensiun)
-                    ->toDateString();
+            // 2. Auto hitung KP berikutnya (+4 Tahun) — khusus PNS
+            if ($isPns) {
+                if (empty($pegawai->kp_berikutnya) && !empty($pegawai->tmt_pangkat_terakhir)) {
+                    $pegawai->kp_berikutnya = Carbon::parse($pegawai->tmt_pangkat_terakhir)->addYears(4)->toDateString();
+                }
+            } else {
+                $pegawai->kp_berikutnya = null;
+            }
+
+            // 3. Auto hitung Satyalancana berikutnya (10, 20, 30 Tahun) — khusus PNS
+            if ($isPns) {
+                $tmtMasuk = $pegawai->tanggal_masuk ?? $pegawai->tmt_sk_pertama;
+                if (empty($pegawai->satyalancana_berikutnya) && !empty($tmtMasuk)) {
+                    $start = Carbon::parse($tmtMasuk);
+                    $years = $start->diffInYears(now());
+
+                    if ($years < 10) {
+                        $pegawai->satyalancana_berikutnya = $start->copy()->addYears(10)->toDateString();
+                    } elseif ($years < 20) {
+                        $pegawai->satyalancana_berikutnya = $start->copy()->addYears(20)->toDateString();
+                    } elseif ($years < 30) {
+                        $pegawai->satyalancana_berikutnya = $start->copy()->addYears(30)->toDateString();
+                    }
+                }
+            } else {
+                $pegawai->satyalancana_berikutnya = null;
+            }
+
+            // 4. Auto hitung tanggal pensiun dari BUP + tanggal_lahir — khusus ASN
+            if ($isAsn) {
+                if (empty($pegawai->tanggal_pensiun) && !empty($pegawai->tanggal_lahir) && !empty($pegawai->batas_usia_pensiun)) {
+                    $pegawai->tanggal_pensiun = Carbon::parse($pegawai->tanggal_lahir)
+                        ->addYears((int) $pegawai->batas_usia_pensiun)
+                        ->toDateString();
+                }
+            } else {
+                $pegawai->tanggal_pensiun = null;
             }
         });
 
@@ -616,10 +635,82 @@ class Pegawai extends Model
     }
 
     /**
+     * Sanitasi NIP ASN (hanya digit) atau Kode Pegawai Non-ASN seperti PHL-FKP-001 / ULP-FKP-001.
+     */
+    public static function sanitizeNip(?string $value): ?string
+    {
+        if ($value === null) {
+            return null;
+        }
+
+        $trimmed = trim((string) $value);
+        if ($trimmed === '') {
+            return '';
+        }
+
+        if (preg_match('/[A-Za-z]/', $trimmed)) {
+            return strtoupper((string) preg_replace('/[^A-Za-z0-9\-_]/', '', $trimmed));
+        }
+
+        return (string) preg_replace('/[^0-9]/', '', $trimmed);
+    }
+
+    /**
+     * Normalisasi status_asn ke nilai standar (PNS, PPPK, Non-ASN) dengan kompatibilitas nilai lama.
+     */
+    public static function normalizeStatusAsn(?string $statusAsn, ?string $jenisPegawai = null, ?string $nip = null): ?string
+    {
+        $rawStatus = strtoupper(trim((string) $statusAsn));
+        $rawJenis  = strtoupper(trim((string) $jenisPegawai));
+        $cleanNip  = preg_replace('/[^0-9]/', '', (string) $nip);
+        $upperNip  = strtoupper(trim((string) $nip));
+
+        if (in_array($rawStatus, ['NON ASN', 'NON-ASN', 'NONASN', 'PHL', 'ULP', 'HONORER'], true)) {
+            return 'Non-ASN';
+        }
+
+        if ($rawStatus === 'PPPK') {
+            return 'PPPK';
+        }
+
+        if (in_array($rawStatus, ['PNS', 'ASN'], true)) {
+            if (str_contains($rawJenis, 'PPPK') || (strlen($cleanNip) === 18 && substr($cleanNip, 12, 2) === '21')) {
+                return 'PPPK';
+            }
+            if (in_array($rawJenis, ['PHL', 'ULP', 'HONORER', 'TENAGA KONTRAK', 'PEGAWAI HARIAN LEPAS'], true)
+                || str_starts_with($upperNip, 'PHL') || str_starts_with($upperNip, 'ULP')) {
+                return 'Non-ASN';
+            }
+            return 'PNS';
+        }
+
+        if ($rawStatus === '') {
+            if (in_array($rawJenis, ['PHL', 'ULP', 'HONORER', 'TENAGA KONTRAK', 'PEGAWAI HARIAN LEPAS'], true)
+                || str_starts_with($upperNip, 'PHL') || str_starts_with($upperNip, 'ULP')) {
+                return 'Non-ASN';
+            }
+            if (str_contains($rawJenis, 'PPPK') || (strlen($cleanNip) === 18 && substr($cleanNip, 12, 2) === '21')) {
+                return 'PPPK';
+            }
+            if ($rawJenis !== '') {
+                return 'PNS';
+            }
+            return null;
+        }
+
+        // Kembalikan input asli apabila di luar nilai yang dikenal agar validator dapat menolaknya
+        return trim((string) $statusAsn);
+    }
+
+    /**
      * Cek apakah pegawai berstatus PPPK (Pegawai Pemerintah dengan Perjanjian Kerja)
      */
     public function isPppk(): bool
     {
+        if ($this->isNonAsn()) {
+            return false;
+        }
+
         $statusAsn = strtoupper(trim((string) $this->status_asn));
         $jenisPeg  = strtoupper(trim((string) $this->jenis_pegawai));
         $nipClean  = preg_replace('/[^0-9]/', '', (string) $this->nip);
@@ -645,15 +736,15 @@ class Pegawai extends Model
         $jenisPeg  = strtoupper(trim((string) $this->jenis_pegawai));
         $nipUpper  = strtoupper(trim((string) $this->nip));
 
-        if (in_array($statusAsn, ['NON-ASN', 'NON ASN', 'PHL', 'ULP', 'HONORER'], true)) {
+        if (in_array($statusAsn, ['NON-ASN', 'NON ASN', 'NONASN', 'PHL', 'ULP', 'HONORER'], true)) {
             return true;
         }
 
-        if (in_array($jenisPeg, ['PHL', 'ULP', 'HONORER', 'TENAGA KONTRAK', 'PEGAWAI HARIAN LEPAS'], true)) {
+        if (in_array($jenisPeg, ['PHL', 'ULP', 'HONORER', 'TENAGA KONTRAK', 'PEGAWAI HARIAN LEPAS', 'NON-ASN', 'NON ASN'], true)) {
             return true;
         }
 
-        if (str_starts_with($nipUpper, 'PHL-') || str_starts_with($nipUpper, 'ULP-')) {
+        if (str_starts_with($nipUpper, 'PHL') || str_starts_with($nipUpper, 'ULP')) {
             return true;
         }
 
@@ -677,6 +768,50 @@ class Pegawai extends Model
             return 'Non-ASN';
         }
         return $this->isPppk() ? 'PPPK' : 'PNS';
+    }
+
+    /**
+     * Accessor status_asn terstandar ('PNS', 'PPPK', 'Non-ASN') kompatibel data historis ('ASN'/'Non ASN').
+     */
+    public function getStatusAsnStandarAttribute(): string
+    {
+        if ($this->isNonAsn()) {
+            return 'Non-ASN';
+        }
+        return $this->isPppk() ? 'PPPK' : 'PNS';
+    }
+
+    /**
+     * Kode profil kombinasi 2-sumbu (dosen_pns, dosen_pppk, tendik_pns, tendik_pppk, phl, ulp)
+     */
+    public function getProfilKategoriAttribute(): string
+    {
+        if ($this->isNonAsn()) {
+            $jenisPeg = strtoupper(trim((string) $this->jenis_pegawai));
+            $nipUpper = strtoupper(trim((string) $this->nip));
+            return ($jenisPeg === 'ULP' || str_starts_with($nipUpper, 'ULP')) ? 'ulp' : 'phl';
+        }
+
+        if ($this->isDosen()) {
+            return $this->isPppk() ? 'dosen_pppk' : 'dosen_pns';
+        }
+
+        return $this->isPppk() ? 'tendik_pppk' : 'tendik_pns';
+    }
+
+    /**
+     * Label ramah pengguna untuk profil pegawai
+     */
+    public function getProfilLabelAttribute(): string
+    {
+        return match ($this->profil_kategori) {
+            'dosen_pns'   => 'Dosen PNS',
+            'dosen_pppk'  => 'Dosen PPPK',
+            'tendik_pns'  => 'Tendik PNS',
+            'tendik_pppk' => 'Tendik PPPK',
+            'ulp'         => 'Non-ASN (ULP)',
+            default       => 'Non-ASN (PHL)',
+        };
     }
 
     /**
@@ -724,8 +859,8 @@ class Pegawai extends Model
     protected function nip(): Attribute
     {
         return Attribute::make(
-            get: fn ($value) => preg_replace('/[^0-9]/', '', (string)$value),
-            set: fn ($value) => preg_replace('/[^0-9]/', '', (string)$value),
+            get: fn ($value) => self::sanitizeNip($value !== null ? (string) $value : null),
+            set: fn ($value) => self::sanitizeNip($value !== null ? (string) $value : null),
         );
     }
 
@@ -934,12 +1069,15 @@ class Pegawai extends Model
     }
 
     /**
-     * Accessor: TMT Pangkat Kedepan (+4 Tahun)
+     * Accessor: TMT Pangkat Kedepan (+4 Tahun) — khusus PNS
      */
     protected function kpBerikutnyaKalkulasi(): Attribute
     {
         return Attribute::make(
             get: function () {
+                if (!$this->isPns()) {
+                    return null;
+                }
                 if ($this->kp_berikutnya) {
                     return $this->kp_berikutnya;
                 }
@@ -949,12 +1087,15 @@ class Pegawai extends Model
     }
 
     /**
-     * Accessor: TMT KGB Kedepan (+2 Tahun)
+     * Accessor: TMT KGB Kedepan (+2 Tahun) — khusus ASN (PNS & PPPK)
      */
     protected function kgbBerikutnyaKalkulasi(): Attribute
     {
         return Attribute::make(
             get: function () {
+                if (!$this->isAsn()) {
+                    return null;
+                }
                 if ($this->kgb_berikutnya) {
                     return $this->kgb_berikutnya;
                 }
@@ -964,12 +1105,16 @@ class Pegawai extends Model
     }
 
     /**
-     * Accessor: Satyalancana (Otomatis berdasarkan Masa Kerja jika data di DB kosong)
+     * Accessor: Satyalancana (Otomatis berdasarkan Masa Kerja jika data di DB kosong) — khusus PNS
      */
     protected function satyalancanaTampil(): Attribute
     {
         return Attribute::make(
             get: function () {
+                if (!$this->isPns()) {
+                    return '-';
+                }
+
                 if (!empty($this->satyalancana_terakhir)) {
                     return $this->satyalancana_terakhir;
                 }
@@ -1001,26 +1146,30 @@ class Pegawai extends Model
 
     public function scopeAsn(Builder $query): Builder
     {
-        return $query->where('status_asn', 'ASN');
+        return $this->scopeHanyaAsn($query);
     }
 
     /**
-     * Scope: Filter khusus Pegawai ASN (PNS & PPPK), mengecualikan tenaga PHL / ULP / Honorer / Non-ASN
+     * Scope: Filter khusus Pegawai ASN (PNS & PPPK), mengecualikan tenaga PHL / ULP / Honorer / Non-ASN.
+     * Catatan: Tidak mengecek kolom jenis_kontrak agar PPPK dapat menyimpan data perjanjian kerja.
      */
     public function scopeHanyaAsn(Builder $query): Builder
     {
         return $query->where(function ($q) {
             $q->whereNull('jenis_pegawai')
-              ->orWhereNotIn('jenis_pegawai', ['PHL', 'ULP', 'Honorer', 'Tenaga Kontrak', 'Pegawai Harian Lepas']);
+              ->orWhereNotIn('jenis_pegawai', ['PHL', 'ULP', 'Honorer', 'Tenaga Kontrak', 'Pegawai Harian Lepas', 'Non-ASN', 'Non ASN']);
         })->where(function ($q) {
             $q->whereNull('status_asn')
-              ->orWhereNotIn('status_asn', ['Non ASN', 'Non-ASN', 'PHL', 'ULP', 'Honorer']);
+              ->orWhereNotIn('status_asn', ['Non ASN', 'Non-ASN', 'NonASN', 'PHL', 'ULP', 'Honorer']);
         })->where(function ($q) {
             $q->whereNull('jenis_jabatan')
               ->orWhere('jenis_jabatan', '!=', 'Tenaga Kontrak');
         })->where(function ($q) {
-            $q->whereNull('jenis_kontrak')
-              ->orWhere('jenis_kontrak', '');
+            $q->whereNull('nip')
+              ->orWhere(function ($nq) {
+                  $nq->whereRaw("UPPER(nip) NOT LIKE 'PHL%'")
+                     ->whereRaw("UPPER(nip) NOT LIKE 'ULP%'");
+              });
         });
     }
 
@@ -1029,20 +1178,52 @@ class Pegawai extends Model
      */
     public function isAsn(): bool
     {
-        return !$this->isNonAsn() && $this->kategori_kepegawaian !== 'PHL';
-    }
-
-    public function scopeNonAsn(Builder $query): Builder
-    {
-        return $query->whereIn('status_asn', ['Non ASN', 'Non-ASN']);
+        return !$this->isNonAsn();
     }
 
     /**
-     * Scope: Filter data Dosen (Pendidik / Dosen Fungsional)
+     * Scope: Pegawai Non-ASN (PHL, ULP, Honorer, Tenaga Kontrak Non-ASN)
+     */
+    public function scopeNonAsn(Builder $query): Builder
+    {
+        return $this->scopePhl($query);
+    }
+
+    /**
+     * Scope: Pegawai PPPK (ASN Non-PNS), mendeteksi status_asn='PPPK', jenis_pegawai='PPPK', atau NIP 18 digit dengan digit ke-13..14 = '21'.
+     */
+    public function scopePppk(Builder $query): Builder
+    {
+        return $query->hanyaAsn()->where(function ($q) {
+            $q->where('status_asn', 'PPPK')
+              ->orWhere('jenis_pegawai', 'like', '%PPPK%')
+              ->orWhereRaw("LENGTH(COALESCE(nip, '')) = 18 AND SUBSTR(COALESCE(nip, ''), 13, 2) = '21'");
+        });
+    }
+
+    /**
+     * Scope: Pegawai PNS (ASN Non-PPPK)
+     */
+    public function scopePns(Builder $query): Builder
+    {
+        return $query->hanyaAsn()
+            ->where(function ($q) {
+                $q->whereNull('status_asn')
+                  ->orWhere('status_asn', '!=', 'PPPK');
+            })
+            ->where(function ($q) {
+                $q->whereNull('jenis_pegawai')
+                  ->orWhere('jenis_pegawai', 'not like', '%PPPK%');
+            })
+            ->whereRaw("NOT (LENGTH(COALESCE(nip, '')) = 18 AND SUBSTR(COALESCE(nip, ''), 13, 2) = '21')");
+    }
+
+    /**
+     * Scope: Filter data Dosen (Pendidik / Dosen Fungsional, tidak termasuk Non-ASN)
      */
     public function scopeDosen(Builder $query): Builder
     {
-        return $query->where(function ($q) {
+        return $query->hanyaAsn()->where(function ($q) {
             $q->where('jenis_pegawai', 'like', '%Dosen%')
               ->orWhere(function ($sq) {
                   $sq->whereNotNull('nidn_nuptk')
@@ -1060,44 +1241,60 @@ class Pegawai extends Model
     }
 
     /**
-     * Scope: Filter data Tenaga Kependidikan (Tendik / Staff Administrasi / Laboran / Teknisi)
+     * Scope: Filter data Tenaga Kependidikan (Tendik / Staff Administrasi / Laboran / Teknisi — ASN Non-Dosen)
      */
     public function scopeTendik(Builder $query): Builder
     {
-        return $query->where(function ($q) {
-            // Bukan Dosen dan bukan PHL
-            $q->where(function ($sq) {
-                $sq->whereIn('jenis_pegawai', ['Tendik', 'Tenaga Kependidikan', 'PNS', 'PPPK'])
-                   ->orWhere('jenis_jabatan', 'Pelaksana')
-                   ->orWhere('jenis_jabatan', 'Struktural')
-                   ->orWhere('status_asn', 'ASN');
-            })->where(function ($sq) {
+        return $query->hanyaAsn()
+            ->where(function ($sq) {
                 $sq->where('jenis_pegawai', 'not like', '%Dosen%')
                    ->orWhereNull('jenis_pegawai');
-            })->where(function ($sq) {
-                $sq->whereNotIn('jenis_pegawai', ['PHL', 'Honorer', 'Tenaga Kontrak', 'Pegawai Harian Lepas'])
-                   ->orWhereNull('jenis_pegawai');
-            })->where(function ($sq) {
+            })
+            ->where(function ($sq) {
                 $sq->whereNull('nidn_nuptk')
                    ->orWhere('nidn_nuptk', '')
                    ->orWhere('nidn_nuptk', '-');
+            })
+            ->whereDoesntHave('jabatan', function ($jq) {
+                $jq->where('nama_jabatan', 'like', '%Dosen%')
+                  ->orWhere('nama_jabatan', 'like', '%Lektor%')
+                  ->orWhere('nama_jabatan', 'like', '%Asisten Ahli%')
+                  ->orWhere('nama_jabatan', 'like', '%Guru Besar%')
+                  ->orWhere('nama_jabatan', 'like', '%Profesor%');
             });
-        });
+    }
+
+    public function scopeDosenPns(Builder $query): Builder
+    {
+        return $query->dosen()->pns();
+    }
+
+    public function scopeDosenPppk(Builder $query): Builder
+    {
+        return $query->dosen()->pppk();
+    }
+
+    public function scopeTendikPns(Builder $query): Builder
+    {
+        return $query->tendik()->pns();
+    }
+
+    public function scopeTendikPppk(Builder $query): Builder
+    {
+        return $query->tendik()->pppk();
     }
 
     /**
-     * Scope: Filter data Pegawai Harian Lepas (PHL / Honorer / Tenaga Kontrak Non-ASN)
+     * Scope: Filter data Pegawai Harian Lepas (PHL / ULP / Honorer / Tenaga Kontrak Non-ASN)
      */
     public function scopePhl(Builder $query): Builder
     {
         return $query->where(function ($q) {
-            $q->whereIn('jenis_pegawai', ['PHL', 'Honorer', 'Tenaga Kontrak', 'Pegawai Harian Lepas'])
-              ->orWhereIn('status_asn', ['Non ASN', 'Non-ASN', 'PHL'])
+            $q->whereIn('jenis_pegawai', ['PHL', 'ULP', 'Honorer', 'Tenaga Kontrak', 'Pegawai Harian Lepas', 'Non-ASN', 'Non ASN'])
+              ->orWhereIn('status_asn', ['Non ASN', 'Non-ASN', 'NonASN', 'PHL', 'ULP', 'Honorer'])
               ->orWhere('jenis_jabatan', 'Tenaga Kontrak')
-              ->orWhereNotNull('jenis_kontrak');
-        })->where(function ($sq) {
-            $sq->where('jenis_pegawai', 'not like', '%Dosen%')
-               ->orWhereNull('jenis_pegawai');
+              ->orWhereRaw("UPPER(COALESCE(nip, '')) LIKE 'PHL%'")
+              ->orWhereRaw("UPPER(COALESCE(nip, '')) LIKE 'ULP%'");
         });
     }
 
@@ -1108,17 +1305,12 @@ class Pegawai extends Model
     {
         return Attribute::make(
             get: function () {
-                $jenis = strtoupper(trim((string)$this->jenis_pegawai));
-                $nidn = trim((string)$this->nidn_nuptk);
-                $statusAsn = strtoupper(trim((string)$this->status_asn));
-                $jabatanNama = strtoupper(trim((string)($this->jabatan->nama_jabatan ?? '')));
-
-                if (str_contains($jenis, 'DOSEN') || ($nidn !== '' && $nidn !== '-') || str_contains($jabatanNama, 'DOSEN') || str_contains($jabatanNama, 'LEKTOR') || str_contains($jabatanNama, 'GURU BESAR')) {
-                    return 'Dosen';
+                if ($this->isNonAsn()) {
+                    return 'PHL';
                 }
 
-                if (in_array($jenis, ['PHL', 'HONORER', 'TENAGA KONTRAK', 'PEGAWAI HARIAN LEPAS']) || in_array($statusAsn, ['NON ASN', 'NON-ASN', 'PHL']) || !empty($this->jenis_kontrak)) {
-                    return 'PHL';
+                if ($this->isDosen()) {
+                    return 'Dosen';
                 }
 
                 return 'Tendik';
@@ -1131,9 +1323,13 @@ class Pegawai extends Model
      */
     public function isDosen(): bool
     {
-        $jenis = strtoupper(trim((string)$this->jenis_pegawai));
-        $nidn = trim((string)$this->nidn_nuptk);
-        $jabatanNama = strtoupper(trim((string)($this->jabatan->nama_jabatan ?? '')));
+        if ($this->isNonAsn()) {
+            return false;
+        }
+
+        $jenis = strtoupper(trim((string) $this->jenis_pegawai));
+        $nidn = trim((string) $this->nidn_nuptk);
+        $jabatanNama = strtoupper(trim((string) ($this->jabatan->nama_jabatan ?? '')));
 
         return str_contains($jenis, 'DOSEN')
             || ($nidn !== '' && $nidn !== '-')
@@ -1142,6 +1338,14 @@ class Pegawai extends Model
             || str_contains($jabatanNama, 'ASISTEN AHLI')
             || str_contains($jabatanNama, 'GURU BESAR')
             || str_contains($jabatanNama, 'PROFESOR');
+    }
+
+    /**
+     * Cek apakah pegawai adalah Tenaga Kependidikan (ASN Non-Dosen)
+     */
+    public function isTendik(): bool
+    {
+        return !$this->isNonAsn() && !$this->isDosen();
     }
 
     /**
@@ -1372,10 +1576,14 @@ class Pegawai extends Model
     }
 
     /**
-     * Accessor: Dapatkan Tanggal Pensiun Resmi Faktual
+     * Accessor: Dapatkan Tanggal Pensiun Resmi Faktual (hanya berlaku bagi ASN PNS/PPPK)
      */
     public function getTanggalPensiunCalculatedAttribute(): ?\Carbon\Carbon
     {
+        if ($this->isNonAsn()) {
+            return null;
+        }
+
         if ($this->tanggal_pensiun) {
             return \Carbon\Carbon::parse($this->tanggal_pensiun);
         }

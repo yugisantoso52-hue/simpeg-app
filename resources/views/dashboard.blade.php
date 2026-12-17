@@ -570,10 +570,10 @@
                     {{-- Kartu 1: Status Kepegawaian --}}
                     <x-enterprise.stat-card
                         title="Status Kepegawaian"
-                        :value="$p->jenis_pegawai ?? 'Pegawai'"
+                        :value="$p->profil_label ?? ($p->jenis_pegawai ?? 'Pegawai')"
                         icon="user-check"
                         color="blue"
-                        :subtitle="($p->status_asn ?? 'ASN') . ' (' . ($p->status_pegawai ?? 'Aktif') . ')'"
+                        :subtitle="($p->status_asn_standar ?? ($p->status_asn ?? 'PNS')) . ' (' . ($p->status_pegawai ?? 'Aktif') . ')'"
                     />
 
                     {{-- Kartu 2: Jabatan Aktif --}}
@@ -808,7 +808,7 @@
                         {{-- KARTU KE-4: KONDISIONAL STR/SIP ATAU MASA KONTRAK PPPK ATAU SKP --}}
                         @php
                             $activeStr = (isset($p->riwayatStrSip) && $p->riwayatStrSip->count() > 0) ? $p->riwayatStrSip->first() : null;
-                            $isPppkOrContract = ($p->jenis_pegawai === 'PPPK' || $p->jenis_pegawai === 'PHL' || !empty($p->tanggal_kontrak_selesai));
+                            $isPppkOrContract = ($p->isPppk() || $p->isNonAsn() || !empty($p->tanggal_kontrak_selesai));
                         @endphp
 
                         @if($activeStr)
@@ -838,7 +838,7 @@
                             <div class="p-4 rounded-xl border border-cyan-200 bg-cyan-50/60 flex flex-col justify-between hover:shadow-md transition duration-150">
                                 <div>
                                     <div class="flex items-center justify-between mb-2">
-                                        <span class="text-xs font-bold uppercase tracking-wider text-cyan-900">📋 Kontrak Kerja {{ $p->jenis_pegawai ?? 'PPPK' }}</span>
+                                        <span class="text-xs font-bold uppercase tracking-wider text-cyan-900">📋 {{ $p->isPppk() ? 'Perjanjian Kerja PPPK' : 'Kontrak Kerja ' . ($p->jenis_pegawai ?? 'PHL') }}</span>
                                         <span class="px-2 py-0.5 text-[10px] font-bold rounded-md bg-cyan-200 text-cyan-900">Masa Kerja</span>
                                     </div>
                                     <div class="text-xs space-y-1 text-slate-700">

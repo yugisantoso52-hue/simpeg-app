@@ -79,7 +79,7 @@ class ReportController extends Controller
             abort(403, 'Anda tidak memiliki hak akses untuk mencetak dokumen pegawai lain.');
         }
 
-        $isPppk  = str_contains(strtoupper($pegawai->jenis_pegawai ?? ''), 'PPPK');
+        $isPppk = $pegawai->isPppk();
 
         // 2. Tanggal TMT Dasar dan Perhitungan Masa Kerja Golongan (MKG)
         $tmtDasar = $pegawai->tmt_kgb_terakhir ?? ($pegawai->tmt_pangkat_terakhir ?? ($pegawai->tanggal_masuk ?? $pegawai->tmt_sk_pertama));
@@ -134,12 +134,19 @@ class ReportController extends Controller
         // 5. Data Dasar SK Terakhir (Poin a s.d. e)
         $tahunSurat     = date('Y');
         $tanggalSurat   = \Carbon\Carbon::now()->translatedFormat('d F Y');
-        $dasarSkTanggal = $pegawai->tanggal_sk_kgb_terakhir 
-            ? \Carbon\Carbon::parse($pegawai->tanggal_sk_kgb_terakhir)->translatedFormat('d F Y') 
-            : ($pegawai->tanggal_sk_pangkat_terakhir ? \Carbon\Carbon::parse($pegawai->tanggal_sk_pangkat_terakhir)->translatedFormat('d F Y') : '4 Juni 2024');
-        
-        $dasarSkNomor   = $pegawai->nomor_sk_kgb_terakhir 
-            ?? ($pegawai->nomor_sk_pangkat_terakhir ?? app(\App\Services\NomorSuratService::class)->format('827', 'KP', 2024));
+        $dasarSkTanggal = $pegawai->tanggal_sk_kgb_terakhir
+            ? \Carbon\Carbon::parse($pegawai->tanggal_sk_kgb_terakhir)->translatedFormat('d F Y')
+            : ($pegawai->tanggal_sk_pangkat_terakhir
+                ? \Carbon\Carbon::parse($pegawai->tanggal_sk_pangkat_terakhir)->translatedFormat('d F Y')
+                : ($isPppk && $pegawai->tanggal_sk_pertama
+                    ? \Carbon\Carbon::parse($pegawai->tanggal_sk_pertama)->translatedFormat('d F Y')
+                    : '4 Juni 2024'));
+
+        $dasarSkNomor   = $pegawai->nomor_sk_kgb_terakhir
+            ?? ($pegawai->nomor_sk_pangkat_terakhir
+                ?? ($isPppk && $pegawai->nomor_sk_pertama
+                    ? $pegawai->nomor_sk_pertama
+                    : app(\App\Services\NomorSuratService::class)->format('827', 'KP', 2024)));
         
         $dasarSkTmt     = $tmtDasar 
             ? \Carbon\Carbon::parse($tmtDasar)->translatedFormat('d F Y') 
@@ -215,7 +222,10 @@ class ReportController extends Controller
         if (!$pengajuan) {
             $pegawai = Pegawai::with(['unitKerja', 'jabatan', 'golongan'])->findOrFail($id);
             // Default mock objek pengajuan untuk pegawai langsung
-            $targetGolongan = \App\Models\Golongan::where('id', '>', $pegawai->golongan_id ?? 0)->first() ?? $pegawai->golongan;
+            $targetGolongan = \App\Models\Golongan::pns()
+                ->where('urutan', '>', $pegawai->golongan?->urutan ?? 0)
+                ->orderBy('urutan')
+                ->first() ?? $pegawai->golongan;
             $pengajuan = (object) [
                 'pegawai'          => $pegawai,
                 'pegawai_id'       => $pegawai->id,

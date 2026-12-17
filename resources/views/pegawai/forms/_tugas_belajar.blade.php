@@ -3,11 +3,12 @@
     $tubelList = count($oldTubel) > 0 ? $oldTubel : [null];
 @endphp
 
-<div class="mt-6 border-t pt-6 space-y-4">
+<div id="section-tugas-belajar" x-show="isAsn" x-cloak class="mt-6 border-t pt-6 space-y-4">
+    <fieldset x-bind:disabled="!isAsn" class="space-y-4 border-0 p-0 m-0 min-w-0">
     <div class="flex justify-between items-center">
         <div>
-            <h3 class="text-lg font-semibold text-gray-800">Tugas Belajar & Izin Belajar (Studi Lanjut)</h3>
-            <p class="text-xs text-gray-500">Data pengembangan kompetensi akademik melalui Tugas Belajar atau Izin Belajar</p>
+            <h3 class="text-lg font-semibold text-gray-800">Tugas Belajar & Izin Belajar (Studi Lanjut ASN)</h3>
+            <p class="text-xs text-gray-500">Data pengembangan kompetensi akademik melalui Tugas Belajar atau Izin Belajar (PNS & PPPK)</p>
         </div>
         <button type="button" id="add-tubel-btn" class="bg-blue-600 hover:bg-blue-700 text-white text-xs font-semibold px-3 py-1.5 rounded-lg shadow-sm transition">
             + Tambah Tubel/Ibel
@@ -55,7 +56,7 @@
                                 @endforeach
                             </select>
                             <select name="tugas_belajar[{{ $index }}][jenjang_studi]" class="w-full border rounded px-2 py-1 text-xs">
-                                @foreach(['S2', 'S3', 'Spesialis', 'Subspesialis', 'Post Doctoral'] as $js)
+                                @foreach(['D3', 'D4', 'S1', 'Profesi', 'S2', 'S3', 'Spesialis', 'Subspesialis', 'Post Doctoral'] as $js)
                                     <option value="{{ $js }}" @selected($jenjangVal === $js)>{{ $js }}</option>
                                 @endforeach
                             </select>
@@ -101,6 +102,7 @@
             </tbody>
         </table>
     </div>
+    </fieldset>
 </div>
 
 <script>
@@ -133,7 +135,11 @@ document.addEventListener('DOMContentLoaded', function () {
                     <option value="Izin Belajar">Izin Belajar</option>
                 </select>
                 <select name="tugas_belajar[${idx}][jenjang_studi]" class="w-full border rounded px-2 py-1 text-xs">
-                    <option value="S2">S2</option>
+                    <option value="D3">D3</option>
+                    <option value="D4">D4</option>
+                    <option value="S1">S1</option>
+                    <option value="Profesi">Profesi</option>
+                    <option value="S2" selected>S2</option>
                     <option value="S3">S3</option>
                     <option value="Spesialis">Spesialis</option>
                     <option value="Subspesialis">Subspesialis</option>

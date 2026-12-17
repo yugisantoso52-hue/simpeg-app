@@ -27,30 +27,15 @@ class GoogleDriveGasService
      */
     public function resolveKategoriFolder(Pegawai $pegawai): string
     {
-        $kategori = strtolower((string)($pegawai->kategori_kepegawaian ?? ''));
-        $jenis    = strtoupper((string)($pegawai->jenis_pegawai ?? ''));
-        $asn      = strtoupper((string)($pegawai->status_asn ?? ''));
-        $nip      = (string)($pegawai->nip ?? '');
-
-        // PHL / Kontrak
-        if ($kategori === 'phl' || in_array($jenis, ['PHL', 'HONORER', 'KONTRAK'])) {
+        if ($pegawai->isNonAsn()) {
             return '5. PHL';
         }
 
-        // Dosen
-        if ($kategori === 'dosen' || str_contains($jenis, 'DOSEN') || $pegawai->is_dosen) {
-            if (str_contains($jenis, 'PPPK') || $asn === 'PPPK' || strlen($nip) === 21) {
-                return '2. DOSEN PPPK';
-            }
-            return '1. DOSEN PNS';
+        if ($pegawai->isDosen()) {
+            return $pegawai->isPppk() ? '2. DOSEN PPPK' : '1. DOSEN PNS';
         }
 
-        // Tendik
-        if (str_contains($jenis, 'PPPK') || $asn === 'PPPK' || strlen($nip) === 21) {
-            return '4. TENDIK PPPK';
-        }
-
-        return '3. TENDIK PNS';
+        return $pegawai->isPppk() ? '4. TENDIK PPPK' : '3. TENDIK PNS';
     }
 
     /**

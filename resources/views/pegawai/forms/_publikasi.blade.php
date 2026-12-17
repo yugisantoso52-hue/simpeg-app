@@ -5,7 +5,20 @@
     $indeksasiOptions = ['Scopus', 'WoS', 'SINTA 1', 'SINTA 2', 'SINTA 3', 'SINTA 4', 'SINTA 5', 'SINTA 6', 'Nasional Terakreditasi', 'Nasional Tidak Terakreditasi', 'Lainnya'];
 @endphp
 
-<div class="mt-6 border-t pt-6 space-y-4">
+<div x-show="isTendik && !showPublikasiTendik" x-cloak class="mt-6 border-t pt-4">
+    <div class="flex items-center justify-between gap-3 rounded-xl border border-dashed border-gray-300 bg-gray-50 px-4 py-3">
+        <div>
+            <h4 class="text-sm font-semibold text-gray-700">Riwayat Publikasi Ilmiah & Karya (Opsional untuk Tendik)</h4>
+            <p class="text-xs text-gray-500">Secara default bagian ini disembunyikan untuk Tendik. Aktifkan hanya jika memiliki publikasi/HKI/buku.</p>
+        </div>
+        <button type="button" @click="showPublikasiTendik = true" class="shrink-0 px-3 py-1.5 text-xs font-semibold rounded-lg bg-white border border-gray-300 text-gray-700 hover:bg-gray-100">
+            + Tampilkan Publikasi
+        </button>
+    </div>
+</div>
+
+<div id="section-publikasi" x-show="isDosen || (isTendik && showPublikasiTendik)" x-cloak class="mt-6 border-t pt-6 space-y-4">
+    <fieldset x-bind:disabled="!isDosen && !(isTendik && showPublikasiTendik)" class="space-y-4 border-0 p-0 m-0 min-w-0">
     <div class="flex justify-between items-center">
         <div>
             <h3 class="text-lg font-semibold text-gray-800">Riwayat Publikasi Ilmiah & Karya</h3>
@@ -89,6 +102,7 @@
             </tbody>
         </table>
     </div>
+    </fieldset>
 </div>
 
 <script>
