@@ -268,4 +268,128 @@ class RekapKuotaCutiGuardTest extends TestCase
         $this->actingAs($pegawai)->get(route('pengajuan-cuti.rekap-kuota'))->assertForbidden();
         $this->actingAs($pegawai)->get(route('pengajuan-cuti.rekap-kuota.export-pdf'))->assertForbidden();
     }
+
+    public function test_inline_koreksi_jenis_cuti_and_tgl_pengajuan_syncs_across_all_menus_and_enforces_rules(): void
+    {
+        $admin = $this->makeAdmin();
+        $pimpinanRole = Role::firstOrCreate(['name' => 'pimpinan'], ['display_name' => 'Pimpinan']);
+        $pimpinan = User::factory()->create(['role_id' => $pimpinanRole->id, 'must_change_password' => false]);
+
+        $pns = Pegawai::create([
+            'nip'            => '198001012010011001',
+            'nama'           => 'Pegawai Sinkron PNS',
+            'jenis_pegawai'  => 'PNS',
+            'status_asn'     => 'ASN',
+            'status_pegawai' => 'Aktif',
+        ]);
+        $pppk = Pegawai::create([
+            'nip'            => '199303242025212099',
+            'nama'           => 'Pegawai Sinkron PPPK',
+            'jenis_pegawai'  => 'PPPK',
+            'status_asn'     => 'PPPK',
+            'status_pegawai' => 'Aktif',
+        ]);
+
+        // 1. Admin input koreksi Cuti Sakit (5 hari) -> harus tersinkron ke 5 modul sekaligus
+        $this->actingAs($admin)
+            ->post(route('pengajuan-cuti.rekap-kuota.koreksi-jenis'), [
+                'pegawai_id'      => $pns->id,
+                'tahun'           => 2026,
+                'jenis_cuti'      => 'Cuti Sakit',
+                'tanggal_mulai'   => '2026-08-10',
+                'tanggal_selesai' => '2026-08-14',
+                'jumlah_hari'     => 5,
+                'nomor_surat'     => '088/UN19.5.1.1.10/KP/2026',
+                'alasan'          => 'Rawat inap RS',
+            ])
+            ->assertSessionHas('success');
+
+        // 1a. Sinkron ke Rekap Kuota
+        $rekap = $pns->fresh()->getCutiRekapBkn(2026);
+        $this->assertEquals(5, $rekap['cuti_sakit']);
+        $this->assertStringContainsString('10 Agus 2026', $rekap['tgl_pengajuan']);
+
+        // 1b. Sinkron ke Buku Kendali Cuti Pegawai
+        $this->actingAs($admin)
+            ->get(route('pengajuan-cuti.buku-cuti', ['pegawai_id' => $pns->id, 'tahun' => 2026]))
+            ->assertOk()
+            ->assertSee('Cuti Sakit')
+            ->assertSee('Rawat inap RS');
+
+        // 1c. Sinkron ke E-Cuti Monitoring Seluruh Cuti
+        $this->actingAs($admin)
+            ->get(route('pengajuan-cuti.index'))
+            ->assertOk()
+            ->assertSee('Pegawai Sinkron PNS')
+            ->assertSee('088/UN19.5.1.1.10/KP/2026');
+
+        // 1d. Sinkron ke Monitoring Eksekutif Pimpinan (Cuti Sakit > 3 hari masuk daftar Cuti Khusus)
+        $this->actingAs($pimpinan)
+            ->get(route('pengajuan-cuti.monitoring-pimpinan', ['tahun' => 2026]))
+            ->assertOk()
+            ->assertSee('Pegawai Sinkron PNS');
+
+        // 1e. Sinkron ke Pusat Arsip & Rekap Persuratan Terpadu
+        $this->actingAs($admin)
+            ->get(route('arsip-persuratan.index', ['tahun' => 2026, 'modul' => 'cuti']))
+            ->assertOk()
+            ->assertSee('088/UN19.5.1.1.10/KP/2026');
+
+        // 2. Koreksi Cuti Tahunan via kolom Tgl Pengajuan -> otomatis sinkron ke kuota_cuti_pegawai
+        $this->actingAs($admin)
+            ->post(route('pengajuan-cuti.rekap-kuota.koreksi-jenis'), [
+                'pegawai_id'      => $pns->id,
+                'tahun'           => 2026,
+                'jenis_cuti'      => 'Cuti Tahunan',
+                'tanggal_mulai'   => '2026-09-01',
+                'tanggal_selesai' => '2026-09-03',
+                'jumlah_hari'     => 3,
+                'alasan'          => 'Keperluan keluarga',
+            ])
+            ->assertSessionHas('success');
+
+        $this->assertDatabaseHas('kuota_cuti_pegawai', [
+            'pegawai_id'     => $pns->id,
+            'tahun'          => 2026,
+            'kuota_terpakai' => 3,
+            'sisa_kuota'     => 9,
+        ]);
+
+        // 3. Isi jumlah_hari = 0 pada Cuti Sakit -> menghapus/mengosongkan kembali
+        $this->actingAs($admin)
+            ->post(route('pengajuan-cuti.rekap-kuota.koreksi-jenis'), [
+                'pegawai_id'      => $pns->id,
+                'tahun'           => 2026,
+                'jenis_cuti'      => 'Cuti Sakit',
+                'tanggal_mulai'   => '2026-08-10',
+                'tanggal_selesai' => '2026-08-14',
+                'jumlah_hari'     => 0,
+            ])
+            ->assertSessionHas('success');
+        $this->assertNull($pns->fresh()->getCutiRekapBkn(2026)['cuti_sakit']);
+
+        // 4. Guard Regulasi PPPK: Cuti Besar / CAP / CLTN ditolak untuk PPPK
+        $this->actingAs($admin)
+            ->post(route('pengajuan-cuti.rekap-kuota.koreksi-jenis'), [
+                'pegawai_id'      => $pppk->id,
+                'tahun'           => 2026,
+                'jenis_cuti'      => 'Cuti Besar',
+                'tanggal_mulai'   => '2026-06-01',
+                'tanggal_selesai' => '2026-08-30',
+                'jumlah_hari'     => 90,
+            ])
+            ->assertSessionHasErrors('jenis_cuti');
+
+        // 5. Guard RBAC: Pimpinan ditolak (403) pada endpoint koreksi-jenis
+        $this->actingAs($pimpinan)
+            ->post(route('pengajuan-cuti.rekap-kuota.koreksi-jenis'), [
+                'pegawai_id'      => $pns->id,
+                'tahun'           => 2026,
+                'jenis_cuti'      => 'Cuti Sakit',
+                'tanggal_mulai'   => '2026-08-10',
+                'tanggal_selesai' => '2026-08-11',
+                'jumlah_hari'     => 2,
+            ])
+            ->assertForbidden();
+    }
 }

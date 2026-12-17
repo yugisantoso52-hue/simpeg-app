@@ -888,6 +888,154 @@ class PengajuanCutiController extends Controller
     }
 
     /**
+     * Koreksi / Input Realisasi Jenis Cuti (Cuti Besar, Sakit, Melahirkan, CAP, CLTN) & Tanggal Pengajuan
+     * Tersimpan langsung ke tabel `pengajuan_cuti` agar otomatis tersinkron ke Buku Cuti, Monitoring Pimpinan,
+     * E-Cuti Index, Arsip Persuratan, dan Cache Dashboard.
+     */
+    public function koreksiJenisCutiAdmin(Request $request)
+    {
+        $user = $request->user();
+        if (!$user || !$user->hasRole('admin')) {
+            abort(403, 'Hanya Administrator Kepegawaian yang berwenang melakukan koreksi realisasi cuti.');
+        }
+
+        $validated = $request->validate([
+            'pegawai_id'      => 'required|exists:pegawai,id',
+            'tahun'           => 'required|integer|min:2020|max:2035',
+            'pengajuan_id'    => 'nullable|integer|exists:pengajuan_cuti,id',
+            'jenis_cuti'      => 'required|in:Cuti Tahunan,Cuti Besar,Cuti Sakit,Cuti Melahirkan,Cuti Alasan Penting,Cuti di Luar Tanggungan Negara,Cuti Bersama',
+            'tanggal_mulai'   => 'required|date',
+            'tanggal_selesai' => 'required|date|after_or_equal:tanggal_mulai',
+            'jumlah_hari'     => 'required|integer|min:0|max:1095',
+            'nomor_surat'     => 'nullable|string|max:100',
+            'alasan'          => 'nullable|string|max:500',
+        ], [
+            'tanggal_selesai.after_or_equal' => 'Tanggal selesai tidak boleh sebelum tanggal mulai.',
+            'jumlah_hari.min'                => 'Jumlah hari minimal 0 (isi 0 untuk menghapus/mengosongkan koreksi).',
+        ]);
+
+        $pegawai = Pegawai::findOrFail((int) $validated['pegawai_id']);
+
+        // Validasi pemisahan hak PNS vs PPPK (Pasal 4 PerBKN No. 7/2022)
+        if ($pegawai->isPppk() && !$pegawai->isEntitledToLeaveType($validated['jenis_cuti'])) {
+            return redirect()->back()->withErrors([
+                'jenis_cuti' => "Pegawai PPPK tidak berhak atas {$validated['jenis_cuti']} (Pasal 4 PerBKN No. 7 Tahun 2022).",
+            ]);
+        }
+
+        $tahun = (int) $validated['tahun'];
+        $jenis = $validated['jenis_cuti'];
+        $jumlahHari = (int) $validated['jumlah_hari'];
+        $alasan = trim((string) ($validated['alasan'] ?? '')) ?: "Koreksi Rekapitulasi {$jenis} Tahun {$tahun} oleh Admin";
+        $nomorSurat = trim((string) ($validated['nomor_surat'] ?? '')) ?: null;
+
+        \Illuminate\Support\Facades\DB::transaction(function () use ($validated, $pegawai, $tahun, $jenis, $jumlahHari, $alasan, $nomorSurat, $user) {
+            // Cari record target (prioritas pengajuan_id jika mengedit transaksi spesifik, lalu cari berdasarkan pegawai + tahun + jenis)
+            $existing = null;
+            if (!empty($validated['pengajuan_id'])) {
+                $existing = PengajuanCuti::where('id', (int) $validated['pengajuan_id'])
+                    ->where('pegawai_id', $pegawai->id)
+                    ->first();
+            }
+            if (!$existing) {
+                $jenisMatch = in_array($jenis, ['Cuti Alasan Penting', 'Cuti Karena Alasan Penting'], true)
+                    ? ['Cuti Alasan Penting', 'Cuti Karena Alasan Penting']
+                    : [$jenis];
+
+                $existing = PengajuanCuti::where('pegawai_id', $pegawai->id)
+                    ->whereIn('jenis_cuti', $jenisMatch)
+                    ->whereIn('status', ['Disetujui', 'Selesai', 'disetujui', 'selesai'])
+                    ->where(function ($q) use ($tahun) {
+                        $q->whereYear('tanggal_mulai', $tahun)
+                          ->orWhereYear('tanggal_selesai', $tahun);
+                    })
+                    ->latest('id')
+                    ->first();
+            }
+
+            if ($jumlahHari === 0) {
+                if ($existing) {
+                    $deletedId = $existing->id;
+                    $existing->delete();
+
+                    \App\Services\ActivityLoggerService::log(
+                        activityType: 'DELETE',
+                        description: "Menghapus/mengosongkan koreksi {$jenis} tahun {$tahun} pegawai ID #{$pegawai->id} (PengajuanCuti #{$deletedId}).",
+                        subjectType: 'PengajuanCuti',
+                        subjectId: $deletedId,
+                        changes: ['pegawai_id' => $pegawai->id, 'jenis_cuti' => $jenis, 'tahun' => $tahun, 'jumlah_hari' => 0],
+                        user: $user
+                    );
+                }
+            } else {
+                $payload = [
+                    'pegawai_id'      => $pegawai->id,
+                    'jenis_cuti'      => $jenis,
+                    'tanggal_mulai'   => $validated['tanggal_mulai'],
+                    'tanggal_selesai' => $validated['tanggal_selesai'],
+                    'jumlah_hari'     => $jumlahHari,
+                    'alasan'          => $alasan,
+                    'status'          => 'Disetujui',
+                    'metode_ttd'      => $existing?->metode_ttd ?? 'manual',
+                    'status_arsip'    => $existing?->status_arsip ?? 'menunggu_scan_manual',
+                    'approved_by'     => $existing?->approved_by ?? $user->id,
+                    'approved_at'     => $existing?->approved_at ?? now(),
+                ];
+                if ($nomorSurat !== null) {
+                    $payload['nomor_surat'] = $nomorSurat;
+                }
+
+                if ($existing) {
+                    $existing->update($payload);
+                    $saved = $existing;
+                } else {
+                    $saved = PengajuanCuti::create($payload);
+                }
+
+                \App\Services\ActivityLoggerService::log(
+                    activityType: $existing ? 'UPDATE' : 'CREATE',
+                    description: "Koreksi rekap {$jenis} tahun {$tahun} pegawai ID #{$pegawai->id} ({$validated['tanggal_mulai']} s.d. {$validated['tanggal_selesai']}, {$jumlahHari} hari).",
+                    subjectType: 'PengajuanCuti',
+                    subjectId: $saved->id,
+                    changes: $payload,
+                    user: $user
+                );
+            }
+
+            // Jika jenisnya Cuti Tahunan, sinkronkan juga kuota_cuti_pegawai tahun tersebut agar SISA & 2026 (N) selalu konsisten
+            if ($jenis === 'Cuti Tahunan') {
+                $totalTahunan = (int) PengajuanCuti::where('pegawai_id', $pegawai->id)
+                    ->where('jenis_cuti', 'like', '%Tahunan%')
+                    ->whereIn('status', ['Disetujui', 'Selesai', 'disetujui', 'selesai'])
+                    ->where(function ($q) use ($tahun) {
+                        $q->whereYear('tanggal_mulai', $tahun)
+                          ->orWhereYear('tanggal_selesai', $tahun);
+                    })
+                    ->sum('jumlah_hari');
+
+                $kuotaRec = \App\Models\KuotaCutiPegawai::where('pegawai_id', $pegawai->id)->where('tahun', $tahun)->first();
+                $kuotaAwal = (int) ($kuotaRec?->kuota_awal ?? 12);
+                \App\Models\KuotaCutiPegawai::updateOrCreate(
+                    ['pegawai_id' => $pegawai->id, 'tahun' => $tahun],
+                    [
+                        'kuota_awal'          => $kuotaAwal,
+                        'kuota_terpakai'      => min($kuotaAwal, $totalTahunan),
+                        'sisa_kuota'          => max(0, $kuotaAwal - $totalTahunan),
+                        'catatan_penyesuaian' => $kuotaRec?->catatan_penyesuaian ?? "Sinkron otomatis koreksi rekap {$tahun}",
+                        'updated_by'          => $user->id,
+                    ]
+                );
+            }
+        });
+
+        $pesan = $jumlahHari === 0
+            ? "Data {$jenis} tahun {$tahun} untuk {$pegawai->nama} berhasil dikosongkan dan disinkronkan."
+            : "Koreksi {$jenis} tahun {$tahun} untuk {$pegawai->nama} ({$jumlahHari} hari) berhasil disimpan dan disinkronkan ke seluruh modul.";
+
+        return redirect()->back()->with('success', $pesan);
+    }
+
+    /**
      * Inisialisasi Massal (Bulk Seed) Kuota Awal Tahun Berjalan untuk Seluruh Pegawai ASN Aktif
      */
     public function bulkInitKuotaAdmin(Request $request)

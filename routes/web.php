@@ -303,6 +303,7 @@ Route::middleware(['auth', 'force.password.change'])->group(function () {
         Route::delete('/layanan-surat/{id}', [\App\Http\Controllers\LayananSuratController::class, 'destroy'])->name('layanan-surat.destroy');
         Route::post('/pengajuan-cuti/{id}/update-nomor', [PengajuanCutiController::class, 'updateNomorSurat'])->name('pengajuan-cuti.update-nomor');
         Route::post('/pengajuan-cuti/rekap-kuota/simpan', [PengajuanCutiController::class, 'simpanKuotaAdmin'])->name('pengajuan-cuti.rekap-kuota.simpan');
+        Route::post('/pengajuan-cuti/rekap-kuota/koreksi-jenis', [PengajuanCutiController::class, 'koreksiJenisCutiAdmin'])->name('pengajuan-cuti.rekap-kuota.koreksi-jenis');
         Route::post('/pengajuan-cuti/rekap-kuota/bulk-init', [PengajuanCutiController::class, 'bulkInitKuotaAdmin'])->name('pengajuan-cuti.rekap-kuota.bulk-init');
 
         // Manajemen Akun & Keamanan Pegawai (Khusus Admin)

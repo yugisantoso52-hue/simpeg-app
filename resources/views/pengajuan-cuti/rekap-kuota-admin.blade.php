@@ -140,6 +140,34 @@
             this.kuotaTerpakai = terpakai;
             this.catatan = cat || '';
             this.editModal = true;
+        },
+        jenisModal: false,
+        jPegawaiId: '',
+        jPegawaiNama: '',
+        jTahun: {{ $tahun }},
+        jJenisCuti: 'Cuti Sakit',
+        jPengajuanId: '',
+        jTglMulai: '{{ $tahun }}-01-01',
+        jTglSelesai: '{{ $tahun }}-01-01',
+        jJumlahHari: 1,
+        jNomorSurat: '',
+        jAlasan: '',
+        jIsPppk: false,
+        jAllowChangeJenis: false,
+        openJenisEdit(id, nama, thn, jenis, pengajuanId, tglMulai, tglSelesai, hari, nomor, alasan, isPppk, allowChangeJenis) {
+            this.jPegawaiId = id;
+            this.jPegawaiNama = nama;
+            this.jTahun = thn;
+            this.jJenisCuti = jenis;
+            this.jPengajuanId = pengajuanId || '';
+            this.jTglMulai = tglMulai;
+            this.jTglSelesai = tglSelesai;
+            this.jJumlahHari = hari;
+            this.jNomorSurat = nomor || '';
+            this.jAlasan = alasan || '';
+            this.jIsPppk = !!isPppk;
+            this.jAllowChangeJenis = !!allowChangeJenis;
+            this.jenisModal = true;
         }
     }">
         <div class="w-full max-w-[1920px] mx-auto px-3 sm:px-6 lg:px-8 space-y-6">
@@ -338,7 +366,8 @@
             </div>
         </div>
 
-        {{-- Modal Penyesuaian Saldo Kuota --}}
+        {{-- Modal Penyesuaian Saldo Kuota (Khusus Admin) --}}
+        @if($canEdit)
         <div x-show="editModal" x-cloak
              class="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/60 backdrop-blur-xs"
              @keydown.escape.window="editModal = false">
@@ -397,5 +426,110 @@
                 </form>
             </div>
         </div>
+
+        {{-- Modal Koreksi Jenis Cuti (Besar, Sakit, Melahirkan, CAP, CLTN) & Tanggal Pengajuan (Khusus Admin) --}}
+        <div x-show="jenisModal" x-cloak
+             class="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/60 backdrop-blur-xs"
+             @keydown.escape.window="jenisModal = false">
+            <div class="bg-white rounded-2xl shadow-xl max-w-md w-full p-6 text-left border border-slate-200"
+                 @click.away="jenisModal = false">
+                <div class="flex items-center justify-between pb-2 border-b border-slate-100 mb-3">
+                    <h3 class="text-sm font-bold text-slate-800 flex items-center gap-2">
+                        <span>✏️</span>
+                        <span x-text="jAllowChangeJenis ? 'Koreksi Tanggal Pengajuan / Transaksi Cuti' : ('Koreksi ' + jJenisCuti)"></span>
+                    </h3>
+                    <button type="button" @click="jenisModal = false" class="text-slate-400 hover:text-slate-600 text-lg font-bold">&times;</button>
+                </div>
+
+                <div class="p-3 rounded-lg bg-slate-50 border border-slate-200 mb-4 text-xs">
+                    <div class="text-slate-500 uppercase font-semibold">Pegawai</div>
+                    <div class="font-bold text-slate-900" x-text="jPegawaiNama"></div>
+                    <div class="text-slate-600 mt-0.5">
+                        Tahun Anggaran: <strong class="font-mono" x-text="jTahun"></strong>
+                        <span class="mx-1">•</span>
+                        Status: <strong x-text="jIsPppk ? 'PPPK' : 'PNS'"></strong>
+                    </div>
+                </div>
+
+                <form action="{{ route('pengajuan-cuti.rekap-kuota.koreksi-jenis') }}" method="POST" class="space-y-3 text-xs">
+                    @csrf
+                    <input type="hidden" name="pegawai_id" :value="jPegawaiId">
+                    <input type="hidden" name="tahun" :value="jTahun">
+                    <input type="hidden" name="pengajuan_id" :value="jPengajuanId">
+
+                    <div>
+                        <label class="block font-bold text-slate-700 mb-1">Jenis Cuti</label>
+                        <template x-if="jAllowChangeJenis">
+                            <select name="jenis_cuti" x-model="jJenisCuti" required
+                                    class="w-full rounded-lg border-slate-300 text-xs focus:ring-indigo-500 focus:border-indigo-500">
+                                <option value="Cuti Tahunan">Cuti Tahunan</option>
+                                <option value="Cuti Sakit">Cuti Sakit</option>
+                                <option value="Cuti Melahirkan">Cuti Melahirkan</option>
+                                <option value="Cuti Bersama">Cuti Bersama</option>
+                                <option value="Cuti Besar" :disabled="jIsPppk">Cuti Besar (Khusus PNS)</option>
+                                <option value="Cuti Alasan Penting" :disabled="jIsPppk">Cuti Alasan Penting / CAP (Khusus PNS)</option>
+                                <option value="Cuti di Luar Tanggungan Negara" :disabled="jIsPppk">CLTN (Khusus PNS)</option>
+                            </select>
+                        </template>
+                        <template x-if="!jAllowChangeJenis">
+                            <div>
+                                <input type="hidden" name="jenis_cuti" :value="jJenisCuti">
+                                <input type="text" :value="jJenisCuti" disabled
+                                       class="w-full rounded-lg border-slate-200 bg-slate-100 text-slate-700 font-bold text-xs cursor-not-allowed">
+                            </div>
+                        </template>
+                    </div>
+
+                    <div class="grid grid-cols-2 gap-3">
+                        <div>
+                            <label class="block font-bold text-slate-700 mb-1">Tanggal Mulai</label>
+                            <input type="date" name="tanggal_mulai" x-model="jTglMulai" required
+                                   class="w-full rounded-lg border-slate-300 text-xs focus:ring-indigo-500 focus:border-indigo-500">
+                        </div>
+                        <div>
+                            <label class="block font-bold text-slate-700 mb-1">Tanggal Selesai</label>
+                            <input type="date" name="tanggal_selesai" x-model="jTglSelesai" required
+                                   class="w-full rounded-lg border-slate-300 text-xs focus:ring-indigo-500 focus:border-indigo-500">
+                        </div>
+                    </div>
+
+                    <div class="grid grid-cols-2 gap-3">
+                        <div>
+                            <label class="block font-bold text-slate-700 mb-1">Jumlah Hari</label>
+                            <input type="number" name="jumlah_hari" x-model="jJumlahHari" required min="0" max="1095"
+                                   class="w-full rounded-lg border-slate-300 text-xs focus:ring-indigo-500 focus:border-indigo-500">
+                            <span class="text-[10px] text-slate-500 block mt-0.5">Isi <strong>0</strong> untuk menghapus/reset ke "-".</span>
+                        </div>
+                        <div>
+                            <label class="block font-bold text-slate-700 mb-1">Nomor Surat (Opsional)</label>
+                            <input type="text" name="nomor_surat" x-model="jNomorSurat" placeholder="Contoh: 045/UN19.../2026"
+                                   class="w-full rounded-lg border-slate-300 text-xs focus:ring-indigo-500 focus:border-indigo-500">
+                        </div>
+                    </div>
+
+                    <div>
+                        <label class="block font-bold text-slate-700 mb-1">Keterangan / Dasar Koreksi</label>
+                        <input type="text" name="alasan" x-model="jAlasan" placeholder="Contoh: Sesuai SK/Rekap Fisik Cuti 2026..."
+                               class="w-full rounded-lg border-slate-300 text-xs focus:ring-indigo-500 focus:border-indigo-500">
+                    </div>
+
+                    <div class="p-2.5 rounded-lg bg-indigo-50 border border-indigo-200 text-indigo-900 text-[11px]">
+                        🔄 Perubahan otomatis tersinkron ke <strong>Rekap Kuota</strong>, <strong>Buku Kendali Cuti</strong>, <strong>E-Cuti Monitoring</strong>, <strong>Monitoring Pimpinan</strong>, <strong>Arsip Persuratan</strong>, dan <strong>Dashboard</strong>.
+                    </div>
+
+                    <div class="flex items-center justify-end gap-2 pt-3 border-t border-slate-100">
+                        <button type="button" @click="jenisModal = false"
+                                class="px-3.5 py-1.5 font-semibold rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-700 transition">
+                            Batal
+                        </button>
+                        <button type="submit"
+                                class="px-4 py-1.5 font-bold rounded-lg bg-indigo-600 hover:bg-indigo-700 text-white shadow-xs transition">
+                            Simpan &amp; Sinkronkan
+                        </button>
+                    </div>
+                </form>
+            </div>
+        </div>
+        @endif
     </div>
 </x-app-layout>
