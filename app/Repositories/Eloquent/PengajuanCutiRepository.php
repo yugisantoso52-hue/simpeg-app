@@ -36,7 +36,11 @@ class PengajuanCutiRepository extends BaseRepository implements PengajuanCutiRep
                 });
             })
             ->when($jenis, function ($query) use ($jenis) {
-                $query->where('jenis_cuti', $jenis);
+                if (in_array($jenis, ['Cuti Alasan Penting', 'Cuti Karena Alasan Penting'], true)) {
+                    $query->whereIn('jenis_cuti', ['Cuti Alasan Penting', 'Cuti Karena Alasan Penting']);
+                } else {
+                    $query->where('jenis_cuti', $jenis);
+                }
             })
             ->when($status, function ($query) use ($status) {
                 if ($status === 'Menunggu Persetujuan') {

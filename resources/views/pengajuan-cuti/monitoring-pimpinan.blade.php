@@ -37,7 +37,7 @@
             {{-- INDIKATOR KUNCI --}}
             <x-enterprise.stat-grid :cols="4">
                 <x-enterprise.stat-card
-                    title="Total Pegawai Aktif"
+                    title="Total Pegawai ASN Aktif"
                     :value="$totalPegawaiAktif"
                     icon="users"
                     color="slate"

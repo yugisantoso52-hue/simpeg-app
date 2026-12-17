@@ -124,4 +124,64 @@ class RekapKuotaCutiGuardTest extends TestCase
             ])
             ->assertSessionHasErrors('kuota_awal');
     }
+
+    public function test_monitoring_pimpinan_cap_filter_regulasi_and_pppk_tdk_berlaku_label(): void
+    {
+        $admin = $this->makeAdmin();
+
+        $pns = Pegawai::create([
+            'nip'            => '198706222010121003',
+            'nama'           => 'Putra Mulia Uji',
+            'jenis_pegawai'  => 'PNS',
+            'status_asn'     => 'ASN',
+            'status_pegawai' => 'Aktif',
+        ]);
+        $pppk = Pegawai::create([
+            'nip'            => '199303242025212051',
+            'nama'           => 'Cia Novita Uji',
+            'jenis_pegawai'  => 'PPPK',
+            'status_asn'     => 'PPPK',
+            'status_pegawai' => 'Aktif',
+        ]);
+        Pegawai::create([
+            'nip'            => 'PHL-FKP-905',
+            'nama'           => 'Non ASN Uji',
+            'jenis_pegawai'  => 'PHL',
+            'status_asn'     => 'Non-ASN',
+            'status_pegawai' => 'Aktif',
+        ]);
+
+        \App\Models\PengajuanCuti::create([
+            'pegawai_id'      => $pns->id,
+            'jenis_cuti'      => 'Cuti Karena Alasan Penting',
+            'tanggal_mulai'   => '2026-12-15',
+            'tanggal_selesai' => '2026-12-20',
+            'jumlah_hari'     => 4,
+            'alasan'          => 'Keperluan keluarga mendesak',
+            'status'          => 'Disetujui',
+        ]);
+
+        // 1. Monitoring Pimpinan hanya menghitung ASN Aktif (2, bukan 3)
+        $this->actingAs($admin)
+            ->get(route('pengajuan-cuti.monitoring-pimpinan', ['tahun' => 2026]))
+            ->assertOk()
+            ->assertViewHas('totalPegawaiAktif', 2)
+            ->assertSee('Total Pegawai ASN Aktif');
+
+        // 2. Index E-Cuti: Filter 'Cuti Alasan Penting' tetap menangkap 'Cuti Karena Alasan Penting' + Regulasi UU 20/2023 + SOP 4 Tahap
+        $this->actingAs($admin)
+            ->get(route('pengajuan-cuti.index', ['jenis' => 'Cuti Alasan Penting']))
+            ->assertOk()
+            ->assertSee('Putra Mulia Uji')
+            ->assertSee('UU Nomor 20 Tahun 2023', false)
+            ->assertSee('Alur Verifikasi &amp; Persetujuan 4 Tahap', false);
+
+        // 3. Rekap Kuota: PPPK menampilkan 'Tdk Berlaku' (bukan 'N/A')
+        $this->actingAs($admin)
+            ->get(route('pengajuan-cuti.rekap-kuota', ['tahun' => 2026]))
+            ->assertOk()
+            ->assertSee('Cia Novita Uji')
+            ->assertSee('Tdk Berlaku')
+            ->assertDontSee('>N/A<', false);
+    }
 }

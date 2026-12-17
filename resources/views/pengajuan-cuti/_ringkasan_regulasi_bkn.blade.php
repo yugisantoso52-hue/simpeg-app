@@ -12,14 +12,14 @@
             <div>
                 <div class="flex flex-wrap items-center gap-2">
                     <span class="px-2.5 py-0.5 text-[11px] font-extrabold uppercase rounded-md bg-amber-400 text-slate-950 border border-amber-500/40 shadow-2xs">
-                        PERATURAN BKN NOMOR 7 TAHUN 2022
+                        UU 20/2023 • PERBKN 7/2021 (PNS) &amp; PERBKN 7/2022 (PPPK)
                     </span>
                     <h3 class="text-sm sm:text-base font-extrabold text-slate-900 tracking-tight">
                         Ringkasan Syarat, Ketentuan &amp; Pemisahan Hak Cuti ASN (PNS vs PPPK)
                     </h3>
                 </div>
                 <p class="text-xs sm:text-[13px] font-semibold text-slate-700 mt-1 leading-snug">
-                    Perbandingan jenis hak cuti, masa kerja, batas kuota, serta syarat bukti dukung bagi PNS dan PPPK
+                    Mengacu UU No. 20/2023 tentang ASN, PP No. 11/2017 jo. PP No. 17/2020 &amp; PerBKN No. 24/2017 jo. No. 7/2021 (PNS), serta PP No. 49/2018, PerBKN No. 7/2022 &amp; SE MenPANRB No. 14/2023 (PPPK)
                 </p>
             </div>
         </div>
@@ -41,7 +41,7 @@
                 <div class="flex items-center justify-between mb-1.5">
                     <span class="inline-flex items-center gap-1.5 text-xs font-extrabold uppercase tracking-wider text-blue-950">
                         <span class="w-2.5 h-2.5 rounded-full bg-blue-600"></span>
-                        1. Hak Cuti Pegawai Negeri Sipil (PNS)
+                        1. Hak Cuti PNS (PP 11/2017 jo. 17/2020 &amp; PerBKN 24/2017 jo. 7/2021)
                     </span>
                     <span class="text-[11px] font-extrabold px-2 py-0.5 rounded bg-blue-100 text-blue-900 border border-blue-300">
                         7 Jenis Cuti
@@ -56,7 +56,7 @@
                 <div class="flex items-center justify-between mb-1.5">
                     <span class="inline-flex items-center gap-1.5 text-xs font-extrabold uppercase tracking-wider text-amber-950">
                         <span class="w-2.5 h-2.5 rounded-full bg-amber-600"></span>
-                        2. Hak Cuti PPPK (Pasal 4 Peraturan BKN No. 7 Tahun 2022)
+                        2. Hak Cuti PPPK (PP 49/2018, PerBKN 7/2022 &amp; SE MenPANRB 14/2023)
                     </span>
                     <span class="text-[11px] font-extrabold px-2 py-0.5 rounded bg-amber-200 text-amber-950 border border-amber-400">
                         4 Jenis Cuti
@@ -75,7 +75,7 @@
                     <span class="text-xs font-extrabold uppercase tracking-wider text-slate-800">
                         📋 Matriks Lengkap Pemisahan Hak, Kuota &amp; Syarat Ketentuan Cuti (PNS vs PPPK)
                     </span>
-                    <span class="text-[11px] text-slate-700 font-semibold">Dasar Hukum: Peraturan BKN Nomor 7 Tahun 2022</span>
+                    <span class="text-[11px] text-slate-700 font-semibold">Dasar Hukum: UU No. 20/2023, PerBKN No. 24/2017 jo. 7/2021 (PNS) &amp; PerBKN No. 7/2022 (PPPK)</span>
                 </div>
                 <div class="overflow-x-auto">
                     <table class="w-full text-xs text-left text-slate-800 border-collapse">

@@ -54,7 +54,7 @@
         <h3>REKAPITULASI REALISASI & KUOTA CUTI PEGAWAI</h3>
         <h4>FAKULTAS KEPERAWATAN UNIVERSITAS RIAU — TAHUN ANGGARAN {{ $tahun }}</h4>
         <div style="font-size: 8pt; color: #444; margin-top: 2px;">
-            Dasar Hukum: Peraturan Badan Kepegawaian Negara Republik Indonesia Nomor 7 Tahun 2022 (Pemisahan Hak Cuti PNS &amp; PPPK)
+            Dasar Hukum: UU No. 20/2023 tentang ASN, PP No. 11/2017 jo. 17/2020 &amp; PerBKN No. 24/2017 jo. 7/2021 (PNS), serta PP No. 49/2018, PerBKN No. 7/2022 &amp; SE MenPANRB No. 14/2023 (PPPK)
             @if($unitKerja) | Unit Kerja: {{ $unitKerja->nama_unit }} @endif
             @if($jenisPegawai) | Kategori: {{ $jenisPegawai }} @endif
             @if(!empty($statusAsn)) | Status ASN: {{ $statusAsn }} @endif
@@ -103,16 +103,16 @@
                     <td class="text-center">{{ $rekap['n1'] ?? '-' }}</td>
                     <td class="text-center font-bold">{{ $rekap['n_terpakai'] ?? '-' }}</td>
                     <td class="text-center font-bold" style="background-color: #f0f9ff;">{{ $rekap['sisa'] }}</td>
-                    <td class="text-center" style="{{ $isPppkPdf ? 'color: #888; font-size: 7pt;' : '' }}">
-                        {{ $rekap['cuti_besar'] ?? ($isPppkPdf ? 'N/A' : '-') }}
+                    <td class="text-center" style="{{ $isPppkPdf ? 'color: #888; font-size: 6.5pt;' : '' }}">
+                        {{ $rekap['cuti_besar'] ?? ($isPppkPdf ? 'Tdk Berlaku' : '-') }}
                     </td>
                     <td class="text-center">{{ $rekap['cuti_sakit'] ?? '-' }}</td>
                     <td class="text-center font-bold">{{ $rekap['cuti_melahirkan'] ? $rekap['cuti_melahirkan'] . ' Bln' : '-' }}</td>
-                    <td class="text-center" style="{{ $isPppkPdf ? 'color: #888; font-size: 7pt;' : '' }}">
-                        {{ $rekap['cuti_cap'] ?? ($isPppkPdf ? 'N/A' : '-') }}
+                    <td class="text-center" style="{{ $isPppkPdf ? 'color: #888; font-size: 6.5pt;' : '' }}">
+                        {{ $rekap['cuti_cap'] ?? ($isPppkPdf ? 'Tdk Berlaku' : '-') }}
                     </td>
-                    <td class="text-center" style="{{ $isPppkPdf ? 'color: #888; font-size: 7pt;' : '' }}">
-                        {{ $rekap['cuti_cltn'] ?? ($isPppkPdf ? 'N/A' : '-') }}
+                    <td class="text-center" style="{{ $isPppkPdf ? 'color: #888; font-size: 6.5pt;' : '' }}">
+                        {{ $rekap['cuti_cltn'] ?? ($isPppkPdf ? 'Tdk Berlaku' : '-') }}
                     </td>
                     <td style="font-size: 7.5pt;">{{ $rekap['tgl_pengajuan'] }}</td>
                 </tr>
@@ -125,9 +125,9 @@
     </table>
 
     <div style="font-size: 7.5pt; color: #333; margin-top: 6px;">
-        <strong>Keterangan Pemisahan Hak Cuti (Peraturan BKN Nomor 7 Tahun 2022):</strong>
+        <strong>Keterangan Pemisahan Hak Cuti (UU No. 20/2023, PerBKN No. 24/2017 jo. 7/2021 &amp; PerBKN No. 7/2022):</strong>
         <strong>[PNS]</strong> Berhak atas 7 jenis cuti (Tahunan, Besar, Sakit, Melahirkan, CAP, CLTN, Bersama). |
-        <strong>[PPPK]</strong> Berdasarkan Pasal 4 Perbkn No. 7 Tahun 2022 hanya berhak atas 4 jenis cuti (Tahunan, Sakit, Melahirkan, Bersama); kolom bertanda <strong>N/A</strong> tidak berlaku bagi PPPK (alasan penting bagi PPPK mengikuti ketentuan Cuti Tahunan Pasal 9 maks. 6 hari kerja).
+        <strong>[PPPK]</strong> Berdasarkan Pasal 4 PerBKN No. 7 Tahun 2022 &amp; SE MenPANRB No. 14/2023 hanya berhak atas 4 jenis cuti (Tahunan, Sakit, Melahirkan, Bersama); kolom bertanda <strong>Tdk Berlaku</strong> tidak berlaku bagi PPPK (alasan penting bagi PPPK mengikuti ketentuan Cuti Tahunan Pasal 9 maks. 6 hari kerja).
     </div>
 
     @php

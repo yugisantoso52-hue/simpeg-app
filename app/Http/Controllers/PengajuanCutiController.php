@@ -975,8 +975,8 @@ class PengajuanCutiController extends Controller
 
         $tahun = (int) $request->input('tahun', now()->year);
 
-        // Statistik Utama (Sinkron penuh dengan Rekap Kuota Cuti)
-        $totalPegawaiAktif = Pegawai::where('status_pegawai', 'Aktif')->count();
+        // Statistik Utama (Sinkron penuh dengan Rekap Kuota Cuti — khusus ASN Aktif)
+        $totalPegawaiAktif = Pegawai::where('status_pegawai', 'Aktif')->hanyaAsn()->count();
         $yearFilter = function ($q) use ($tahun) {
             $q->whereYear('tanggal_mulai', $tahun)
               ->orWhereYear('tanggal_selesai', $tahun);

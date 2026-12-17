@@ -6,7 +6,7 @@
                     <span>📊</span> Rekapitulasi Kuota Cuti Pegawai (N, N-1, N-2)
                 </h2>
                 <p class="text-sm text-gray-500 mt-1">
-                    Pengelolaan Saldo & Monitoring Kuota Cuti Sesuai Peraturan BKN Nomor 7 Tahun 2022
+                    Pengelolaan Saldo &amp; Monitoring Kuota Cuti ASN — Mengacu UU No. 20/2023, PerBKN No. 24/2017 jo. 7/2021 (PNS) &amp; PerBKN No. 7/2022 (PPPK)
                 </p>
             </div>
 
@@ -183,7 +183,7 @@
                                 <th rowspan="2" class="py-3 px-3 border-r border-gray-200 min-w-[210px] bg-slate-100">Pegawai, NIP &amp; Status ASN</th>
                                 <th rowspan="2" class="py-3 px-3 border-r border-gray-200 min-w-[180px] bg-slate-100">Unit Kerja &amp; Jabatan</th>
                                 <th colspan="9" class="py-2 px-3 text-center bg-slate-200/90 border-b border-r border-gray-300 text-slate-900 tracking-wider">
-                                    JENIS CUTI (Peraturan BKN No. 7 Tahun 2022 — Pemisahan Hak PNS &amp; PPPK)
+                                    JENIS CUTI (UU No. 20/2023 • PerBKN 7/2021 [PNS] &amp; PerBKN 7/2022 [PPPK])
                                 </th>
                                 <th rowspan="2" class="py-3 px-3 text-center border-r border-gray-200 min-w-[160px] bg-slate-100">Tgl Pengajuan</th>
                                 <th rowspan="2" class="py-3 px-2 text-center w-24 bg-slate-100">Aksi</th>
@@ -281,7 +281,7 @@
                                         @if($rekap['cuti_besar'] !== null)
                                             <span class="font-semibold text-purple-700">{{ $rekap['cuti_besar'] }}</span>
                                         @elseif($isPppkRow)
-                                            <span class="text-[9px] font-semibold text-slate-400 bg-slate-100 px-1.5 py-0.5 rounded cursor-help" title="Tidak berlaku bagi PPPK sesuai Pasal 4 Peraturan BKN No. 7 Tahun 2022">N/A</span>
+                                            <span class="text-[9px] font-semibold text-slate-400 bg-slate-100 px-1.5 py-0.5 rounded cursor-help whitespace-nowrap" title="Tidak berlaku bagi PPPK sesuai Pasal 4 Peraturan BKN No. 7 Tahun 2022">Tdk Berlaku</span>
                                         @else
                                             <span class="text-slate-300">-</span>
                                         @endif
@@ -307,7 +307,7 @@
                                         @if($rekap['cuti_cap'] !== null)
                                             <span class="font-semibold text-cyan-700">{{ $rekap['cuti_cap'] }}</span>
                                         @elseif($isPppkRow)
-                                            <span class="text-[9px] font-semibold text-slate-400 bg-slate-100 px-1.5 py-0.5 rounded cursor-help" title="PPPK tidak memiliki CAP tersendiri; alasan penting mengikuti Cuti Tahunan Pasal 9 (maks. 6 hk)">N/A</span>
+                                            <span class="text-[9px] font-semibold text-slate-400 bg-slate-100 px-1.5 py-0.5 rounded cursor-help whitespace-nowrap" title="PPPK tidak memiliki CAP tersendiri; alasan penting mengikuti Cuti Tahunan Pasal 9 (maks. 6 hk)">Tdk Berlaku</span>
                                         @else
                                             <span class="text-slate-300">-</span>
                                         @endif
@@ -317,7 +317,7 @@
                                         @if($rekap['cuti_cltn'] !== null)
                                             <span class="font-semibold text-slate-700">{{ $rekap['cuti_cltn'] }}</span>
                                         @elseif($isPppkRow)
-                                            <span class="text-[9px] font-semibold text-slate-400 bg-slate-100 px-1.5 py-0.5 rounded cursor-help" title="Tidak berlaku bagi PPPK sesuai Pasal 4 Peraturan BKN No. 7 Tahun 2022">N/A</span>
+                                            <span class="text-[9px] font-semibold text-slate-400 bg-slate-100 px-1.5 py-0.5 rounded cursor-help whitespace-nowrap" title="Tidak berlaku bagi PPPK sesuai Pasal 4 Peraturan BKN No. 7 Tahun 2022">Tdk Berlaku</span>
                                         @else
                                             <span class="text-slate-300">-</span>
                                         @endif
@@ -361,8 +361,8 @@
                             <span>Hanya berhak Cuti Tahunan, Sakit, Melahirkan &amp; Bersama (Pasal 4 Perbkn No. 7 Tahun 2022)</span>
                         </span>
                         <span class="inline-flex items-center gap-1.5">
-                            <span class="text-[9px] font-semibold text-slate-400 bg-slate-200/70 px-1.5 py-0.5 rounded">N/A</span>
-                            <span>Jenis cuti tidak berlaku bagi skema PPPK</span>
+                            <span class="text-[9px] font-semibold text-slate-400 bg-slate-200/70 px-1.5 py-0.5 rounded">Tdk Berlaku</span>
+                            <span>Jenis cuti tidak berlaku bagi skema PPPK (Pasal 4 PerBKN No. 7/2022)</span>
                         </span>
                     </div>
                 </div>

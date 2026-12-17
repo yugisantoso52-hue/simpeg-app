@@ -6,7 +6,7 @@
                     <span>🏖️</span> {{ ($isPegawaiOnly || ($showMine ?? false)) ? 'Permohonan Cuti Saya' : 'E-Cuti Pegawai (Monitoring Seluruh Cuti)' }}
                 </h2>
                 <p class="text-sm text-gray-500 mt-1">
-                    Layanan Mandiri Pengajuan Cuti Online &amp; Verifikasi Persetujuan Pimpinan — Mengacu Peraturan BKN Nomor 7 Tahun 2022
+                    Layanan Mandiri Pengajuan Cuti Online &amp; Verifikasi Persetujuan Pimpinan — Mengacu UU No. 20/2023, PerBKN No. 24/2017 jo. 7/2021 (PNS) &amp; PerBKN No. 7/2022 (PPPK)
                 </p>
             </div>
 
@@ -35,17 +35,18 @@
                 {{-- Tombol SOP E-Cuti --}}
                 <x-sop-modal title="SOP Pengajuan & Pemisahan Hak Cuti ASN (PNS vs PPPK)" 
                              buttonLabel="SOP & Syarat Cuti" 
-                             badge="Peraturan BKN Nomor 7 Tahun 2022" 
+                             badge="UU 20/2023 • PerBKN 7/2021 (PNS) & 7/2022 (PPPK)" 
                              color="amber">
                     <div class="space-y-4">
                         <div class="p-3.5 rounded-2xl bg-amber-50 border border-amber-200">
                             <h4 class="font-bold text-amber-950 text-xs mb-1 flex items-center gap-1.5">
                                 <x-icon name="calendar-off" class="w-4 h-4 text-amber-700" />
-                                Pemisahan Hak Cuti PNS dan PPPK (Peraturan BKN Nomor 7 Tahun 2022)
+                                Dasar Hukum &amp; Pemisahan Hak Cuti PNS dan PPPK
                             </h4>
                             <p class="text-amber-900 text-[11px] leading-relaxed">
-                                • <strong>PNS (7 Jenis Cuti)</strong>: Cuti Tahunan (12 hk), Cuti Besar (3 bln, MK ≥ 5 thn), Cuti Sakit, Cuti Melahirkan (3 bln), Cuti Alasan Penting / CAP (maks 1 bln), CLTN (maks 3 thn), dan Cuti Bersama.<br>
-                                • <strong>PPPK (4 Jenis Cuti — Pasal 4 Perbkn No. 7/2022)</strong>: Hanya berhak atas <strong>Cuti Tahunan (12 hk), Cuti Sakit (maks 1 bln / kecelakaan kerja), Cuti Melahirkan (3 bln), dan Cuti Bersama</strong>. PPPK tidak memiliki Cuti Besar, CAP tersendiri, maupun CLTN. Keperluan mendesak keluarga inti sakit keras/meninggal atau pernikahan pertama bagi PPPK menggunakan <strong>Cuti Tahunan Pasal 9 (maks 6 hari kerja)</strong>.
+                                • <strong>Payung Hukum ASN</strong>: UU Nomor 20 Tahun 2023 tentang Aparatur Sipil Negara.<br>
+                                • <strong>PNS (7 Jenis Cuti — PP No. 11/2017 jo. PP No. 17/2020; PerBKN No. 24/2017 jo. No. 7/2021)</strong>: Cuti Tahunan (12 hk), Cuti Besar (3 bln, MK ≥ 5 thn), Cuti Sakit, Cuti Melahirkan (3 bln), Cuti Alasan Penting / CAP (maks 1 bln), CLTN (maks 3 thn), dan Cuti Bersama.<br>
+                                • <strong>PPPK (4 Jenis Cuti — PP No. 49/2018; Pasal 4 PerBKN No. 7/2022; SE MenPANRB No. 14/2023)</strong>: Hanya berhak atas <strong>Cuti Tahunan (12 hk), Cuti Sakit (maks 1 bln / kecelakaan kerja), Cuti Melahirkan (3 bln), dan Cuti Bersama</strong>. PPPK tidak memiliki Cuti Besar, CAP tersendiri, maupun CLTN. Keperluan mendesak keluarga inti sakit keras/meninggal atau pernikahan pertama bagi PPPK menggunakan <strong>Cuti Tahunan Pasal 9 (maks 6 hari kerja)</strong>.
                             </p>
                         </div>
 
@@ -73,16 +74,24 @@
                         <div>
                             <h4 class="font-bold text-slate-800 text-xs mb-2 uppercase tracking-wider flex items-center gap-1.5">
                                 <span class="w-5 h-5 rounded-full bg-emerald-600 text-white flex items-center justify-center text-[10px]">2</span>
-                                Alur Persetujuan Bertingkat (Hirarki Jabatan)
+                                Alur Verifikasi &amp; Persetujuan 4 Tahap (Elektronik &amp; Manual)
                             </h4>
                             <div class="space-y-2 ps-2 border-l-2 border-emerald-200">
                                 <div class="bg-slate-50 p-2.5 rounded-xl border border-slate-100">
-                                    <strong class="text-slate-800 block text-xs">Tahap 1: Pertimbangan Atasan Langsung</strong>
-                                    <span class="text-slate-600 text-[11px]">Atasan langsung (Ka Pokja/Kajur/Koorprodi/Kabag) memberikan pertimbangan menyetujui, mengubah, menangguhkan, atau menolak.</span>
+                                    <strong class="text-slate-800 block text-xs">Tahap 1: Admin Screening Berkas &amp; Penomoran Surat</strong>
+                                    <span class="text-slate-600 text-[11px]">Admin Kepegawaian memeriksa kelengkapan lampiran &amp; kuota cuti, menetapkan nomor surat dinas resmi, serta memilih metode pengesahan (<strong>TTE Elektronik</strong> atau <strong>TTD &amp; Paraf Manual/Basah</strong>).</span>
                                 </div>
                                 <div class="bg-slate-50 p-2.5 rounded-xl border border-slate-100">
-                                    <strong class="text-slate-800 block text-xs">Tahap 2: Keputusan Pejabat Yang Berwenang (PYBMC / Dekan)</strong>
-                                    <span class="text-slate-600 text-[11px]">Dekan / Pejabat berwenang menerbitkan Surat Keputusan Cuti resmi bertanda tangan elektronik QR Code.</span>
+                                    <strong class="text-slate-800 block text-xs">Tahap 2: Paraf Koordinasi Ka Pokja Keu-Kepeg</strong>
+                                    <span class="text-slate-600 text-[11px]">Ka Pokja Keuangan &amp; Kepegawaian memverifikasi tata naskah dan membubuhkan paraf koordinasi berjenjang.</span>
+                                </div>
+                                <div class="bg-slate-50 p-2.5 rounded-xl border border-slate-100">
+                                    <strong class="text-slate-800 block text-xs">Tahap 3: Pertimbangan Atasan Langsung (Bagian VI)</strong>
+                                    <span class="text-slate-600 text-[11px]">Atasan langsung (Kabag Umum / Kajur / Dekan sesuai hierarki) memberikan pertimbangan menyetujui, mengubah, menangguhkan, atau menolak.</span>
+                                </div>
+                                <div class="bg-slate-50 p-2.5 rounded-xl border border-slate-100">
+                                    <strong class="text-slate-800 block text-xs">Tahap 4: Keputusan Pejabat Yang Berwenang / PYBMC (Bagian VII) &amp; Arsip Final</strong>
+                                    <span class="text-slate-600 text-[11px]">PYBMC (Wadek II / Dekan) menetapkan keputusan final. Pada jalur <strong>Elektronik</strong> dokumen otomatis terarsip dengan QR Code TTE; pada jalur <strong>Manual (Basah)</strong> formulir dicetak, ditandatangani &amp; diparaf basah, lalu <strong>diunggah scan finalnya (maks. 10 MB)</strong> ke arsip privat terproteksi RBAC.</span>
                                 </div>
                             </div>
                         </div>
