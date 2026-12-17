@@ -106,23 +106,62 @@
             {{-- PANEL RINGKASAN SYARAT, KETENTUAN & PEMISAHAN HAK CUTI PNS vs PPPK --}}
             @include('pengajuan-cuti._ringkasan_regulasi_bkn', ['defaultOpen' => false])
 
-            {{-- FILTER & PENCARIAN --}}
-            <div class="bg-white rounded-xl shadow-xs border border-gray-200 p-4">
+            {{-- RINGKASAN STATISTIK INTERAKTIF GAYA DUK (KLIK KARTU UNTUK FILTER KATEGORI) --}}
+            <x-enterprise.stat-grid :cols="4">
+                <x-enterprise.stat-card
+                    title="DOSEN PNS"
+                    :value="$statistics['dosen_pns']"
+                    color="purple"
+                    icon="academic"
+                    :href="route('pengajuan-cuti.rekap-kuota', array_merge(request()->except(['filter', 'jenis_pegawai', 'status_asn', 'dosen_pns_page', 'dosen_pppk_page', 'tendik_pns_page', 'tendik_pppk_page']), ['filter' => $filter === 'dosen_pns' ? '' : 'dosen_pns']))"
+                    :active="$filter === 'dosen_pns'"
+                />
+
+                <x-enterprise.stat-card
+                    title="DOSEN PPPK"
+                    :value="$statistics['dosen_pppk']"
+                    color="purple"
+                    icon="academic"
+                    :href="route('pengajuan-cuti.rekap-kuota', array_merge(request()->except(['filter', 'jenis_pegawai', 'status_asn', 'dosen_pns_page', 'dosen_pppk_page', 'tendik_pns_page', 'tendik_pppk_page']), ['filter' => $filter === 'dosen_pppk' ? '' : 'dosen_pppk']))"
+                    :active="$filter === 'dosen_pppk'"
+                />
+
+                <x-enterprise.stat-card
+                    title="TENDIK PNS"
+                    :value="$statistics['tendik_pns']"
+                    color="green"
+                    icon="briefcase"
+                    :href="route('pengajuan-cuti.rekap-kuota', array_merge(request()->except(['filter', 'jenis_pegawai', 'status_asn', 'dosen_pns_page', 'dosen_pppk_page', 'tendik_pns_page', 'tendik_pppk_page']), ['filter' => $filter === 'tendik_pns' ? '' : 'tendik_pns']))"
+                    :active="$filter === 'tendik_pns'"
+                />
+
+                <x-enterprise.stat-card
+                    title="TENDIK PPPK"
+                    :value="$statistics['tendik_pppk']"
+                    color="amber"
+                    icon="user-group"
+                    :href="route('pengajuan-cuti.rekap-kuota', array_merge(request()->except(['filter', 'jenis_pegawai', 'status_asn', 'dosen_pns_page', 'dosen_pppk_page', 'tendik_pns_page', 'tendik_pppk_page']), ['filter' => $filter === 'tendik_pppk' ? '' : 'tendik_pppk']))"
+                    :active="$filter === 'tendik_pppk'"
+                />
+            </x-enterprise.stat-grid>
+
+            {{-- FILTER & PENCARIAN (GAYA DUK) --}}
+            <div class="bg-white rounded-xl shadow-xs border border-gray-200 p-4 space-y-3">
                 <form method="GET" action="{{ route('pengajuan-cuti.rekap-kuota') }}" class="grid grid-cols-1 md:grid-cols-12 gap-3 items-end">
                     <div class="md:col-span-3">
-                        <label class="block text-xs font-bold text-gray-700 mb-1">Cari Nama / NIP Pegawai</label>
-                        <input type="text" name="search" value="{{ $search }}" placeholder="Ketik nama atau NIP..."
+                        <label class="block text-xs font-bold text-gray-700 mb-1">Cari Nama / NIP / NIDN Pegawai</label>
+                        <input type="text" name="search" value="{{ $search }}" placeholder="Ketik nama, NIP, atau NIDN..."
                                class="w-full rounded-lg border-gray-300 text-xs focus:ring-emerald-500 focus:border-emerald-500">
                     </div>
-                    <div class="md:col-span-1">
-                        <label class="block text-xs font-bold text-gray-700 mb-1">Tahun (N)</label>
+                    <div class="md:col-span-2">
+                        <label class="block text-xs font-bold text-gray-700 mb-1">Tahun Anggaran (N)</label>
                         <select name="tahun" class="w-full rounded-lg border-gray-300 text-xs focus:ring-emerald-500 focus:border-emerald-500">
                             @for($y = now()->year + 1; $y >= 2024; $y--)
-                                <option value="{{ $y }}" @selected($tahun == $y)>{{ $y }}</option>
+                                <option value="{{ $y }}" @selected($tahun == $y)>Tahun {{ $y }}</option>
                             @endfor
                         </select>
                     </div>
-                    <div class="md:col-span-2">
+                    <div class="md:col-span-3">
                         <label class="block text-xs font-bold text-gray-700 mb-1">Unit Kerja</label>
                         <select name="unit_kerja_id" class="w-full rounded-lg border-gray-300 text-xs focus:ring-emerald-500 focus:border-emerald-500">
                             <option value="">Semua Unit Kerja</option>
@@ -132,225 +171,92 @@
                         </select>
                     </div>
                     <div class="md:col-span-2">
-                        <label class="block text-xs font-bold text-gray-700 mb-1">Jenis Pegawai</label>
-                        <select name="jenis_pegawai" class="w-full rounded-lg border-gray-300 text-xs focus:ring-emerald-500 focus:border-emerald-500">
-                            <option value="">Semua Kategori</option>
-                            <option value="Dosen" @selected($jenisPegawai === 'Dosen')>Dosen</option>
-                            <option value="Tendik" @selected($jenisPegawai === 'Tendik')>Tenaga Kependidikan</option>
-                        </select>
-                    </div>
-                    <div class="md:col-span-2">
-                        <label class="block text-xs font-bold text-gray-700 mb-1">Skema Hak Cuti (ASN)</label>
-                        <select name="status_asn" class="w-full rounded-lg border-gray-300 text-xs focus:ring-emerald-500 focus:border-emerald-500">
-                            <option value="">Semua (PNS &amp; PPPK)</option>
-                            <option value="PNS" @selected(($statusAsn ?? '') === 'PNS')>PNS (7 Hak Cuti)</option>
-                            <option value="PPPK" @selected(($statusAsn ?? '') === 'PPPK')>PPPK (4 Hak Cuti - Perbkn 7/2022)</option>
+                        <label class="block text-xs font-bold text-gray-700 mb-1">Kelompok ASN (DUK)</label>
+                        <select name="filter" class="w-full rounded-lg border-gray-300 text-xs focus:ring-emerald-500 focus:border-emerald-500">
+                            <option value="">Semua Kelompok ({{ $statistics['total_asn'] }})</option>
+                            <option value="dosen_pns" @selected($filter === 'dosen_pns')>I. Dosen PNS ({{ $statistics['dosen_pns'] }})</option>
+                            <option value="dosen_pppk" @selected($filter === 'dosen_pppk')>II. Dosen PPPK ({{ $statistics['dosen_pppk'] }})</option>
+                            <option value="tendik_pns" @selected($filter === 'tendik_pns')>III. Tendik PNS ({{ $statistics['tendik_pns'] }})</option>
+                            <option value="tendik_pppk" @selected($filter === 'tendik_pppk')>IV. Tendik PPPK ({{ $statistics['tendik_pppk'] }})</option>
                         </select>
                     </div>
                     <div class="md:col-span-2 flex gap-2">
-                        <button type="submit" class="flex-1 bg-slate-800 hover:bg-slate-900 text-white rounded-lg text-xs font-semibold py-2 transition">
-                            Terapkan Filter
+                        <button type="submit" class="flex-1 bg-blue-600 hover:bg-blue-700 text-white rounded-lg text-xs font-semibold py-2 transition shadow-xs">
+                            Cari / Filter
                         </button>
-                        @if(request()->hasAny(['search', 'unit_kerja_id', 'jenis_pegawai', 'status_asn']) || $tahun != now()->year)
-                            <a href="{{ route('pengajuan-cuti.rekap-kuota') }}" class="px-3 py-2 bg-gray-100 hover:bg-gray-200 text-gray-600 rounded-lg text-xs transition">
+                        @if(request()->hasAny(['search', 'unit_kerja_id', 'filter', 'jenis_pegawai', 'status_asn']) || $tahun != now()->year)
+                            <a href="{{ route('pengajuan-cuti.rekap-kuota') }}" class="px-3 py-2 bg-slate-200 hover:bg-slate-300 text-slate-700 font-semibold rounded-lg text-xs transition">
                                 Reset
                             </a>
                         @endif
                     </div>
                 </form>
+
+                {{-- Indikator Filter Aktif (Gaya DUK) --}}
+                @if($filter)
+                    <div class="flex items-center justify-between bg-blue-50 border border-blue-200 px-4 py-2 rounded-lg text-xs text-blue-800 font-medium">
+                        <div>
+                            Menampilkan Rekapitulasi Kuota Cuti untuk kategori: <strong>{{ strtoupper(str_replace('_', ' ', $filter)) }}</strong>
+                        </div>
+                        <a href="{{ route('pengajuan-cuti.rekap-kuota', request()->except(['filter', 'jenis_pegawai', 'status_asn'])) }}" class="text-blue-600 underline font-bold hover:text-blue-800">
+                            Tampilkan Semua Kategori
+                        </a>
+                    </div>
+                @endif
             </div>
 
-            {{-- TABEL REKAPITULASI RESMI SESUAI PERATURAN BKN NOMOR 7 TAHUN 2022 (MODEL 10 BARIS PER HALAMAN) --}}
-            <div class="bg-white rounded-xl shadow-xs border border-gray-200 overflow-hidden">
-                <div class="px-4 py-2.5 bg-slate-50 border-b border-gray-200 flex flex-wrap items-center justify-between gap-2 text-xs">
-                    <div class="font-bold text-slate-800 flex items-center gap-2">
-                        <span>📋</span>
-                        <span>Daftar Rekapitulasi Kuota &amp; Realisasi Cuti Pegawai (Tahun {{ $tahun }})</span>
-                        <span class="px-2 py-0.5 rounded-full bg-slate-200 text-slate-800 text-[11px] font-extrabold">
-                            {{ $pegawaiList->total() }} Pegawai
-                        </span>
-                    </div>
-                    <span class="text-[11px] text-slate-500">
-                        Menampilkan 10 baris per halaman
-                    </span>
-                </div>
+            {{-- TABEL TERKELOMPOK GAYA DUK (I. DOSEN PNS, II. DOSEN PPPK, III. TENDIK PNS, IV. TENDIK PPPK) --}}
+            <div class="space-y-6">
+                @if(!$filter || $filter === 'dosen_pns')
+                    @include('pengajuan-cuti._rekap_kuota_table', [
+                        'items'           => $dosenPnsList,
+                        'tahun'           => $tahun,
+                        'sectionTitle'    => 'I. REKAPITULASI KUOTA CUTI DOSEN PNS',
+                        'sectionSubtitle' => 'Tenaga Pendidik PNS (7 Hak Cuti — PerBKN 24/2017 jo. 7/2021)',
+                        'icon'            => '👨‍🏫',
+                        'accent'          => 'blue',
+                        'emptyText'       => 'Tidak ada data Dosen PNS yang sesuai filter.',
+                    ])
+                @endif
 
-                <div class="overflow-x-auto">
-                    <table class="w-full text-xs text-left text-gray-700 border-collapse">
-                        <thead class="text-[11px] uppercase bg-slate-100 text-slate-800 font-bold border-b border-gray-300">
-                            <tr>
-                                <th rowspan="2" class="py-3 px-2 text-center w-10 border-r border-gray-200 bg-slate-100">No</th>
-                                <th rowspan="2" class="py-3 px-3 border-r border-gray-200 min-w-[210px] bg-slate-100">Pegawai, NIP &amp; Status ASN</th>
-                                <th rowspan="2" class="py-3 px-3 border-r border-gray-200 min-w-[180px] bg-slate-100">Unit Kerja &amp; Jabatan</th>
-                                <th colspan="9" class="py-2 px-3 text-center bg-slate-200/90 border-b border-r border-gray-300 text-slate-900 tracking-wider">
-                                    JENIS CUTI (UU No. 20/2023 • PerBKN 7/2021 [PNS] &amp; PerBKN 7/2022 [PPPK])
-                                </th>
-                                <th rowspan="2" class="py-3 px-3 text-center border-r border-gray-200 min-w-[160px] bg-slate-100">Tgl Pengajuan</th>
-                                <th rowspan="2" class="py-3 px-2 text-center w-24 bg-slate-100">Aksi</th>
-                            </tr>
-                            <tr class="bg-slate-50 text-[10px] text-slate-700 border-b border-gray-200">
-                                <th class="py-2 px-2 text-center border-r border-gray-200 bg-red-50 text-red-900" title="Sisa Cuti Tahun {{ $tahun - 2 }}">{{ $tahun - 2 }} (N-2) <span class="block text-[8px] font-normal text-red-700">(Sisa)</span></th>
-                                <th class="py-2 px-2 text-center border-r border-gray-200 bg-amber-50 text-amber-900" title="Sisa Cuti Tahun {{ $tahun - 1 }}">{{ $tahun - 1 }} (N-1) <span class="block text-[8px] font-normal text-amber-700">(Sisa)</span></th>
-                                <th class="py-2 px-2 text-center border-r border-gray-200 bg-emerald-50 text-emerald-900 font-bold" title="Cuti Tahunan Terpakai Tahun {{ $tahun }}">{{ $tahun }} (N) <span class="block text-[8px] font-normal text-emerald-700">(Terpakai)</span></th>
-                                <th class="py-2 px-2 text-center border-r border-gray-200 bg-teal-100 text-teal-950 font-black">Sisa</th>
-                                <th class="py-2 px-2 text-center border-r border-gray-200 bg-slate-50" title="Khusus PNS (Masa Kerja ≥ 5 Tahun)">Cuti Besar <span class="block text-[8px] font-normal text-blue-700">(PNS)</span></th>
-                                <th class="py-2 px-2 text-center border-r border-gray-200 bg-slate-50">Cuti Sakit</th>
-                                <th class="py-2 px-2 text-center border-r border-gray-200 bg-slate-50">Cuti Melahirkan</th>
-                                <th class="py-2 px-2 text-center border-r border-gray-200 bg-slate-50" title="Khusus PNS (PPPK menggunakan Cuti Tahunan Pasal 9)">CAP <span class="block text-[8px] font-normal text-blue-700">(PNS)</span></th>
-                                <th class="py-2 px-2 text-center border-r border-gray-200 bg-slate-50" title="Khusus PNS (Masa Kerja ≥ 5 Tahun)">CLTN <span class="block text-[8px] font-normal text-blue-700">(PNS)</span></th>
-                            </tr>
-                        </thead>
-                        <tbody class="divide-y divide-gray-100">
-                            @forelse($pegawaiList as $p)
-                                @php
-                                    $rekap = $p->getCutiRekapBkn($tahun);
-                                    $isPppkRow = $rekap['is_pppk'];
+                @if((!$filter && $statistics['dosen_pppk'] > 0) || $filter === 'dosen_pppk')
+                    @include('pengajuan-cuti._rekap_kuota_table', [
+                        'items'           => $dosenPppkList,
+                        'tahun'           => $tahun,
+                        'sectionTitle'    => 'II. REKAPITULASI KUOTA CUTI DOSEN PPPK',
+                        'sectionSubtitle' => 'Tenaga Pendidik PPPK (4 Hak Cuti — PerBKN 7/2022)',
+                        'icon'            => '🎓',
+                        'accent'          => 'purple',
+                        'emptyText'       => 'Tidak ada data Dosen PPPK yang sesuai filter.',
+                    ])
+                @endif
 
-                                    $recN  = $p->kuotaCuti->firstWhere('tahun', $tahun);
-                                    $recN1 = $p->kuotaCuti->firstWhere('tahun', $tahun - 1);
-                                    $recN2 = $p->kuotaCuti->firstWhere('tahun', $tahun - 2);
-                                @endphp
-                                <tr class="hover:bg-slate-50/80 transition">
-                                    {{-- No --}}
-                                    <td class="py-2.5 px-2 text-center font-mono text-gray-400 border-r border-gray-100">
-                                        {{ ($pegawaiList->currentPage() - 1) * $pegawaiList->perPage() + $loop->iteration }}
-                                    </td>
-                                    {{-- Nama, NIP & Badge Status ASN --}}
-                                    <td class="py-2.5 px-3 border-r border-gray-100">
-                                        <div class="flex items-center justify-between gap-1.5">
-                                            <span class="font-bold text-gray-900 leading-tight">{{ $p->nama_lengkap ?? $p->nama }}</span>
-                                            <span class="shrink-0 px-1.5 py-0.5 rounded text-[9px] font-extrabold uppercase {{ $isPppkRow ? 'bg-amber-100 text-amber-900 border border-amber-300' : 'bg-blue-100 text-blue-800 border border-blue-200' }}"
-                                                  title="{{ $rekap['regulasi_acuan'] }}">
-                                                {{ $rekap['status_asn_cuti'] }}
-                                            </span>
-                                        </div>
-                                        <div class="text-[10px] text-gray-500 font-mono mt-0.5">NIP. {{ $p->nip ?? '-' }}</div>
-                                    </td>
-                                    {{-- Unit Kerja & Jabatan --}}
-                                    <td class="py-2.5 px-3 border-r border-gray-100">
-                                        <div class="text-gray-900 font-medium leading-tight">{{ $p->unit_kerja_tampil }}</div>
-                                        <div class="text-[10px] text-gray-500 mt-0.5">{{ $p->jabatan_tampil }}</div>
-                                    </td>
-                                    {{-- N-2 --}}
-                                    <td class="py-2.5 px-2 text-center border-r border-gray-100 font-mono">
-                                        <div class="flex items-center justify-center gap-1">
-                                            @if($rekap['n2'] !== null)
-                                                <span class="font-bold text-slate-800">{{ $rekap['n2'] }}</span>
-                                            @else
-                                                <span class="text-slate-300">-</span>
-                                            @endif
-                                            <button type="button" title="Koreksi Kuota N-2"
-                                                    @click="openEdit({{ $p->id }}, {{ \Illuminate\Support\Js::from($p->nama_lengkap ?? $p->nama) }}, {{ $tahun - 2 }}, {{ $recN2?->kuota_awal ?? 12 }}, {{ $recN2?->kuota_terpakai ?? 0 }}, {{ \Illuminate\Support\Js::from($recN2?->catatan_penyesuaian ?? '') }})"
-                                                    class="text-[9px] text-gray-300 hover:text-blue-600">✏️</button>
-                                        </div>
-                                    </td>
-                                    {{-- N-1 --}}
-                                    <td class="py-2.5 px-2 text-center border-r border-gray-100 font-mono">
-                                        <div class="flex items-center justify-center gap-1">
-                                            @if($rekap['n1'] !== null)
-                                                <span class="font-bold text-amber-700">{{ $rekap['n1'] }}</span>
-                                            @else
-                                                <span class="text-slate-300">-</span>
-                                            @endif
-                                            <button type="button" title="Koreksi Kuota N-1"
-                                                    @click="openEdit({{ $p->id }}, {{ \Illuminate\Support\Js::from($p->nama_lengkap ?? $p->nama) }}, {{ $tahun - 1 }}, {{ $recN1?->kuota_awal ?? 12 }}, {{ $recN1?->kuota_terpakai ?? 0 }}, {{ \Illuminate\Support\Js::from($recN1?->catatan_penyesuaian ?? '') }})"
-                                                    class="text-[9px] text-gray-300 hover:text-amber-600">✏️</button>
-                                        </div>
-                                    </td>
-                                    {{-- N (Terpakai) --}}
-                                    <td class="py-2.5 px-2 text-center border-r border-gray-100 font-mono">
-                                        <div class="flex items-center justify-center gap-1">
-                                            @if($rekap['n_terpakai'] !== null)
-                                                <span class="font-bold text-emerald-700">{{ $rekap['n_terpakai'] }}</span>
-                                            @else
-                                                <span class="text-slate-300">-</span>
-                                            @endif
-                                            <button type="button" title="Koreksi Kuota N"
-                                                    @click="openEdit({{ $p->id }}, {{ \Illuminate\Support\Js::from($p->nama_lengkap ?? $p->nama) }}, {{ $tahun }}, {{ $recN?->kuota_awal ?? 12 }}, {{ $recN?->kuota_terpakai ?? 0 }}, {{ \Illuminate\Support\Js::from($recN?->catatan_penyesuaian ?? '') }})"
-                                                    class="text-[9px] text-gray-300 hover:text-emerald-600">✏️</button>
-                                        </div>
-                                    </td>
-                                    {{-- Sisa N --}}
-                                    <td class="py-2.5 px-2 text-center border-r border-gray-100 font-mono font-bold bg-teal-50/20">
-                                        <span class="inline-flex items-center justify-center min-w-[24px] px-1.5 py-0.5 rounded text-xs font-bold {{ $rekap['sisa'] > 0 ? 'text-teal-800' : 'text-rose-600 font-black' }}">
-                                            {{ $rekap['sisa'] }}
-                                        </span>
-                                    </td>
-                                    {{-- Cuti Besar --}}
-                                    <td class="py-2.5 px-2 text-center border-r border-gray-100 font-mono {{ $isPppkRow ? 'bg-slate-50/80' : '' }}">
-                                        @if($rekap['cuti_besar'] !== null)
-                                            <span class="font-semibold text-purple-700">{{ $rekap['cuti_besar'] }}</span>
-                                        @elseif($isPppkRow)
-                                            <span class="text-[9px] font-semibold text-slate-400 bg-slate-100 px-1.5 py-0.5 rounded cursor-help whitespace-nowrap" title="Tidak berlaku bagi PPPK sesuai Pasal 4 Peraturan BKN No. 7 Tahun 2022">Tdk Berlaku</span>
-                                        @else
-                                            <span class="text-slate-300">-</span>
-                                        @endif
-                                    </td>
-                                    {{-- Cuti Sakit --}}
-                                    <td class="py-2.5 px-2 text-center border-r border-gray-100 font-mono">
-                                        @if($rekap['cuti_sakit'] !== null)
-                                            <span class="font-semibold text-rose-700">{{ $rekap['cuti_sakit'] }}</span>
-                                        @else
-                                            <span class="text-slate-300">-</span>
-                                        @endif
-                                    </td>
-                                    {{-- Cuti Melahirkan --}}
-                                    <td class="py-2.5 px-2 text-center border-r border-gray-100 font-mono">
-                                        @if($rekap['cuti_melahirkan'] !== null)
-                                            <span class="font-bold text-pink-700 bg-pink-50 px-2 py-0.5 rounded border border-pink-200">{{ $rekap['cuti_melahirkan'] }}</span>
-                                        @else
-                                            <span class="text-slate-300">-</span>
-                                        @endif
-                                    </td>
-                                    {{-- CAP --}}
-                                    <td class="py-2.5 px-2 text-center border-r border-gray-100 font-mono {{ $isPppkRow ? 'bg-slate-50/80' : '' }}">
-                                        @if($rekap['cuti_cap'] !== null)
-                                            <span class="font-semibold text-cyan-700">{{ $rekap['cuti_cap'] }}</span>
-                                        @elseif($isPppkRow)
-                                            <span class="text-[9px] font-semibold text-slate-400 bg-slate-100 px-1.5 py-0.5 rounded cursor-help whitespace-nowrap" title="PPPK tidak memiliki CAP tersendiri; alasan penting mengikuti Cuti Tahunan Pasal 9 (maks. 6 hk)">Tdk Berlaku</span>
-                                        @else
-                                            <span class="text-slate-300">-</span>
-                                        @endif
-                                    </td>
-                                    {{-- CLTN --}}
-                                    <td class="py-2.5 px-2 text-center border-r border-gray-100 font-mono {{ $isPppkRow ? 'bg-slate-50/80' : '' }}">
-                                        @if($rekap['cuti_cltn'] !== null)
-                                            <span class="font-semibold text-slate-700">{{ $rekap['cuti_cltn'] }}</span>
-                                        @elseif($isPppkRow)
-                                            <span class="text-[9px] font-semibold text-slate-400 bg-slate-100 px-1.5 py-0.5 rounded cursor-help whitespace-nowrap" title="Tidak berlaku bagi PPPK sesuai Pasal 4 Peraturan BKN No. 7 Tahun 2022">Tdk Berlaku</span>
-                                        @else
-                                            <span class="text-slate-300">-</span>
-                                        @endif
-                                    </td>
-                                    {{-- Tgl Pengajuan --}}
-                                    <td class="py-2.5 px-3 border-r border-gray-100 text-[11px] leading-tight">
-                                        @if($rekap['tgl_pengajuan'] !== '-')
-                                            <span class="font-medium text-slate-800">{{ $rekap['tgl_pengajuan'] }}</span>
-                                        @else
-                                            <span class="text-slate-300">-</span>
-                                        @endif
-                                    </td>
-                                    {{-- Aksi --}}
-                                    <td class="py-2.5 px-2 text-center">
-                                        <a href="{{ route('pengajuan-cuti.buku-cuti', ['pegawai_id' => $p->id, 'tahun' => $tahun]) }}"
-                                           class="inline-flex items-center gap-1 px-2.5 py-1 rounded bg-slate-100 hover:bg-slate-200 text-slate-700 font-semibold text-[11px] transition shadow-2xs" title="Lihat Buku Cuti Pegawai">
-                                            📖 Buku Cuti
-                                        </a>
-                                    </td>
-                                </tr>
-                            @empty
-                                <tr>
-                                    <td colspan="14" class="py-8 text-center text-gray-400 italic">
-                                        Tidak ada data pegawai yang sesuai dengan filter.
-                                    </td>
-                                </tr>
-                            @endforelse
-                        </tbody>
-                    </table>
-                </div>
+                @if(!$filter || $filter === 'tendik_pns')
+                    @include('pengajuan-cuti._rekap_kuota_table', [
+                        'items'           => $tendikPnsList,
+                        'tahun'           => $tahun,
+                        'sectionTitle'    => 'III. REKAPITULASI KUOTA CUTI TENDIK PNS',
+                        'sectionSubtitle' => 'Tenaga Kependidikan PNS (7 Hak Cuti — PerBKN 24/2017 jo. 7/2021)',
+                        'icon'            => '💼',
+                        'accent'          => 'emerald',
+                        'emptyText'       => 'Tidak ada data Tendik PNS yang sesuai filter.',
+                    ])
+                @endif
+
+                @if(!$filter || $filter === 'tendik_pppk')
+                    @include('pengajuan-cuti._rekap_kuota_table', [
+                        'items'           => $tendikPppkList,
+                        'tahun'           => $tahun,
+                        'sectionTitle'    => 'IV. REKAPITULASI KUOTA CUTI TENDIK PPPK',
+                        'sectionSubtitle' => 'Tenaga Kependidikan PPPK (4 Hak Cuti — PerBKN 7/2022)',
+                        'icon'            => '🏢',
+                        'accent'          => 'amber',
+                        'emptyText'       => 'Tidak ada data Tendik PPPK yang sesuai filter.',
+                    ])
+                @endif
 
                 {{-- Keterangan Legenda Pemisahan Hak Cuti PNS vs PPPK --}}
-                <div class="px-4 py-2.5 bg-slate-50 border-t border-gray-200 flex flex-wrap items-center justify-between gap-2 text-[11px] text-slate-600">
+                <div class="px-4 py-3 bg-white rounded-xl border border-gray-200 shadow-2xs flex flex-wrap items-center justify-between gap-2 text-[11px] text-slate-600">
                     <div class="flex flex-wrap items-center gap-4">
                         <span class="inline-flex items-center gap-1.5">
                             <span class="px-1.5 py-0.5 rounded text-[9px] font-extrabold bg-blue-100 text-blue-800 border border-blue-200">PNS</span>
@@ -358,7 +264,7 @@
                         </span>
                         <span class="inline-flex items-center gap-1.5">
                             <span class="px-1.5 py-0.5 rounded text-[9px] font-extrabold bg-amber-100 text-amber-900 border border-amber-300">PPPK</span>
-                            <span>Hanya berhak Cuti Tahunan, Sakit, Melahirkan &amp; Bersama (Pasal 4 Perbkn No. 7 Tahun 2022)</span>
+                            <span>Hanya berhak Cuti Tahunan, Sakit, Melahirkan &amp; Bersama (Pasal 4 PerBKN No. 7/2022)</span>
                         </span>
                         <span class="inline-flex items-center gap-1.5">
                             <span class="text-[9px] font-semibold text-slate-400 bg-slate-200/70 px-1.5 py-0.5 rounded">Tdk Berlaku</span>
@@ -366,12 +272,6 @@
                         </span>
                     </div>
                 </div>
-
-                @if($pegawaiList->total() > 0)
-                    <div class="p-4 border-t border-gray-100">
-                        {{ $pegawaiList->links() }}
-                    </div>
-                @endif
             </div>
         </div>
 

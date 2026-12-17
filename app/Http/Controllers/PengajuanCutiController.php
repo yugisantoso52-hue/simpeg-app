@@ -667,6 +667,7 @@ class PengajuanCutiController extends Controller
 
     /**
      * Rekapitulasi Kuota Cuti Tahunan (N, N-1, N-2) Khusus Admin Kepegawaian
+     * Dikelompokkan gaya DUK: Dosen PNS, Dosen PPPK, Tendik PNS, Tendik PPPK
      */
     public function rekapKuotaAdmin(Request $request)
     {
@@ -680,48 +681,77 @@ class PengajuanCutiController extends Controller
         $unitKerjaId = $request->filled('unit_kerja_id') ? (int) $request->input('unit_kerja_id') : null;
         $jenisPegawai = $request->input('jenis_pegawai');
         $statusAsn = $request->input('status_asn');
+        $filter = strtolower(trim((string) $request->input('filter', '')));
 
-        $query = Pegawai::with(['unitKerja', 'jabatan', 'kuotaCuti', 'pengajuanCuti'])
+        // Sinkronisasi filter kartu DUK dengan parameter lama (jenis_pegawai / status_asn) bila diisi
+        if ($filter === '' && ($jenisPegawai || $statusAsn)) {
+            if ($jenisPegawai === 'Dosen' && $statusAsn === 'PNS') $filter = 'dosen_pns';
+            elseif ($jenisPegawai === 'Dosen' && $statusAsn === 'PPPK') $filter = 'dosen_pppk';
+            elseif ($jenisPegawai === 'Tendik' && $statusAsn === 'PNS') $filter = 'tendik_pns';
+            elseif ($jenisPegawai === 'Tendik' && $statusAsn === 'PPPK') $filter = 'tendik_pppk';
+        }
+
+        $baseQuery = Pegawai::with(['unitKerja', 'jabatan', 'kuotaCuti', 'pengajuanCuti'])
             ->where('status_pegawai', 'Aktif')
             ->hanyaAsn();
 
         if ($search !== '') {
-            $query->where(function ($q) use ($search) {
+            $baseQuery->where(function ($q) use ($search) {
                 $q->where('nama', 'like', "%{$search}%")
-                  ->orWhere('nip', 'like', "%{$search}%");
+                  ->orWhere('nip', 'like', "%{$search}%")
+                  ->orWhere('nidn_nuptk', 'like', "%{$search}%");
             });
         }
 
         if ($unitKerjaId) {
-            $query->where('unit_kerja_id', $unitKerjaId);
+            $baseQuery->where('unit_kerja_id', $unitKerjaId);
         }
 
-        if ($jenisPegawai === 'Dosen') {
-            $query->dosen();
-        } elseif ($jenisPegawai === 'Tendik') {
-            $query->tendik();
-        }
+        $allAsn = $baseQuery->orderBy('nama')->get();
 
-        if ($statusAsn === 'PPPK') {
-            $query->where(function ($q) {
-                $q->where('status_asn', 'PPPK')
-                  ->orWhere('jenis_pegawai', 'like', '%PPPK%');
-            });
-        } elseif ($statusAsn === 'PNS') {
-            $query->where(function ($q) {
-                $q->where(function ($sq) {
-                    $sq->where('status_asn', '!=', 'PPPK')->orWhereNull('status_asn');
-                })->where(function ($sq) {
-                    $sq->where('jenis_pegawai', 'not like', '%PPPK%')->orWhereNull('jenis_pegawai');
-                });
-            });
-        }
+        // Pengelompokan 4 kategori ASN gaya DUK
+        $dosenPnsAll   = $allAsn->filter(fn($p) => $p->kategori_kepegawaian === 'Dosen' && !$p->isPppk())->values();
+        $dosenPppkAll  = $allAsn->filter(fn($p) => $p->kategori_kepegawaian === 'Dosen' && $p->isPppk())->values();
+        $tendikPnsAll  = $allAsn->filter(fn($p) => $p->kategori_kepegawaian !== 'Dosen' && !$p->isPppk())->values();
+        $tendikPppkAll = $allAsn->filter(fn($p) => $p->kategori_kepegawaian !== 'Dosen' && $p->isPppk())->values();
 
-        $perPage = (int) $request->input('per_page', 10);
-        $pegawaiList = $query->orderBy('nama')->paginate($perPage)->withQueryString();
+        $statistics = [
+            'total_asn'   => $allAsn->count(),
+            'dosen_pns'   => $dosenPnsAll->count(),
+            'dosen_pppk'  => $dosenPppkAll->count(),
+            'tendik_pns'  => $tendikPnsAll->count(),
+            'tendik_pppk' => $tendikPppkAll->count(),
+        ];
+
+        $perPage = max(5, min(50, (int) $request->input('per_page', 10)));
+        $paginateCollection = function ($items, string $pageName) use ($request, $perPage) {
+            $collection = collect($items)->values();
+            $currentPage = max(1, (int) $request->input($pageName, 1));
+            $paginator = new \Illuminate\Pagination\LengthAwarePaginator(
+                $collection->forPage($currentPage, $perPage)->values(),
+                $collection->count(),
+                $perPage,
+                $currentPage,
+                [
+                    'path'     => $request->url(),
+                    'pageName' => $pageName,
+                ]
+            );
+            return $paginator->appends($request->except($pageName));
+        };
+
+        $dosenPnsList   = $paginateCollection($dosenPnsAll, 'dosen_pns_page');
+        $dosenPppkList  = $paginateCollection($dosenPppkAll, 'dosen_pppk_page');
+        $tendikPnsList  = $paginateCollection($tendikPnsAll, 'tendik_pns_page');
+        $tendikPppkList = $paginateCollection($tendikPppkAll, 'tendik_pppk_page');
+
         $unitKerjaList = \App\Models\UnitKerja::orderBy('nama_unit')->get();
 
-        return view('pengajuan-cuti.rekap-kuota-admin', compact('pegawaiList', 'unitKerjaList', 'tahun', 'search', 'unitKerjaId', 'jenisPegawai', 'statusAsn'));
+        return view('pengajuan-cuti.rekap-kuota-admin', compact(
+            'dosenPnsList', 'dosenPppkList', 'tendikPnsList', 'tendikPppkList',
+            'statistics', 'unitKerjaList', 'tahun', 'search', 'unitKerjaId',
+            'jenisPegawai', 'statusAsn', 'filter'
+        ));
     }
 
     /**
@@ -838,44 +868,56 @@ class PengajuanCutiController extends Controller
         }
 
         $tahun = (int) $request->input('tahun', now()->year);
+        $search = trim((string) $request->input('search', ''));
         $unitKerjaId = $request->filled('unit_kerja_id') ? (int) $request->input('unit_kerja_id') : null;
         $jenisPegawai = $request->input('jenis_pegawai');
         $statusAsn = $request->input('status_asn');
+        $filter = strtolower(trim((string) $request->input('filter', '')));
+
+        if ($filter === '' && ($jenisPegawai || $statusAsn)) {
+            if ($jenisPegawai === 'Dosen' && $statusAsn === 'PNS') $filter = 'dosen_pns';
+            elseif ($jenisPegawai === 'Dosen' && $statusAsn === 'PPPK') $filter = 'dosen_pppk';
+            elseif ($jenisPegawai === 'Tendik' && $statusAsn === 'PNS') $filter = 'tendik_pns';
+            elseif ($jenisPegawai === 'Tendik' && $statusAsn === 'PPPK') $filter = 'tendik_pppk';
+        }
 
         $query = Pegawai::with(['unitKerja', 'jabatan', 'kuotaCuti', 'pengajuanCuti'])
             ->where('status_pegawai', 'Aktif')
             ->hanyaAsn();
 
+        if ($search !== '') {
+            $query->where(function ($q) use ($search) {
+                $q->where('nama', 'like', "%{$search}%")
+                  ->orWhere('nip', 'like', "%{$search}%")
+                  ->orWhere('nidn_nuptk', 'like', "%{$search}%");
+            });
+        }
+
         if ($unitKerjaId) {
             $query->where('unit_kerja_id', $unitKerjaId);
         }
 
-        if ($jenisPegawai === 'Dosen') {
-            $query->dosen();
-        } elseif ($jenisPegawai === 'Tendik') {
-            $query->tendik();
+        $allAsn = $query->orderBy('nama')->get();
+
+        $groups = [
+            'dosen_pns'   => ['label' => 'I. DOSEN PNS', 'items' => $allAsn->filter(fn($p) => $p->kategori_kepegawaian === 'Dosen' && !$p->isPppk())->values()],
+            'dosen_pppk'  => ['label' => 'II. DOSEN PPPK', 'items' => $allAsn->filter(fn($p) => $p->kategori_kepegawaian === 'Dosen' && $p->isPppk())->values()],
+            'tendik_pns'  => ['label' => 'III. TENAGA KEPENDIDIKAN (TENDIK) PNS', 'items' => $allAsn->filter(fn($p) => $p->kategori_kepegawaian !== 'Dosen' && !$p->isPppk())->values()],
+            'tendik_pppk' => ['label' => 'IV. TENAGA KEPENDIDIKAN (TENDIK) PPPK', 'items' => $allAsn->filter(fn($p) => $p->kategori_kepegawaian !== 'Dosen' && $p->isPppk())->values()],
+        ];
+
+        if ($filter && isset($groups[$filter])) {
+            $groups = [$filter => $groups[$filter]];
+        } else {
+            // Hapus kelompok kosong (mis. Dosen PPPK = 0) saat mode semua agar PDF tetap ringkas
+            $groups = array_filter($groups, fn($g) => $g['items']->isNotEmpty());
         }
 
-        if ($statusAsn === 'PPPK') {
-            $query->where(function ($q) {
-                $q->where('status_asn', 'PPPK')
-                  ->orWhere('jenis_pegawai', 'like', '%PPPK%');
-            });
-        } elseif ($statusAsn === 'PNS') {
-            $query->where(function ($q) {
-                $q->where(function ($sq) {
-                    $sq->where('status_asn', '!=', 'PPPK')->orWhereNull('status_asn');
-                })->where(function ($sq) {
-                    $sq->where('jenis_pegawai', 'not like', '%PPPK%')->orWhereNull('jenis_pegawai');
-                });
-            });
-        }
-
-        $pegawaiList = $query->orderBy('nama')->get();
+        $pegawaiList = collect($groups)->flatMap(fn($g) => $g['items'])->values();
         $unitKerja = $unitKerjaId ? \App\Models\UnitKerja::find($unitKerjaId) : null;
         $kabagData = app(\App\Services\PejabatService::class)->getKabag();
 
-        $pdf = Pdf::loadView('exports.pdf.rekap_kuota_cuti', compact('pegawaiList', 'tahun', 'unitKerja', 'jenisPegawai', 'statusAsn', 'kabagData'))
+        $pdf = Pdf::loadView('exports.pdf.rekap_kuota_cuti', compact('pegawaiList', 'groups', 'tahun', 'unitKerja', 'jenisPegawai', 'statusAsn', 'filter', 'kabagData'))
             ->setPaper('a4', 'landscape');
 
         return $pdf->stream("Rekap_Kuota_Cuti_FKP_{$tahun}.pdf");

@@ -83,44 +83,53 @@
             </tr>
         </thead>
         <tbody>
-            @forelse($pegawaiList as $p)
-                @php
-                    $rekap = $p->getCutiRekapBkn($tahun);
-                    $isPppkPdf = $rekap['is_pppk'];
-                @endphp
-                <tr>
-                    <td class="text-center">{{ $loop->iteration }}</td>
-                    <td>
-                        <strong>{{ $p->nama_lengkap ?? $p->nama }}</strong>
-                        <span style="font-size: 7pt; font-weight: bold; color: {{ $isPppkPdf ? '#92400e' : '#1e40af' }};">[{{ $rekap['status_asn_cuti'] }}]</span><br>
-                        <span style="font-size: 7.5pt; color: #444;">NIP. {{ $p->nip ?? '-' }}</span>
-                    </td>
-                    <td style="font-size: 7.5pt;">
-                        {{ $p->jabatan_tampil }}<br>
-                        <span style="color: #555;">{{ $p->unit_kerja_tampil }}</span>
-                    </td>
-                    <td class="text-center">{{ $rekap['n2'] ?? '-' }}</td>
-                    <td class="text-center">{{ $rekap['n1'] ?? '-' }}</td>
-                    <td class="text-center font-bold">{{ $rekap['n_terpakai'] ?? '-' }}</td>
-                    <td class="text-center font-bold" style="background-color: #f0f9ff;">{{ $rekap['sisa'] }}</td>
-                    <td class="text-center" style="{{ $isPppkPdf ? 'color: #888; font-size: 6.5pt;' : '' }}">
-                        {{ $rekap['cuti_besar'] ?? ($isPppkPdf ? 'Tdk Berlaku' : '-') }}
-                    </td>
-                    <td class="text-center">{{ $rekap['cuti_sakit'] ?? '-' }}</td>
-                    <td class="text-center font-bold">{{ $rekap['cuti_melahirkan'] ? $rekap['cuti_melahirkan'] . ' Bln' : '-' }}</td>
-                    <td class="text-center" style="{{ $isPppkPdf ? 'color: #888; font-size: 6.5pt;' : '' }}">
-                        {{ $rekap['cuti_cap'] ?? ($isPppkPdf ? 'Tdk Berlaku' : '-') }}
-                    </td>
-                    <td class="text-center" style="{{ $isPppkPdf ? 'color: #888; font-size: 6.5pt;' : '' }}">
-                        {{ $rekap['cuti_cltn'] ?? ($isPppkPdf ? 'Tdk Berlaku' : '-') }}
-                    </td>
-                    <td style="font-size: 7.5pt;">{{ $rekap['tgl_pengajuan'] }}</td>
-                </tr>
-            @empty
+            @if(!empty($groups))
+                @foreach($groups as $g)
+                    <tr>
+                        <td colspan="13" style="background-color: #e2e8f0; font-weight: bold; font-size: 8.5pt; padding: 4px 6px;">
+                            {{ $g['label'] }} ({{ count($g['items']) }} Orang)
+                        </td>
+                    </tr>
+                    @foreach($g['items'] as $p)
+                        @php
+                            $rekap = $p->getCutiRekapBkn($tahun);
+                            $isPppkPdf = $rekap['is_pppk'];
+                        @endphp
+                        <tr>
+                            <td class="text-center">{{ $loop->iteration }}</td>
+                            <td>
+                                <strong>{{ $p->nama_lengkap ?? $p->nama }}</strong>
+                                <span style="font-size: 7pt; font-weight: bold; color: {{ $isPppkPdf ? '#92400e' : '#1e40af' }};">[{{ $rekap['status_asn_cuti'] }}]</span><br>
+                                <span style="font-size: 7.5pt; color: #444;">NIP. {{ $p->nip ?? '-' }}</span>
+                            </td>
+                            <td style="font-size: 7.5pt;">
+                                {{ $p->jabatan_tampil }}<br>
+                                <span style="color: #555;">{{ $p->unit_kerja_tampil }}</span>
+                            </td>
+                            <td class="text-center">{{ $rekap['n2'] ?? '-' }}</td>
+                            <td class="text-center">{{ $rekap['n1'] ?? '-' }}</td>
+                            <td class="text-center font-bold">{{ $rekap['n_terpakai'] ?? '-' }}</td>
+                            <td class="text-center font-bold" style="background-color: #f0f9ff;">{{ $rekap['sisa'] }}</td>
+                            <td class="text-center" style="{{ $isPppkPdf ? 'color: #888; font-size: 6.5pt;' : '' }}">
+                                {{ $rekap['cuti_besar'] ?? ($isPppkPdf ? 'Tdk Berlaku' : '-') }}
+                            </td>
+                            <td class="text-center">{{ $rekap['cuti_sakit'] ?? '-' }}</td>
+                            <td class="text-center font-bold">{{ $rekap['cuti_melahirkan'] ? $rekap['cuti_melahirkan'] . ' Bln' : '-' }}</td>
+                            <td class="text-center" style="{{ $isPppkPdf ? 'color: #888; font-size: 6.5pt;' : '' }}">
+                                {{ $rekap['cuti_cap'] ?? ($isPppkPdf ? 'Tdk Berlaku' : '-') }}
+                            </td>
+                            <td class="text-center" style="{{ $isPppkPdf ? 'color: #888; font-size: 6.5pt;' : '' }}">
+                                {{ $rekap['cuti_cltn'] ?? ($isPppkPdf ? 'Tdk Berlaku' : '-') }}
+                            </td>
+                            <td style="font-size: 7.5pt;">{{ $rekap['tgl_pengajuan'] }}</td>
+                        </tr>
+                    @endforeach
+                @endforeach
+            @else
                 <tr>
                     <td colspan="13" class="text-center">Tidak ada data pegawai.</td>
                 </tr>
-            @endforelse
+            @endif
         </tbody>
     </table>
 

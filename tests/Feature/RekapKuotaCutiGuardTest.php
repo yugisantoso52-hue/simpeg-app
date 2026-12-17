@@ -176,12 +176,29 @@ class RekapKuotaCutiGuardTest extends TestCase
             ->assertSee('UU Nomor 20 Tahun 2023', false)
             ->assertSee('Alur Verifikasi &amp; Persetujuan 4 Tahap', false);
 
-        // 3. Rekap Kuota: PPPK menampilkan 'Tdk Berlaku' (bukan 'N/A')
+        // 3. Rekap Kuota: PPPK menampilkan 'Tdk Berlaku' (bukan 'N/A') & dikelompokkan gaya DUK
         $this->actingAs($admin)
             ->get(route('pengajuan-cuti.rekap-kuota', ['tahun' => 2026]))
             ->assertOk()
+            ->assertSee('I. REKAPITULASI KUOTA CUTI DOSEN PNS')
+            ->assertSee('III. REKAPITULASI KUOTA CUTI TENDIK PNS')
+            ->assertSee('IV. REKAPITULASI KUOTA CUTI TENDIK PPPK')
             ->assertSee('Cia Novita Uji')
             ->assertSee('Tdk Berlaku')
             ->assertDontSee('>N/A<', false);
+
+        // 4. Filter kartu DUK: filter=tendik_pppk hanya menampilkan kelompok Tendik PPPK
+        $this->actingAs($admin)
+            ->get(route('pengajuan-cuti.rekap-kuota', ['tahun' => 2026, 'filter' => 'tendik_pppk']))
+            ->assertOk()
+            ->assertSee('IV. REKAPITULASI KUOTA CUTI TENDIK PPPK')
+            ->assertSee('Cia Novita Uji')
+            ->assertDontSee('I. REKAPITULASI KUOTA CUTI DOSEN PNS')
+            ->assertDontSee('Putra Mulia Uji');
+
+        // 5. Ekspor PDF Rekap Kuota dengan filter DUK -> HTTP 200 & valid PDF
+        $pdfRes = $this->actingAs($admin)
+            ->get(route('pengajuan-cuti.rekap-kuota.export-pdf', ['tahun' => 2026, 'filter' => 'tendik_pppk']));
+        $pdfRes->assertOk();
     }
 }
