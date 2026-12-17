@@ -84,6 +84,25 @@
                         $rowNumber = method_exists($items, 'currentPage')
                             ? ($items->currentPage() - 1) * $items->perPage() + $loop->iteration
                             : $loop->iteration;
+
+                        // Ambil transaksi approved tahun N dari relasi eager-loaded (tanpa N+1 query)
+                        $approvedYearN = $p->pengajuanCuti->filter(function ($c) use ($tahun) {
+                            $st = strtolower((string) $c->status);
+                            if (!in_array($st, ['disetujui', 'selesai'], true)) return false;
+                            $yStart = $c->tanggal_mulai ? (int) $c->tanggal_mulai->format('Y') : 0;
+                            $yEnd   = $c->tanggal_selesai ? (int) $c->tanggal_selesai->format('Y') : 0;
+                            return $yStart === (int) $tahun || $yEnd === (int) $tahun;
+                        })->sortByDesc('id');
+
+                        $findByKeyword = fn(string $kw) => $approvedYearN->first(fn($c) => str_contains(strtolower((string) $c->jenis_cuti), $kw));
+                        $txBesar      = $findByKeyword('besar');
+                        $txSakit      = $findByKeyword('sakit');
+                        $txMelahirkan = $findByKeyword('melahirkan');
+                        $txCap        = $findByKeyword('penting');
+                        $txCltn       = $findByKeyword('tanggungan');
+                        $txLatest     = $approvedYearN->first();
+                        $defaultDate  = "{$tahun}-" . now()->format('m-d');
+                        $pNamaJs      = \Illuminate\Support\Js::from($p->nama_lengkap ?? $p->nama);
                     @endphp
                     <tr class="hover:bg-slate-50/80 transition">
                         {{-- No --}}
@@ -162,57 +181,104 @@
                         </td>
                         {{-- Cuti Besar --}}
                         <td class="py-2.5 px-2 text-center border-r border-gray-100 font-mono {{ $isPppkRow ? 'bg-slate-50/80' : '' }}">
-                            @if($rekap['cuti_besar'] !== null)
-                                <span class="font-semibold text-purple-700">{{ $rekap['cuti_besar'] }}</span>
-                            @elseif($isPppkRow)
-                                <span class="text-[9px] font-semibold text-slate-400 bg-slate-100 px-1.5 py-0.5 rounded cursor-help whitespace-nowrap" title="Tidak berlaku bagi PPPK sesuai Pasal 4 Peraturan BKN No. 7 Tahun 2022">Tdk Berlaku</span>
-                            @else
-                                <span class="text-slate-300">-</span>
-                            @endif
+                            <div class="flex items-center justify-center gap-1">
+                                @if($rekap['cuti_besar'] !== null)
+                                    <span class="font-semibold text-purple-700">{{ $rekap['cuti_besar'] }}</span>
+                                @elseif($isPppkRow)
+                                    <span class="text-[9px] font-semibold text-slate-400 bg-slate-100 px-1.5 py-0.5 rounded cursor-help whitespace-nowrap" title="Tidak berlaku bagi PPPK sesuai Pasal 4 Peraturan BKN No. 7 Tahun 2022">Tdk Berlaku</span>
+                                @else
+                                    <span class="text-slate-300">-</span>
+                                @endif
+                                @if($canEditRow && !$isPppkRow)
+                                    <button type="button" title="Koreksi Cuti Besar"
+                                            @click="openJenisEdit({{ $p->id }}, {{ $pNamaJs }}, {{ $tahun }}, 'Cuti Besar', {{ $txBesar?->id ?? 'null' }}, {{ \Illuminate\Support\Js::from($txBesar?->tanggal_mulai?->format('Y-m-d') ?? $defaultDate) }}, {{ \Illuminate\Support\Js::from($txBesar?->tanggal_selesai?->format('Y-m-d') ?? $defaultDate) }}, {{ $txBesar?->jumlah_hari ?? 90 }}, {{ \Illuminate\Support\Js::from($txBesar?->nomor_surat ?? '') }}, {{ \Illuminate\Support\Js::from($txBesar?->alasan ?? '') }}, false, false)"
+                                            class="text-[9px] text-gray-300 hover:text-purple-600">✏️</button>
+                                @endif
+                            </div>
                         </td>
                         {{-- Cuti Sakit --}}
                         <td class="py-2.5 px-2 text-center border-r border-gray-100 font-mono">
-                            @if($rekap['cuti_sakit'] !== null)
-                                <span class="font-semibold text-rose-700">{{ $rekap['cuti_sakit'] }}</span>
-                            @else
-                                <span class="text-slate-300">-</span>
-                            @endif
+                            <div class="flex items-center justify-center gap-1">
+                                @if($rekap['cuti_sakit'] !== null)
+                                    <span class="font-semibold text-rose-700">{{ $rekap['cuti_sakit'] }}</span>
+                                @else
+                                    <span class="text-slate-300">-</span>
+                                @endif
+                                @if($canEditRow)
+                                    <button type="button" title="Koreksi Cuti Sakit"
+                                            @click="openJenisEdit({{ $p->id }}, {{ $pNamaJs }}, {{ $tahun }}, 'Cuti Sakit', {{ $txSakit?->id ?? 'null' }}, {{ \Illuminate\Support\Js::from($txSakit?->tanggal_mulai?->format('Y-m-d') ?? $defaultDate) }}, {{ \Illuminate\Support\Js::from($txSakit?->tanggal_selesai?->format('Y-m-d') ?? $defaultDate) }}, {{ $txSakit?->jumlah_hari ?? 1 }}, {{ \Illuminate\Support\Js::from($txSakit?->nomor_surat ?? '') }}, {{ \Illuminate\Support\Js::from($txSakit?->alasan ?? '') }}, {{ $isPppkRow ? 'true' : 'false' }}, false)"
+                                            class="text-[9px] text-gray-300 hover:text-rose-600">✏️</button>
+                                @endif
+                            </div>
                         </td>
                         {{-- Cuti Melahirkan --}}
                         <td class="py-2.5 px-2 text-center border-r border-gray-100 font-mono">
-                            @if($rekap['cuti_melahirkan'] !== null)
-                                <span class="font-bold text-pink-700 bg-pink-50 px-2 py-0.5 rounded border border-pink-200">{{ $rekap['cuti_melahirkan'] }}</span>
-                            @else
-                                <span class="text-slate-300">-</span>
-                            @endif
+                            <div class="flex items-center justify-center gap-1">
+                                @if($rekap['cuti_melahirkan'] !== null)
+                                    <span class="font-bold text-pink-700 bg-pink-50 px-2 py-0.5 rounded border border-pink-200">{{ $rekap['cuti_melahirkan'] }}</span>
+                                @else
+                                    <span class="text-slate-300">-</span>
+                                @endif
+                                @if($canEditRow)
+                                    <button type="button" title="Koreksi Cuti Melahirkan"
+                                            @click="openJenisEdit({{ $p->id }}, {{ $pNamaJs }}, {{ $tahun }}, 'Cuti Melahirkan', {{ $txMelahirkan?->id ?? 'null' }}, {{ \Illuminate\Support\Js::from($txMelahirkan?->tanggal_mulai?->format('Y-m-d') ?? $defaultDate) }}, {{ \Illuminate\Support\Js::from($txMelahirkan?->tanggal_selesai?->format('Y-m-d') ?? $defaultDate) }}, {{ $txMelahirkan?->jumlah_hari ?? 90 }}, {{ \Illuminate\Support\Js::from($txMelahirkan?->nomor_surat ?? '') }}, {{ \Illuminate\Support\Js::from($txMelahirkan?->alasan ?? '') }}, {{ $isPppkRow ? 'true' : 'false' }}, false)"
+                                            class="text-[9px] text-gray-300 hover:text-pink-600">✏️</button>
+                                @endif
+                            </div>
                         </td>
                         {{-- CAP --}}
                         <td class="py-2.5 px-2 text-center border-r border-gray-100 font-mono {{ $isPppkRow ? 'bg-slate-50/80' : '' }}">
-                            @if($rekap['cuti_cap'] !== null)
-                                <span class="font-semibold text-cyan-700">{{ $rekap['cuti_cap'] }}</span>
-                            @elseif($isPppkRow)
-                                <span class="text-[9px] font-semibold text-slate-400 bg-slate-100 px-1.5 py-0.5 rounded cursor-help whitespace-nowrap" title="PPPK tidak memiliki CAP tersendiri; alasan penting mengikuti Cuti Tahunan Pasal 9 (maks. 6 hk)">Tdk Berlaku</span>
-                            @else
-                                <span class="text-slate-300">-</span>
-                            @endif
+                            <div class="flex items-center justify-center gap-1">
+                                @if($rekap['cuti_cap'] !== null)
+                                    <span class="font-semibold text-cyan-700">{{ $rekap['cuti_cap'] }}</span>
+                                @elseif($isPppkRow)
+                                    <span class="text-[9px] font-semibold text-slate-400 bg-slate-100 px-1.5 py-0.5 rounded cursor-help whitespace-nowrap" title="PPPK tidak memiliki CAP tersendiri; alasan penting mengikuti Cuti Tahunan Pasal 9 (maks. 6 hk)">Tdk Berlaku</span>
+                                @else
+                                    <span class="text-slate-300">-</span>
+                                @endif
+                                @if($canEditRow && !$isPppkRow)
+                                    <button type="button" title="Koreksi CAP (Cuti Alasan Penting)"
+                                            @click="openJenisEdit({{ $p->id }}, {{ $pNamaJs }}, {{ $tahun }}, 'Cuti Alasan Penting', {{ $txCap?->id ?? 'null' }}, {{ \Illuminate\Support\Js::from($txCap?->tanggal_mulai?->format('Y-m-d') ?? $defaultDate) }}, {{ \Illuminate\Support\Js::from($txCap?->tanggal_selesai?->format('Y-m-d') ?? $defaultDate) }}, {{ $txCap?->jumlah_hari ?? 3 }}, {{ \Illuminate\Support\Js::from($txCap?->nomor_surat ?? '') }}, {{ \Illuminate\Support\Js::from($txCap?->alasan ?? '') }}, false, false)"
+                                            class="text-[9px] text-gray-300 hover:text-cyan-600">✏️</button>
+                                @endif
+                            </div>
                         </td>
                         {{-- CLTN --}}
                         <td class="py-2.5 px-2 text-center border-r border-gray-100 font-mono {{ $isPppkRow ? 'bg-slate-50/80' : '' }}">
-                            @if($rekap['cuti_cltn'] !== null)
-                                <span class="font-semibold text-slate-700">{{ $rekap['cuti_cltn'] }}</span>
-                            @elseif($isPppkRow)
-                                <span class="text-[9px] font-semibold text-slate-400 bg-slate-100 px-1.5 py-0.5 rounded cursor-help whitespace-nowrap" title="Tidak berlaku bagi PPPK sesuai Pasal 4 Peraturan BKN No. 7 Tahun 2022">Tdk Berlaku</span>
-                            @else
-                                <span class="text-slate-300">-</span>
-                            @endif
+                            <div class="flex items-center justify-center gap-1">
+                                @if($rekap['cuti_cltn'] !== null)
+                                    <span class="font-semibold text-slate-700">{{ $rekap['cuti_cltn'] }}</span>
+                                @elseif($isPppkRow)
+                                    <span class="text-[9px] font-semibold text-slate-400 bg-slate-100 px-1.5 py-0.5 rounded cursor-help whitespace-nowrap" title="Tidak berlaku bagi PPPK sesuai Pasal 4 Peraturan BKN No. 7 Tahun 2022">Tdk Berlaku</span>
+                                @else
+                                    <span class="text-slate-300">-</span>
+                                @endif
+                                @if($canEditRow && !$isPppkRow)
+                                    <button type="button" title="Koreksi CLTN"
+                                            @click="openJenisEdit({{ $p->id }}, {{ $pNamaJs }}, {{ $tahun }}, 'Cuti di Luar Tanggungan Negara', {{ $txCltn?->id ?? 'null' }}, {{ \Illuminate\Support\Js::from($txCltn?->tanggal_mulai?->format('Y-m-d') ?? $defaultDate) }}, {{ \Illuminate\Support\Js::from($txCltn?->tanggal_selesai?->format('Y-m-d') ?? $defaultDate) }}, {{ $txCltn?->jumlah_hari ?? 30 }}, {{ \Illuminate\Support\Js::from($txCltn?->nomor_surat ?? '') }}, {{ \Illuminate\Support\Js::from($txCltn?->alasan ?? '') }}, false, false)"
+                                            class="text-[9px] text-gray-300 hover:text-slate-700">✏️</button>
+                                @endif
+                            </div>
                         </td>
                         {{-- Tgl Pengajuan --}}
                         <td class="py-2.5 px-3 border-r border-gray-100 text-[11px] leading-tight">
-                            @if($rekap['tgl_pengajuan'] !== '-')
-                                <span class="font-medium text-slate-800">{{ $rekap['tgl_pengajuan'] }}</span>
-                            @else
-                                <span class="text-slate-300">-</span>
-                            @endif
+                            <div class="flex items-center justify-between gap-1.5">
+                                @if($rekap['tgl_pengajuan'] !== '-')
+                                    <span class="font-medium text-slate-800">{{ $rekap['tgl_pengajuan'] }}</span>
+                                @else
+                                    <span class="text-slate-300">-</span>
+                                @endif
+                                @if($canEditRow)
+                                    @php
+                                        $latestJenisNorm = $txLatest?->jenis_cuti === 'Cuti Karena Alasan Penting'
+                                            ? 'Cuti Alasan Penting'
+                                            : ($txLatest?->jenis_cuti ?? 'Cuti Tahunan');
+                                    @endphp
+                                    <button type="button" title="Koreksi Tanggal Pengajuan / Transaksi Cuti"
+                                            @click="openJenisEdit({{ $p->id }}, {{ $pNamaJs }}, {{ $tahun }}, {{ \Illuminate\Support\Js::from($latestJenisNorm) }}, {{ $txLatest?->id ?? 'null' }}, {{ \Illuminate\Support\Js::from($txLatest?->tanggal_mulai?->format('Y-m-d') ?? $defaultDate) }}, {{ \Illuminate\Support\Js::from($txLatest?->tanggal_selesai?->format('Y-m-d') ?? $defaultDate) }}, {{ $txLatest?->jumlah_hari ?? 1 }}, {{ \Illuminate\Support\Js::from($txLatest?->nomor_surat ?? '') }}, {{ \Illuminate\Support\Js::from($txLatest?->alasan ?? '') }}, {{ $isPppkRow ? 'true' : 'false' }}, true)"
+                                            class="text-[9px] text-gray-300 hover:text-indigo-600 shrink-0">✏️</button>
+                                @endif
+                            </div>
                         </td>
                         {{-- Aksi --}}
                         <td class="py-2.5 px-2 text-center">

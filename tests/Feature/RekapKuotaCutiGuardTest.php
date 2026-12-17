@@ -304,10 +304,20 @@ class RekapKuotaCutiGuardTest extends TestCase
             ])
             ->assertSessionHas('success');
 
-        // 1a. Sinkron ke Rekap Kuota
+        // 1a. Sinkron ke Rekap Kuota & pastikan seluruh 6 tombol pensil koreksi tampil di HTML untuk Admin
         $rekap = $pns->fresh()->getCutiRekapBkn(2026);
         $this->assertEquals(5, $rekap['cuti_sakit']);
         $this->assertStringContainsString('10 Agus 2026', $rekap['tgl_pengajuan']);
+
+        $this->actingAs($admin)
+            ->get(route('pengajuan-cuti.rekap-kuota', ['tahun' => 2026]))
+            ->assertOk()
+            ->assertSee('Koreksi Cuti Besar')
+            ->assertSee('Koreksi Cuti Sakit')
+            ->assertSee('Koreksi Cuti Melahirkan')
+            ->assertSee('Koreksi CAP (Cuti Alasan Penting)')
+            ->assertSee('Koreksi CLTN')
+            ->assertSee('Koreksi Tanggal Pengajuan / Transaksi Cuti');
 
         // 1b. Sinkron ke Buku Kendali Cuti Pegawai
         $this->actingAs($admin)
