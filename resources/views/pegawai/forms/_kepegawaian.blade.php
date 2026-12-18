@@ -380,7 +380,42 @@
 
     {{-- Masa Kerja Golongan (MKG) - Khusus ASN (PNS & PPPK) --}}
     <div x-show="isAsn" class="mt-4">
-        <fieldset x-bind:disabled="!isAsn || {{ $canManage ? 'false' : 'true' }}" class="border-0 p-0 m-0 min-w-0 w-full">
+        <fieldset x-bind:disabled="!isAsn || {{ $canManage ? 'false' : 'true' }}" class="border-0 p-0 m-0 min-w-0 w-full space-y-2">
+            <input type="hidden" name="mkg_mode" x-bind:value="mkgMode">
+
+            <div class="flex flex-wrap items-center justify-between gap-2 rounded-xl border px-3.5 py-2.5 text-xs"
+                 :class="mkgMode === 'manual' ? 'border-amber-200 bg-amber-50/70' : 'border-emerald-200 bg-emerald-50/70'">
+                <div class="flex flex-wrap items-center gap-2 min-w-0">
+                    <span class="inline-flex items-center gap-1 rounded-full px-2.5 py-0.5 font-semibold"
+                          :class="mkgMode === 'manual' ? 'bg-amber-100 text-amber-800 border border-amber-300' : 'bg-emerald-100 text-emerald-800 border border-emerald-300'"
+                          x-text="mkgMode === 'manual' ? 'Override Manual' : 'Otomatis dari TMT'">
+                    </span>
+                    <span class="text-slate-700" x-show="mkgSourceDate">
+                        Acuan: <strong x-text="mkgSourceLabel"></strong> (<span class="font-mono" x-text="formatDateId(mkgSourceDate)"></span> s.d. hari ini)
+                        <template x-if="mkgIsFuture">
+                            <span class="text-amber-700 font-medium"> — tanggal di masa depan, dihitung 0 Thn 0 Bln</span>
+                        </template>
+                        <template x-if="!mkgIsFuture && mkgMode === 'manual'">
+                            <span class="text-slate-500"> &bull; Hitungan TMT: <span class="font-semibold" x-text="mkgAutoTahun + ' Thn ' + mkgAutoBulan + ' Bln'"></span></span>
+                        </template>
+                    </span>
+                    <span class="text-slate-500 italic" x-show="!mkgSourceDate">
+                        Isi TMT SK Pertama / Tanggal Masuk / TMT KGB pada bagian Administrasi Kepegawaian untuk hitung otomatis.
+                    </span>
+                </div>
+
+                @if($canManage)
+                    <button type="button"
+                            @click="resetMkgToAuto()"
+                            class="shrink-0 inline-flex items-center gap-1 rounded-lg px-2.5 py-1 text-[11px] font-semibold transition border"
+                            :class="mkgMode === 'manual'
+                                ? 'bg-amber-600 hover:bg-amber-700 text-white border-amber-600 shadow-xs'
+                                : 'bg-white hover:bg-emerald-50 text-emerald-700 border-emerald-300'">
+                        <span>↺</span> Hitung ulang dari TMT
+                    </button>
+                @endif
+            </div>
+
             <x-enterprise.forms.row cols="2">
                 <x-enterprise.forms.field>
                     <x-enterprise.form-group label="MKG — Masa Kerja Golongan (Tahun)">
@@ -388,8 +423,10 @@
                             type="number"
                             name="mkg_tahun"
                             :value="old('mkg_tahun', $pegawai->mkg_tahun ?? 0)"
+                            x-model="mkgTahun"
+                            @input="onManualMkgInput()"
                             min="0"
-                            max="40"
+                            max="50"
                             placeholder="0"
                         />
                     </x-enterprise.form-group>
@@ -401,6 +438,8 @@
                             type="number"
                             name="mkg_bulan"
                             :value="old('mkg_bulan', $pegawai->mkg_bulan ?? 0)"
+                            x-model="mkgBulan"
+                            @input="onManualMkgInput()"
                             min="0"
                             max="11"
                             placeholder="0"

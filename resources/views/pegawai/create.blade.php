@@ -27,7 +27,7 @@
         <div class="mt-4">
             <x-enterprise.page-header
                 title="Tambah Pegawai Baru"
-                subtitle="Pilih kategori &amp; status kepegawaian (2-sumbu) agar kolom isian otomatis menyesuaikan profil pegawai">
+                subtitle="Pilih kategori & status kepegawaian (2-sumbu) agar kolom isian otomatis menyesuaikan profil pegawai">
 
                 <a href="{{ $backUrl }}"
                    class="inline-flex items-center rounded-lg bg-slate-600 px-4 py-2 text-sm font-semibold text-white hover:bg-slate-700 transition">

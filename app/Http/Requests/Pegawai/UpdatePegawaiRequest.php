@@ -65,6 +65,7 @@ class UpdatePegawaiRequest extends FormRequest
                 $data['file_karpeg'],
                 $data['mkg_tahun'],
                 $data['mkg_bulan'],
+                $data['mkg_mode'],
                 $data['tanggal_masuk'],
                 $data['status_pegawai'],
                 $data['status_asn'],
@@ -148,8 +149,9 @@ class UpdatePegawaiRequest extends FormRequest
             'status_pernikahan'    => 'nullable|string|max:50',
             'nama_pasangan'        => 'nullable|string|max:150',
             'jumlah_anak'          => 'nullable|integer|min:0',
-            'mkg_tahun'            => 'nullable|integer|min:0|max:40',
+            'mkg_tahun'            => 'nullable|integer|min:0|max:50',
             'mkg_bulan'            => 'nullable|integer|min:0|max:11',
+            'mkg_mode'             => 'nullable|string|in:auto,manual',
 
             // Kontak Tambahan & Domisili
             'no_hp_darurat'            => 'nullable|string|max:20',

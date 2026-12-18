@@ -11,7 +11,7 @@
         <x-enterprise.forms.row cols="2">
             <x-enterprise.forms.field>
                 <x-enterprise.form-group label="Tanggal Masuk / TMT Awal">
-                    <x-enterprise.date-picker name="tanggal_masuk" :value="old('tanggal_masuk', isset($pegawai->tanggal_masuk) ? \Carbon\Carbon::parse($pegawai->tanggal_masuk)->format('Y-m-d') : '')"/>
+                    <x-enterprise.date-picker name="tanggal_masuk" :value="old('tanggal_masuk', isset($pegawai->tanggal_masuk) ? \Carbon\Carbon::parse($pegawai->tanggal_masuk)->format('Y-m-d') : '')" x-model="tanggalMasuk" @change="recalculateMkg()" @input="recalculateMkg()"/>
                 </x-enterprise.form-group>
             </x-enterprise.forms.field>
 
@@ -32,7 +32,7 @@
             <x-enterprise.forms.field>
                 <div class="w-full">
                     <label for="tmt_sk_pertama" class="mb-2 block text-sm font-medium text-slate-700" x-text="skPertamaLabel">TMT SK Pertama</label>
-                    <x-enterprise.date-picker name="tmt_sk_pertama" :value="old('tmt_sk_pertama', isset($pegawai->tmt_sk_pertama) ? \Carbon\Carbon::parse($pegawai->tmt_sk_pertama)->format('Y-m-d') : '')"/>
+                    <x-enterprise.date-picker name="tmt_sk_pertama" :value="old('tmt_sk_pertama', isset($pegawai->tmt_sk_pertama) ? \Carbon\Carbon::parse($pegawai->tmt_sk_pertama)->format('Y-m-d') : '')" x-model="tmtSkPertama" @change="recalculateMkg()" @input="recalculateMkg()"/>
                 </div>
             </x-enterprise.forms.field>
 
@@ -124,7 +124,7 @@
                 <x-enterprise.forms.row cols="2">
                     <x-enterprise.forms.field>
                         <x-enterprise.form-group label="TMT Pangkat Terakhir (Khusus PNS)">
-                            <x-enterprise.date-picker name="tmt_pangkat_terakhir" :value="old('tmt_pangkat_terakhir', isset($pegawai->tmt_pangkat_terakhir) ? \Carbon\Carbon::parse($pegawai->tmt_pangkat_terakhir)->format('Y-m-d') : '')"/>
+                            <x-enterprise.date-picker name="tmt_pangkat_terakhir" :value="old('tmt_pangkat_terakhir', isset($pegawai->tmt_pangkat_terakhir) ? \Carbon\Carbon::parse($pegawai->tmt_pangkat_terakhir)->format('Y-m-d') : '')" x-model="tmtPangkatTerakhir" @change="recalculateMkg()" @input="recalculateMkg()"/>
                         </x-enterprise.form-group>
                     </x-enterprise.forms.field>
 
@@ -159,8 +159,8 @@
             <fieldset x-bind:disabled="!isAsn || {{ $canManage ? 'false' : 'true' }}" class="border-0 p-0 m-0 min-w-0 w-full space-y-4">
                 <x-enterprise.forms.row cols="2">
                     <x-enterprise.forms.field>
-                        <x-enterprise.form-group label="TMT KGB Terakhir (PNS &amp; PPPK)">
-                            <x-enterprise.date-picker name="tmt_kgb_terakhir" :value="old('tmt_kgb_terakhir', isset($pegawai->tmt_kgb_terakhir) ? \Carbon\Carbon::parse($pegawai->tmt_kgb_terakhir)->format('Y-m-d') : '')"/>
+                        <x-enterprise.form-group label="TMT KGB Terakhir (PNS & PPPK)">
+                            <x-enterprise.date-picker name="tmt_kgb_terakhir" :value="old('tmt_kgb_terakhir', isset($pegawai->tmt_kgb_terakhir) ? \Carbon\Carbon::parse($pegawai->tmt_kgb_terakhir)->format('Y-m-d') : '')" x-model="tmtKgbTerakhir" @change="recalculateMkg()" @input="recalculateMkg()"/>
                         </x-enterprise.form-group>
                     </x-enterprise.forms.field>
 

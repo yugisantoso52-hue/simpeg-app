@@ -68,11 +68,47 @@ class UpsertDataDiriPegawaiAction
             $data['tanggal_pensiun'] = null;
         }
 
-        // 3. Default values
+        // 3. Default values & sinkronisasi MKG (otomatis dari TMT atau override manual)
         $data['jumlah_anak']    = $data['jumlah_anak'] ?? ($pegawai?->jumlah_anak ?? 0);
         $data['status_pegawai'] = $data['status_pegawai'] ?? ($pegawai?->status_pegawai ?? 'Aktif');
-        $data['mkg_tahun']      = !$isAsn ? 0 : (int) ($data['mkg_tahun'] ?? ($pegawai?->mkg_tahun ?? 0));
-        $data['mkg_bulan']      = !$isAsn ? 0 : (int) ($data['mkg_bulan'] ?? ($pegawai?->mkg_bulan ?? 0));
+
+        $mkgMode = $data['mkg_mode'] ?? null;
+        if (!$isAsn) {
+            $data['mkg_tahun'] = 0;
+            $data['mkg_bulan'] = 0;
+        } else {
+            $shouldAutoCalcMkg = ($mkgMode === 'auto')
+                || ($pegawai === null
+                    && $mkgMode !== 'manual'
+                    && !array_key_exists('mkg_tahun', $data)
+                    && !array_key_exists('mkg_bulan', $data));
+
+            if ($shouldAutoCalcMkg) {
+                $mkgDateBag = [
+                    'tmt_sk_pertama' => array_key_exists('tmt_sk_pertama', $data)
+                        ? $data['tmt_sk_pertama']
+                        : $pegawai?->tmt_sk_pertama,
+                    'tanggal_masuk' => array_key_exists('tanggal_masuk', $data)
+                        ? $data['tanggal_masuk']
+                        : $pegawai?->tanggal_masuk,
+                    'tmt_kgb_terakhir' => array_key_exists('tmt_kgb_terakhir', $data)
+                        ? $data['tmt_kgb_terakhir']
+                        : $pegawai?->tmt_kgb_terakhir,
+                    'tmt_pangkat_terakhir' => array_key_exists('tmt_pangkat_terakhir', $data)
+                        ? $data['tmt_pangkat_terakhir']
+                        : $pegawai?->tmt_pangkat_terakhir,
+                ];
+
+                $mkgCalc = \App\Support\MkgCalculator::calculate($mkgDateBag, true, $isPns);
+                $data['mkg_tahun'] = $mkgCalc['tahun'];
+                $data['mkg_bulan'] = $mkgCalc['bulan'];
+            } else {
+                $data['mkg_tahun'] = max(0, min(\App\Support\MkgCalculator::MAX_TAHUN, (int) ($data['mkg_tahun'] ?? ($pegawai?->mkg_tahun ?? 0))));
+                $data['mkg_bulan'] = max(0, min(11, (int) ($data['mkg_bulan'] ?? ($pegawai?->mkg_bulan ?? 0))));
+            }
+        }
+        unset($data['mkg_mode']);
+
         if (array_key_exists('angka_kredit', $data) && $data['angka_kredit'] === null) {
             $data['angka_kredit'] = 0;
         }

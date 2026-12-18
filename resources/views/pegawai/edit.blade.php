@@ -34,7 +34,7 @@
         <div class="mt-4">
             <x-enterprise.page-header
                 :title="'Edit Data ' . ($pegawai->profil_label ?? ucfirst($kategori)) . ': ' . ($pegawai->nama_lengkap ?? $pegawai->nama)"
-                subtitle="Perbarui dan lengkapi data profil kepegawaian sesuai kategori &amp; status pegawai">
+                subtitle="Perbarui dan lengkapi data profil kepegawaian sesuai kategori & status pegawai">
 
                 <a href="{{ $backUrl }}"
                    class="inline-flex items-center rounded-lg bg-slate-600 px-4 py-2 text-sm font-semibold text-white hover:bg-slate-700 transition">

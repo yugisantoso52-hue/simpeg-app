@@ -63,6 +63,63 @@
     $initHasExistingUser = (bool) ($existingPegawai && $existingPegawai->user !== null);
     $isEditMode = (bool) ($existingPegawai && $existingPegawai->exists);
     $hasOldBup = old('batas_usia_pensiun') !== null && old('batas_usia_pensiun') !== '';
+
+    $formatInitDate = static function (mixed $raw): string {
+        if (empty($raw) || $raw === '-') {
+            return '';
+        }
+        try {
+            return \Carbon\Carbon::parse($raw)->format('Y-m-d');
+        } catch (\Throwable $e) {
+            return '';
+        }
+    };
+
+    $initTanggalMasuk = $formatInitDate(old('tanggal_masuk', $existingPegawai?->tanggal_masuk));
+    $initTmtSkPertama = $formatInitDate(old('tmt_sk_pertama', $existingPegawai?->tmt_sk_pertama));
+    $initTmtPangkatTerakhir = $formatInitDate(old('tmt_pangkat_terakhir', $existingPegawai?->tmt_pangkat_terakhir));
+    $initTmtKgbTerakhir = $formatInitDate(old('tmt_kgb_terakhir', $existingPegawai?->tmt_kgb_terakhir));
+
+    $initIsAsn = $initProfilKategori !== 'non_asn';
+    $initIsPns = $initIsAsn && $initSubStatus === 'PNS';
+    $initMkgAuto = \App\Support\MkgCalculator::calculate([
+        'tmt_sk_pertama'       => $initTmtSkPertama,
+        'tanggal_masuk'        => $initTanggalMasuk,
+        'tmt_kgb_terakhir'     => $initTmtKgbTerakhir,
+        'tmt_pangkat_terakhir' => $initTmtPangkatTerakhir,
+    ], $initIsAsn, $initIsPns);
+
+    $oldMkgMode = old('mkg_mode');
+    if (in_array($oldMkgMode, ['auto', 'manual'], true)) {
+        $initMkgMode = $oldMkgMode;
+        $initMkgTahun = max(0, min(\App\Support\MkgCalculator::MAX_TAHUN, (int) old('mkg_tahun', $initMkgAuto['tahun'])));
+        $initMkgBulan = max(0, min(11, (int) old('mkg_bulan', $initMkgAuto['bulan'])));
+    } elseif ($isEditMode && $existingPegawai) {
+        $dbMkgTahun = (int) ($existingPegawai->mkg_tahun ?? 0);
+        $dbMkgBulan = (int) ($existingPegawai->mkg_bulan ?? 0);
+
+        if (!$initIsAsn) {
+            $initMkgMode = 'auto';
+            $initMkgTahun = 0;
+            $initMkgBulan = 0;
+        } elseif ($dbMkgTahun === 0 && $dbMkgBulan === 0 && $initMkgAuto['source_date'] !== null) {
+            $initMkgMode = 'auto';
+            $initMkgTahun = $initMkgAuto['tahun'];
+            $initMkgBulan = $initMkgAuto['bulan'];
+        } elseif ($dbMkgTahun === $initMkgAuto['tahun'] && $dbMkgBulan === $initMkgAuto['bulan']) {
+            $initMkgMode = 'auto';
+            $initMkgTahun = $dbMkgTahun;
+            $initMkgBulan = $dbMkgBulan;
+        } else {
+            $initMkgMode = 'manual';
+            $initMkgTahun = $dbMkgTahun;
+            $initMkgBulan = $dbMkgBulan;
+        }
+    } else {
+        $initMkgMode = 'auto';
+        $initMkgTahun = $initMkgAuto['tahun'];
+        $initMkgBulan = $initMkgAuto['bulan'];
+    }
 @endphp
 
 <script>
@@ -77,6 +134,14 @@
         'showStrSipTendik'     => $initHasStrSip,
         'showPakTendik'        => $initHasPak,
         'showPublikasiTendik'  => $initHasPublikasi,
+        'todayDate'            => now()->format('Y-m-d'),
+        'mkgMode'              => $initMkgMode,
+        'mkgTahun'             => $initMkgTahun,
+        'mkgBulan'             => $initMkgBulan,
+        'tanggalMasuk'         => $initTanggalMasuk,
+        'tmtSkPertama'         => $initTmtSkPertama,
+        'tmtPangkatTerakhir'   => $initTmtPangkatTerakhir,
+        'tmtKgbTerakhir'       => $initTmtKgbTerakhir,
     ]);
 
     window.pegawaiProfilFormState = function(config) {
@@ -91,6 +156,23 @@
             showStrSipTendik: Boolean(config.showStrSipTendik),
             showPakTendik: Boolean(config.showPakTendik),
             showPublikasiTendik: Boolean(config.showPublikasiTendik),
+            todayDate: config.todayDate || '',
+            mkgMode: config.mkgMode || 'auto',
+            mkgTahun: Number.isFinite(Number(config.mkgTahun)) ? Number(config.mkgTahun) : 0,
+            mkgBulan: Number.isFinite(Number(config.mkgBulan)) ? Number(config.mkgBulan) : 0,
+            mkgAutoTahun: 0,
+            mkgAutoBulan: 0,
+            mkgSourceLabel: 'Belum ada tanggal TMT acuan',
+            mkgSourceDate: '',
+            mkgIsFuture: false,
+            tanggalMasuk: config.tanggalMasuk || '',
+            tmtSkPertama: config.tmtSkPertama || '',
+            tmtPangkatTerakhir: config.tmtPangkatTerakhir || '',
+            tmtKgbTerakhir: config.tmtKgbTerakhir || '',
+
+            init() {
+                this.recalculateMkg(false);
+            },
 
             get isDosen() { return this.profilKategori === 'dosen'; },
             get isTendik() { return this.profilKategori === 'tendik'; },
@@ -177,6 +259,7 @@
                 if (!this.isEditMode) {
                     this.syncDefaultBup(false);
                 }
+                this.recalculateMkg(false);
             },
             setSubStatus(sub) {
                 if (!this.canManageKepegawaian) return;
@@ -184,6 +267,7 @@
                 if (!this.isEditMode) {
                     this.syncDefaultBup(false);
                 }
+                this.recalculateMkg(false);
             },
             syncDefaultBup(onlyIfEmpty) {
                 const bupSelect = document.querySelector('select[name="batas_usia_pensiun"]');
@@ -193,6 +277,103 @@
                 if (!val || val === '58' || val === '65') {
                     bupSelect.value = this.isDosen ? '65' : '58';
                 }
+            },
+            parseYmdParts(ymd) {
+                const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(String(ymd || '').trim());
+                if (!match) return null;
+                const y = parseInt(match[1], 10);
+                const m = parseInt(match[2], 10);
+                const d = parseInt(match[3], 10);
+                const probe = new Date(y, m - 1, d);
+                if (probe.getFullYear() !== y || probe.getMonth() !== (m - 1) || probe.getDate() !== d) {
+                    return null;
+                }
+                return { y, m, d, ymd: match[0] };
+            },
+            formatDateId(ymd) {
+                const parts = this.parseYmdParts(ymd);
+                if (!parts) return '-';
+                const dd = String(parts.d).padStart(2, '0');
+                const mm = String(parts.m).padStart(2, '0');
+                return `${dd}/${mm}/${parts.y}`;
+            },
+            computeMkgFromDates() {
+                if (!this.isAsn) {
+                    return { tahun: 0, bulan: 0, sourceLabel: 'Non-ASN (tidak berlaku)', sourceDate: '', isFuture: false };
+                }
+                const candidates = [
+                    { date: this.tmtSkPertama, label: this.isPns ? 'TMT SK CPNS / SK Pertama' : 'TMT SK Pengangkatan PPPK' },
+                    { date: this.tanggalMasuk, label: 'Tanggal Masuk / TMT Awal' },
+                    { date: this.tmtKgbTerakhir, label: 'TMT KGB Terakhir' },
+                ];
+                if (this.isPns) {
+                    candidates.push({ date: this.tmtPangkatTerakhir, label: 'TMT Pangkat Terakhir' });
+                }
+
+                let chosen = null;
+                for (const c of candidates) {
+                    const parsed = this.parseYmdParts(c.date);
+                    if (parsed) {
+                        chosen = { ...parsed, label: c.label };
+                        break;
+                    }
+                }
+
+                if (!chosen) {
+                    return { tahun: 0, bulan: 0, sourceLabel: 'Belum ada tanggal TMT acuan', sourceDate: '', isFuture: false };
+                }
+
+                const ref = this.parseYmdParts(this.todayDate);
+                if (!ref) {
+                    return { tahun: 0, bulan: 0, sourceLabel: chosen.label, sourceDate: chosen.ymd, isFuture: false };
+                }
+
+                if (
+                    chosen.y > ref.y
+                    || (chosen.y === ref.y && chosen.m > ref.m)
+                    || (chosen.y === ref.y && chosen.m === ref.m && chosen.d > ref.d)
+                ) {
+                    return { tahun: 0, bulan: 0, sourceLabel: chosen.label, sourceDate: chosen.ymd, isFuture: true };
+                }
+
+                const totalMonths = (ref.y - chosen.y) * 12 + (ref.m - chosen.m) - (ref.d < chosen.d ? 1 : 0);
+                if (totalMonths <= 0) {
+                    return { tahun: 0, bulan: 0, sourceLabel: chosen.label, sourceDate: chosen.ymd, isFuture: false };
+                }
+
+                return {
+                    tahun: Math.min(50, Math.floor(totalMonths / 12)),
+                    bulan: totalMonths % 12,
+                    sourceLabel: chosen.label,
+                    sourceDate: chosen.ymd,
+                    isFuture: false,
+                };
+            },
+            recalculateMkg(force = false) {
+                const calc = this.computeMkgFromDates();
+                this.mkgAutoTahun = calc.tahun;
+                this.mkgAutoBulan = calc.bulan;
+                this.mkgSourceLabel = calc.sourceLabel;
+                this.mkgSourceDate = calc.sourceDate;
+                this.mkgIsFuture = calc.isFuture;
+
+                if (!this.isAsn) {
+                    this.mkgTahun = 0;
+                    this.mkgBulan = 0;
+                    return;
+                }
+
+                if (force || this.mkgMode === 'auto') {
+                    this.mkgTahun = calc.tahun;
+                    this.mkgBulan = calc.bulan;
+                }
+            },
+            onManualMkgInput() {
+                this.mkgMode = 'manual';
+            },
+            resetMkgToAuto() {
+                this.mkgMode = 'auto';
+                this.recalculateMkg(true);
             }
         };
     };
