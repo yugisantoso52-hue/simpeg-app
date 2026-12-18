@@ -163,6 +163,8 @@
                         icon="clipboard-list"
                         color="blue"
                         subtitle="Seluruh riwayat pengajuan cuti Anda"
+                        :href="route('pengajuan-cuti.index', array_merge(request()->except(['status', 'hari_ini', 'cuti_khusus', 'page']), ($showMine ?? false) ? ['mine' => 1] : []))"
+                        :active="!request('status') && !($hariIni ?? false)"
                     />
 
                     <x-enterprise.stat-card
@@ -172,16 +174,23 @@
                         icon="hourglass"
                         color="amber"
                         subtitle="Menunggu verifikasi & persetujuan"
+                        :href="route('pengajuan-cuti.index', array_merge(request()->except(['hari_ini', 'cuti_khusus', 'page']), ($showMine ?? false) ? ['mine' => 1] : [], ['status' => request('status') === 'Menunggu Persetujuan' ? '' : 'Menunggu Persetujuan']))"
+                        :active="request('status') === 'Menunggu Persetujuan'"
                     />
                 </x-enterprise.stat-grid>
             @else
-                {{-- STATISTIK UNTUK ADMIN & PIMPINAN --}}
+                {{-- STATISTIK UNTUK ADMIN & PIMPINAN (KLIKABLE UNTUK FILTER LANGSUNG) --}}
+                @php
+                    $kpiBaseParams = request()->except(['status', 'hari_ini', 'cuti_khusus', 'page', 'dosen_pns_page', 'dosen_pppk_page', 'tendik_pns_page', 'tendik_pppk_page', 'non_asn_page']);
+                @endphp
                 <x-enterprise.stat-grid :cols="5">
                     <x-enterprise.stat-card
                         title="Total Pengajuan"
                         :value="$statistics['total'] ?? 0"
                         icon="clipboard-list"
                         color="slate"
+                        :href="route('pengajuan-cuti.index', $kpiBaseParams)"
+                        :active="!request('status') && !($hariIni ?? false)"
                     />
 
                     <x-enterprise.stat-card
@@ -189,6 +198,8 @@
                         :value="$statistics['menunggu'] ?? 0"
                         icon="hourglass"
                         color="amber"
+                        :href="route('pengajuan-cuti.index', array_merge($kpiBaseParams, ['status' => request('status') === 'Menunggu Persetujuan' ? '' : 'Menunggu Persetujuan']))"
+                        :active="request('status') === 'Menunggu Persetujuan'"
                     />
 
                     <x-enterprise.stat-card
@@ -196,6 +207,8 @@
                         :value="$statistics['disetujui'] ?? 0"
                         icon="check-circle"
                         color="emerald"
+                        :href="route('pengajuan-cuti.index', array_merge($kpiBaseParams, ['status' => request('status') === 'Disetujui' ? '' : 'Disetujui']))"
+                        :active="request('status') === 'Disetujui'"
                     />
 
                     <x-enterprise.stat-card
@@ -203,6 +216,8 @@
                         :value="$statistics['ditolak'] ?? 0"
                         icon="x-circle"
                         color="rose"
+                        :href="route('pengajuan-cuti.index', array_merge($kpiBaseParams, ['status' => request('status') === 'Ditolak' ? '' : 'Ditolak']))"
+                        :active="request('status') === 'Ditolak'"
                     />
 
                     <x-enterprise.stat-card
@@ -210,6 +225,8 @@
                         :value="$statistics['hari_ini'] ?? 0"
                         icon="calendar-off"
                         color="blue"
+                        :href="route('pengajuan-cuti.index', array_merge($kpiBaseParams, ['hari_ini' => ($hariIni ?? false) ? '' : '1']))"
+                        :active="$hariIni ?? false"
                     />
                 </x-enterprise.stat-grid>
             @endif
@@ -265,21 +282,36 @@
                         @if($showMine ?? false)
                             <input type="hidden" name="mine" value="1">
                         @endif
+                        @if($hariIni ?? false)
+                            <input type="hidden" name="hari_ini" value="1">
+                        @endif
+                        @if($cutiKhusus ?? false)
+                            <input type="hidden" name="cuti_khusus" value="1">
+                        @endif
                         <div class="grid grid-cols-1 md:grid-cols-12 gap-3">
-                            <div class="{{ ($isMonitoringMode ?? false) ? 'md:col-span-3' : 'md:col-span-5' }}">
+                            <div class="{{ ($isMonitoringMode ?? false) ? 'md:col-span-2' : 'md:col-span-5' }}">
                                 <input type="text" name="search" value="{{ request('search') }}"
                                        placeholder="Cari Alasan / Nomor Surat / Nama / NIP..."
                                        class="w-full rounded-lg border-gray-300 text-sm focus:ring-emerald-500 focus:border-emerald-500">
                             </div>
 
                             @if($isMonitoringMode ?? false)
-                                <div class="md:col-span-3">
+                                <div class="md:col-span-2">
                                     <select name="filter" class="w-full rounded-lg border-gray-300 text-sm focus:ring-emerald-500 focus:border-emerald-500">
-                                        <option value="">Semua Kelompok ASN ({{ $dukCounts['total'] ?? 0 }})</option>
+                                        <option value="">Semua Kelompok ({{ $dukCounts['total'] ?? 0 }})</option>
                                         <option value="dosen_pns" @selected(($filter ?? '') === 'dosen_pns')>I. Dosen PNS ({{ $dukCounts['dosen_pns'] ?? 0 }})</option>
                                         <option value="dosen_pppk" @selected(($filter ?? '') === 'dosen_pppk')>II. Dosen PPPK ({{ $dukCounts['dosen_pppk'] ?? 0 }})</option>
                                         <option value="tendik_pns" @selected(($filter ?? '') === 'tendik_pns')>III. Tendik PNS ({{ $dukCounts['tendik_pns'] ?? 0 }})</option>
                                         <option value="tendik_pppk" @selected(($filter ?? '') === 'tendik_pppk')>IV. Tendik PPPK ({{ $dukCounts['tendik_pppk'] ?? 0 }})</option>
+                                    </select>
+                                </div>
+
+                                <div class="md:col-span-2">
+                                    <select name="unit_kerja_id" class="w-full rounded-lg border-gray-300 text-sm focus:ring-emerald-500 focus:border-emerald-500">
+                                        <option value="">Semua Unit Kerja</option>
+                                        @foreach($unitKerjaList ?? [] as $uk)
+                                            <option value="{{ $uk->id }}" @selected(($unitKerjaId ?? null) == $uk->id)>{{ $uk->nama_unit }}</option>
+                                        @endforeach
                                     </select>
                                 </div>
                             @endif
@@ -290,13 +322,14 @@
                                     <option value="Cuti Tahunan" @selected(request('jenis') == 'Cuti Tahunan')>Cuti Tahunan</option>
                                     <option value="Cuti Sakit" @selected(request('jenis') == 'Cuti Sakit')>Cuti Sakit</option>
                                     <option value="Cuti Melahirkan" @selected(request('jenis') == 'Cuti Melahirkan')>Cuti Melahirkan</option>
-                                    <option value="Cuti Alasan Penting" @selected(request('jenis') == 'Cuti Alasan Penting')>Cuti Alasan Penting</option>
+                                    <option value="Cuti Bersama" @selected(request('jenis') == 'Cuti Bersama')>Cuti Bersama</option>
+                                    <option value="Cuti Alasan Penting" @selected(in_array(request('jenis'), ['Cuti Alasan Penting', 'Cuti Karena Alasan Penting']))>Cuti Alasan Penting</option>
                                     <option value="Cuti Besar" @selected(request('jenis') == 'Cuti Besar')>Cuti Besar</option>
                                     <option value="Cuti di Luar Tanggungan Negara" @selected(request('jenis') == 'Cuti di Luar Tanggungan Negara')>CLTN</option>
                                 </select>
                             </div>
 
-                            <div class="md:col-span-2">
+                            <div class="{{ ($isMonitoringMode ?? false) ? 'md:col-span-1' : 'md:col-span-2' }}">
                                 <select name="status" class="w-full rounded-lg border-gray-300 text-sm focus:ring-emerald-500 focus:border-emerald-500">
                                     <option value="">Semua Status</option>
                                     <option value="Menunggu Persetujuan" @selected(request('status') == 'Menunggu Persetujuan')>Menunggu</option>
@@ -306,11 +339,22 @@
                                 </select>
                             </div>
 
+                            @if($isMonitoringMode ?? false)
+                                <div class="md:col-span-1">
+                                    <select name="tahun" class="w-full rounded-lg border-gray-300 text-sm focus:ring-emerald-500 focus:border-emerald-500">
+                                        <option value="">Semua Thn</option>
+                                        @for($y = now()->year + 1; $y >= 2024; $y--)
+                                            <option value="{{ $y }}" @selected(($tahun ?? null) == $y)>{{ $y }}</option>
+                                        @endfor
+                                    </select>
+                                </div>
+                            @endif
+
                             <div class="md:col-span-2 flex gap-2">
-                                <button type="submit" class="w-full bg-slate-800 hover:bg-slate-900 text-white rounded-lg text-sm font-semibold py-2 transition">
+                                <button type="submit" class="w-full bg-slate-800 hover:bg-slate-900 text-white rounded-lg text-sm font-semibold py-2 px-3 transition">
                                     Filter
                                 </button>
-                                @if(request()->hasAny(['search', 'jenis', 'status', 'filter']))
+                                @if(request()->hasAny(['search', 'jenis', 'status', 'filter', 'tahun', 'unit_kerja_id', 'hari_ini', 'cuti_khusus']))
                                     <a href="{{ route('pengajuan-cuti.index', ($showMine ?? false) ? ['mine' => 1] : []) }}" class="px-3 py-2 bg-gray-100 hover:bg-gray-200 text-gray-600 rounded-lg text-sm transition">
                                         Reset
                                     </a>
@@ -319,13 +363,29 @@
                         </div>
                     </form>
 
-                    @if(($isMonitoringMode ?? false) && !empty($filter))
-                        <div class="flex items-center justify-between bg-blue-50 border border-blue-200 px-4 py-2 rounded-lg text-xs text-blue-800 font-medium">
-                            <div>
-                                Menampilkan Monitoring E-Cuti untuk kategori: <strong>{{ strtoupper(str_replace('_', ' ', $filter)) }}</strong>
+                    @if(($isMonitoringMode ?? false) && (!empty($filter) || !empty($tahun) || !empty($unitKerjaId) || ($hariIni ?? false) || ($cutiKhusus ?? false)))
+                        <div class="flex flex-wrap items-center justify-between gap-2 bg-blue-50 border border-blue-200 px-4 py-2 rounded-lg text-xs text-blue-800 font-medium">
+                            <div class="flex flex-wrap items-center gap-2">
+                                <span>Filter Aktif:</span>
+                                @if(!empty($filter))
+                                    <span class="px-2 py-0.5 rounded bg-white border border-blue-200 font-bold">{{ strtoupper(str_replace('_', ' ', $filter)) }}</span>
+                                @endif
+                                @if(!empty($tahun))
+                                    <span class="px-2 py-0.5 rounded bg-white border border-blue-200 font-bold">Tahun: {{ $tahun }}</span>
+                                @endif
+                                @if(!empty($unitKerjaId))
+                                    @php $activeUnit = ($unitKerjaList ?? collect())->firstWhere('id', $unitKerjaId); @endphp
+                                    <span class="px-2 py-0.5 rounded bg-white border border-blue-200 font-bold">Unit: {{ $activeUnit?->nama_unit ?? '#' . $unitKerjaId }}</span>
+                                @endif
+                                @if($hariIni ?? false)
+                                    <span class="px-2 py-0.5 rounded bg-white border border-blue-200 font-bold">Sedang Cuti Hari Ini</span>
+                                @endif
+                                @if($cutiKhusus ?? false)
+                                    <span class="px-2 py-0.5 rounded bg-white border border-blue-200 font-bold">Cuti Khusus &amp; Durasi Panjang</span>
+                                @endif
                             </div>
-                            <a href="{{ route('pengajuan-cuti.index', request()->except(['filter', 'dosen_pns_page', 'dosen_pppk_page', 'tendik_pns_page', 'tendik_pppk_page'])) }}" class="text-blue-600 underline font-bold hover:text-blue-800">
-                                Tampilkan Semua Kategori
+                            <a href="{{ route('pengajuan-cuti.index') }}" class="text-blue-700 underline font-bold hover:text-blue-900">
+                                Tampilkan Semua Data
                             </a>
                         </div>
                     @endif
@@ -523,6 +583,17 @@
                             'icon'            => '🏢',
                             'accent'          => 'amber',
                             'emptyText'       => 'Belum ada riwayat pengajuan cuti Tendik PPPK yang sesuai filter.',
+                        ])
+                    @endif
+
+                    @if((empty($filter) && ($dukCounts['non_asn'] ?? 0) > 0) || ($filter ?? '') === 'non_asn')
+                        @include('pengajuan-cuti._cuti_monitoring_table', [
+                            'items'           => $nonAsnCuti,
+                            'sectionTitle'    => 'V. PENGAJUAN IZIN / CUTI NON-ASN (PHL / ULP)',
+                            'sectionSubtitle' => 'Pegawai Kontrak / Harian Lepas Unit Kerja',
+                            'icon'            => '📋',
+                            'accent'          => 'slate',
+                            'emptyText'       => 'Belum ada riwayat pengajuan cuti/izin Non-ASN yang sesuai filter.',
                         ])
                     @endif
 

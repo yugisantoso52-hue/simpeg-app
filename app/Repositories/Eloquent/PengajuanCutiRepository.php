@@ -15,14 +15,49 @@ class PengajuanCutiRepository extends BaseRepository implements PengajuanCutiRep
         parent::__construct($model);
     }
 
-    public function filter(?string $search, ?string $jenis, ?string $status, ?int $pegawaiId = null, int $perPage = 10, ?array $bawahanIds = null): LengthAwarePaginator
-    {
+    public function filter(
+        ?string $search,
+        ?string $jenis,
+        ?string $status,
+        ?int $pegawaiId = null,
+        int $perPage = 10,
+        ?array $bawahanIds = null,
+        ?int $tahun = null,
+        ?int $unitKerjaId = null,
+        bool $hariIni = false,
+        bool $cutiKhusus = false
+    ): LengthAwarePaginator {
+        $today = Carbon::today('Asia/Jakarta')->toDateString();
+        $pendingQuoted = implode(', ', array_map(fn ($s) => "'{$s}'", PengajuanCuti::PENDING_STATUSES));
+
         return $this->model->with(['pegawai.unitKerja', 'pegawai.jabatan', 'approver'])
             ->when($pegawaiId, function ($query) use ($pegawaiId) {
                 $query->where('pegawai_id', $pegawaiId);
             })
             ->when($bawahanIds !== null, function ($query) use ($bawahanIds) {
                 $query->whereIn('pegawai_id', $bawahanIds);
+            })
+            ->when($tahun, function ($query) use ($tahun) {
+                $query->where(function ($yq) use ($tahun) {
+                    $yq->whereYear('tanggal_mulai', $tahun)
+                       ->orWhereYear('tanggal_selesai', $tahun);
+                });
+            })
+            ->when($unitKerjaId, function ($query) use ($unitKerjaId) {
+                $query->whereHas('pegawai', fn ($p) => $p->where('unit_kerja_id', $unitKerjaId));
+            })
+            ->when($hariIni, function ($query) use ($today) {
+                $query->whereIn('status', PengajuanCuti::APPROVED_STATUSES)
+                      ->whereDate('tanggal_mulai', '<=', $today)
+                      ->whereDate('tanggal_selesai', '>=', $today);
+            })
+            ->when($cutiKhusus, function ($query) {
+                $query->where(function ($ck) {
+                    $ck->whereIn('jenis_cuti', ['Cuti Melahirkan', 'Cuti Besar', 'Cuti di Luar Tanggungan Negara'])
+                       ->orWhere(function ($sq) {
+                           $sq->where('jenis_cuti', 'Cuti Sakit')->where('jumlah_hari', '>', 3);
+                       });
+                });
             })
             ->when($search, function ($query) use ($search) {
                 $query->where(function ($q) use ($search) {
@@ -31,7 +66,8 @@ class PengajuanCutiRepository extends BaseRepository implements PengajuanCutiRep
                         ->orWhere('jenis_cuti', 'like', "%{$search}%")
                         ->orWhereHas('pegawai', function ($p) use ($search) {
                             $p->where('nama', 'like', "%{$search}%")
-                                ->orWhere('nip', 'like', "%{$search}%");
+                                ->orWhere('nip', 'like', "%{$search}%")
+                                ->orWhere('nidn_nuptk', 'like', "%{$search}%");
                         });
                 });
             })
@@ -44,12 +80,14 @@ class PengajuanCutiRepository extends BaseRepository implements PengajuanCutiRep
             })
             ->when($status, function ($query) use ($status) {
                 if ($status === 'Menunggu Persetujuan') {
-                    $query->whereIn('status', ['Menunggu Persetujuan', 'Disetujui Atasan (Menunggu PYBMC)']);
+                    $query->whereIn('status', PengajuanCuti::PENDING_STATUSES);
+                } elseif ($status === 'Disetujui') {
+                    $query->whereIn('status', PengajuanCuti::APPROVED_STATUSES);
                 } else {
                     $query->where('status', $status);
                 }
             })
-            ->orderByRaw("CASE WHEN status IN ('Menunggu Persetujuan', 'Disetujui Atasan (Menunggu PYBMC)') THEN 0 ELSE 1 END")
+            ->orderByRaw("CASE WHEN status IN ({$pendingQuoted}) THEN 0 ELSE 1 END")
             ->latest('created_at')
             ->paginate($perPage)
             ->withQueryString();
@@ -57,17 +95,20 @@ class PengajuanCutiRepository extends BaseRepository implements PengajuanCutiRep
 
     public function getStatistics(?int $pegawaiId = null, ?array $bawahanIds = null): array
     {
-        $today = Carbon::today()->toDateString();
+        $today = Carbon::today('Asia/Jakarta')->toDateString();
+        $pendingQuoted = implode(', ', array_map(fn ($s) => "'{$s}'", PengajuanCuti::PENDING_STATUSES));
+        $approvedQuoted = implode(', ', array_map(fn ($s) => "'{$s}'", PengajuanCuti::APPROVED_STATUSES));
+
         $stats = $this->model->when($pegawaiId, function ($q) use ($pegawaiId) {
             $q->where('pegawai_id', $pegawaiId);
         })->when($bawahanIds !== null, function ($q) use ($bawahanIds) {
             $q->whereIn('pegawai_id', $bawahanIds);
         })->selectRaw("
             COUNT(*) as total,
-            COALESCE(SUM(CASE WHEN status IN ('Menunggu Persetujuan', 'Disetujui Atasan (Menunggu PYBMC)') THEN 1 ELSE 0 END), 0) as menunggu,
-            COALESCE(SUM(CASE WHEN status = 'Disetujui' THEN 1 ELSE 0 END), 0) as disetujui,
+            COALESCE(SUM(CASE WHEN status IN ({$pendingQuoted}) THEN 1 ELSE 0 END), 0) as menunggu,
+            COALESCE(SUM(CASE WHEN status IN ({$approvedQuoted}) THEN 1 ELSE 0 END), 0) as disetujui,
             COALESCE(SUM(CASE WHEN status = 'Ditolak' THEN 1 ELSE 0 END), 0) as ditolak,
-            COALESCE(SUM(CASE WHEN status = 'Disetujui' AND tanggal_mulai <= ? AND tanggal_selesai >= ? THEN 1 ELSE 0 END), 0) as hari_ini
+            COALESCE(SUM(CASE WHEN status IN ({$approvedQuoted}) AND DATE(tanggal_mulai) <= ? AND DATE(tanggal_selesai) >= ? THEN 1 ELSE 0 END), 0) as hari_ini
         ", [$today, $today])->first();
 
         return [
@@ -89,7 +130,7 @@ class PengajuanCutiRepository extends BaseRepository implements PengajuanCutiRep
 
     public function getPendingCount(?array $bawahanIds = null): int
     {
-        return $this->model->whereIn('status', ['Menunggu Persetujuan', 'Disetujui Atasan (Menunggu PYBMC)'])
+        return $this->model->whereIn('status', PengajuanCuti::PENDING_STATUSES)
             ->when($bawahanIds !== null, function ($q) use ($bawahanIds) {
                 $q->whereIn('pegawai_id', $bawahanIds);
             })

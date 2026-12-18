@@ -17,9 +17,30 @@ class PengajuanCutiService
         protected PengajuanCutiRepositoryInterface $repository
     ) {}
 
-    public function filter(?string $search, ?string $jenis, ?string $status, ?int $pegawaiId = null, int $perPage = 10, ?array $bawahanIds = null)
-    {
-        return $this->repository->filter($search, $jenis, $status, $pegawaiId, $perPage, $bawahanIds);
+    public function filter(
+        ?string $search,
+        ?string $jenis,
+        ?string $status,
+        ?int $pegawaiId = null,
+        int $perPage = 10,
+        ?array $bawahanIds = null,
+        ?int $tahun = null,
+        ?int $unitKerjaId = null,
+        bool $hariIni = false,
+        bool $cutiKhusus = false
+    ) {
+        return $this->repository->filter(
+            $search,
+            $jenis,
+            $status,
+            $pegawaiId,
+            $perPage,
+            $bawahanIds,
+            $tahun,
+            $unitKerjaId,
+            $hariIni,
+            $cutiKhusus
+        );
     }
 
     public function statistics(?int $pegawaiId = null, ?array $bawahanIds = null): array
@@ -34,7 +55,7 @@ class PengajuanCutiService
 
     public function pegawaiList()
     {
-        return Pegawai::with('pengajuanCuti')
+        return Pegawai::with(['pengajuanCuti', 'kuotaCuti'])
             ->orderByRaw("CASE WHEN status_pegawai = 'Aktif' THEN 0 ELSE 1 END")
             ->orderBy('nama')
             ->get();
@@ -394,7 +415,7 @@ class PengajuanCutiService
                 ]);
             }
 
-            if ($cuti->status !== 'Menunggu Persetujuan') {
+            if (!in_array($cuti->status, PengajuanCuti::INITIAL_PENDING_STATUSES, true)) {
                 throw ValidationException::withMessages([
                     'error' => 'Pengajuan cuti yang sudah diproses tidak dapat dibatalkan.',
                 ]);

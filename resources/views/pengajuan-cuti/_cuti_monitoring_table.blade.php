@@ -12,6 +12,7 @@
         'purple'  => ['bar' => 'bg-purple-50 border-purple-600', 'title' => 'text-purple-900', 'badge' => 'bg-purple-600 text-white', 'sub' => 'text-purple-700'],
         'emerald' => ['bar' => 'bg-emerald-50 border-emerald-600', 'title' => 'text-emerald-900', 'badge' => 'bg-emerald-600 text-white', 'sub' => 'text-emerald-700'],
         'amber'   => ['bar' => 'bg-amber-50 border-amber-600', 'title' => 'text-amber-900', 'badge' => 'bg-amber-600 text-white', 'sub' => 'text-amber-800'],
+        'slate'   => ['bar' => 'bg-slate-50 border-slate-600', 'title' => 'text-slate-900', 'badge' => 'bg-slate-700 text-white', 'sub' => 'text-slate-700'],
         default   => ['bar' => 'bg-blue-50 border-blue-600', 'title' => 'text-blue-900', 'badge' => 'bg-blue-600 text-white', 'sub' => 'text-blue-700'],
     };
     $totalCount = method_exists($items, 'total') ? $items->total() : count($items);

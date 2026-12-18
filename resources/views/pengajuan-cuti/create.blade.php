@@ -106,6 +106,7 @@
                 @endphp
 
                 <form action="{{ route('pengajuan-cuti.store') }}" method="POST" enctype="multipart/form-data" class="space-y-6"
+                      x-init="initSelectedPegawai()"
                       x-data="{
                           jenisCuti: @js($oldJenisCuti),
                           alasanPresets: @js($alasanCutiPresets),
@@ -130,10 +131,17 @@
                                   this.alasanSelect = '';
                               }
                           },
+                          initSelectedPegawai() {
+                              const sel = document.getElementById('pegawai_id');
+                              if (sel && sel.value) {
+                                  this.updatePegawaiQuota({ target: sel });
+                              }
+                          },
                           updatePegawaiQuota(event) {
                               let opt = event.target.selectedOptions[0];
                               if (opt && opt.dataset.sisaN !== undefined) {
-                                  this.sisaCuti = parseInt(opt.dataset.sisaN, 10) || 12;
+                                  const parsedSisa = parseInt(opt.dataset.sisaN, 10);
+                                  this.sisaCuti = Number.isNaN(parsedSisa) ? 12 : parsedSisa;
                                   this.sisaNFormatted = opt.dataset.sisaNFormatted || (this.sisaCuti + ' Hari');
                                   this.sisaN1Formatted = opt.dataset.sisaN1Formatted || '-';
                                   this.sisaN2Formatted = opt.dataset.sisaN2Formatted || '-';
@@ -147,8 +155,11 @@
                           },
                           get durasiHari() {
                               if (!this.tglMulai || !this.tglSelesai) return 0;
-                              let start = new Date(this.tglMulai);
-                              let end = new Date(this.tglSelesai);
+                              const [sy, sm, sd] = this.tglMulai.split('-').map(Number);
+                              const [ey, em, ed] = this.tglSelesai.split('-').map(Number);
+                              if (!sy || !sm || !sd || !ey || !em || !ed) return 0;
+                              let start = new Date(sy, sm - 1, sd);
+                              let end = new Date(ey, em - 1, ed);
                               if (start > end) return 0;
                               let count = 0;
                               let cur = new Date(start);
@@ -190,7 +201,7 @@
                                             data-is-pppk="{{ $p->isPppk() ? '1' : '0' }}"
                                             data-status-asn="{{ $p->status_asn_cuti }}"
                                             @selected(old('pegawai_id') == $p->id)>
-                                        [{{ $p->status_asn_cuti }}] {{ $p->nama_lengkap ?? $p->nama }} (NIP: {{ $p->nip ?? '-' }}) - Sisa Cuti: {{ $p->sisa_cuti_tahunan }} Hari
+                                        [{{ $p->status_asn_cuti }}] {{ $p->nama_lengkap ?? $p->nama }} (NIP: {{ $p->nip ?? '-' }}) - Sisa Cuti: {{ $catatanP['N']['sisa'] }} Hari
                                     </option>
                                 @endforeach
                             </select>

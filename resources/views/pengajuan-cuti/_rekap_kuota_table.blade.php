@@ -112,7 +112,11 @@
                         {{-- Nama, NIP & Badge Status ASN --}}
                         <td class="py-2.5 px-3 border-r border-gray-100">
                             <div class="flex items-center justify-between gap-1.5">
-                                <span class="font-bold text-gray-900 leading-tight">{{ $p->nama_lengkap ?? $p->nama }}</span>
+                                <a href="{{ route('pengajuan-cuti.buku-cuti', ['pegawai_id' => $p->id, 'tahun' => $tahun]) }}"
+                                   class="font-bold text-gray-900 hover:text-emerald-700 hover:underline leading-tight"
+                                   title="Buka Buku Kendali Cuti Pegawai">
+                                    {{ $p->nama_lengkap ?? $p->nama }}
+                                </a>
                                 <span class="shrink-0 px-1.5 py-0.5 rounded text-[9px] font-extrabold uppercase {{ $isPppkRow ? 'bg-amber-100 text-amber-900 border border-amber-300' : 'bg-blue-100 text-blue-800 border border-blue-200' }}"
                                       title="{{ $rekap['regulasi_acuan'] }}">
                                     {{ $rekap['status_asn_cuti'] }}
@@ -264,7 +268,11 @@
                         <td class="py-2.5 px-3 border-r border-gray-100 text-[11px] leading-tight">
                             <div class="flex items-center justify-between gap-1.5">
                                 @if($rekap['tgl_pengajuan'] !== '-')
-                                    <span class="font-medium text-slate-800">{{ $rekap['tgl_pengajuan'] }}</span>
+                                    <a href="{{ route('pengajuan-cuti.index', ['search' => $p->nip ?: $p->nama, 'tahun' => $tahun]) }}"
+                                       class="font-medium text-indigo-700 hover:text-indigo-900 hover:underline"
+                                       title="Lihat daftar transaksi cuti pegawai pada tahun {{ $tahun }}">
+                                        {{ $rekap['tgl_pengajuan'] }}
+                                    </a>
                                 @else
                                     <span class="text-slate-300">-</span>
                                 @endif

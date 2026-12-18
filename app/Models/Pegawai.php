@@ -401,12 +401,7 @@ class Pegawai extends Model
             $kuotaRecord = $this->kuotaCuti()->where('tahun', $year)->first();
         }
 
-        $validStatuses = [
-            'Disetujui',
-            'Menunggu Persetujuan',
-            'Disetujui Atasan (Menunggu PYBMC)',
-            'Disetujui Atasan (Menunggu Keputusan Akhir)',
-        ];
+        $validStatuses = array_merge(PengajuanCuti::APPROVED_STATUSES, PengajuanCuti::PENDING_STATUSES);
 
         $cutiTerpakai = 0;
         $hasCutiTransaksi = false;
@@ -523,15 +518,30 @@ class Pegawai extends Model
         $sisaN2 = $this->getSisaCutiTahunanByYear($tahunN2, true);
         $sisaN1 = $this->getSisaCutiTahunanByYear($tahunN1, true);
 
-        // Ambil transaksi cuti yang disetujui yang bersinggungan dengan tahun N
-        $pengajuansTahunN = $this->pengajuanCuti()
-            ->whereIn('status', ['Disetujui', 'Selesai', 'disetujui', 'selesai'])
-            ->where(function ($q) use ($tahunN) {
-                $q->whereYear('tanggal_mulai', $tahunN)
-                  ->orWhereYear('tanggal_selesai', $tahunN);
-            })
-            ->orderBy('tanggal_mulai', 'asc')
-            ->get();
+        // Ambil transaksi cuti yang disetujui yang bersinggungan dengan tahun N (gunakan eager-loaded bila tersedia)
+        if ($this->relationLoaded('pengajuanCuti')) {
+            $pengajuansTahunN = $this->pengajuanCuti
+                ->filter(function ($item) use ($tahunN) {
+                    $st = strtolower(trim((string) $item->status));
+                    if (!in_array($st, ['disetujui', 'selesai'], true)) {
+                        return false;
+                    }
+                    $yStart = $item->tanggal_mulai ? \Carbon\Carbon::parse($item->tanggal_mulai)->year : 0;
+                    $yEnd   = $item->tanggal_selesai ? \Carbon\Carbon::parse($item->tanggal_selesai)->year : 0;
+                    return $yStart === $tahunN || $yEnd === $tahunN;
+                })
+                ->sortBy('tanggal_mulai')
+                ->values();
+        } else {
+            $pengajuansTahunN = $this->pengajuanCuti()
+                ->whereIn('status', ['Disetujui', 'Selesai', 'disetujui', 'selesai'])
+                ->where(function ($q) use ($tahunN) {
+                    $q->whereYear('tanggal_mulai', $tahunN)
+                      ->orWhereYear('tanggal_selesai', $tahunN);
+                })
+                ->orderBy('tanggal_mulai', 'asc')
+                ->get();
+        }
 
         // 1. Cuti Tahunan terpakai tahun N (sinkron antara kuota_cuti_pegawai & transaksi pengajuan_cuti)
         $cutiTahunanItems = $pengajuansTahunN->filter(function ($item) {
@@ -541,7 +551,9 @@ class Pegawai extends Model
         $nTerpakaiTransaksi = (int) $cutiTahunanItems->sum('jumlah_hari');
 
         // Sisa Cuti Tahunan N & Pemakaian N (prioritaskan koreksi definitif kuota_cuti_pegawai bila diisi)
-        $kuotaRecN = $this->kuotaCuti()->where('tahun', $tahunN)->first();
+        $kuotaRecN = $this->relationLoaded('kuotaCuti')
+            ? $this->kuotaCuti->firstWhere('tahun', $tahunN)
+            : $this->kuotaCuti()->where('tahun', $tahunN)->first();
         if ($kuotaRecN) {
             $kuotaTerpakaiRec = (int) ($kuotaRecN->kuota_terpakai ?? 0);
             $nTerpakai = ($kuotaTerpakaiRec > 0 || $nTerpakaiTransaksi === 0)

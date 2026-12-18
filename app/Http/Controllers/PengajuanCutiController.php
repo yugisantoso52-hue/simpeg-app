@@ -66,21 +66,20 @@ class PengajuanCutiController extends Controller
             return redirect()->route('dashboard')->with('error', 'Akun Anda belum terhubung dengan data pegawai.');
         }
 
-        // Scoping daftar cuti berdasarkan Matriks Hierarki E-Cuti:
+        // Scoping daftar cuti agar 100% sinkron dengan Monitoring Pimpinan & Buku Kendali Cuti
         $scopedPegawaiIds = null;
         if (!$isAdmin && $isAtasan && !$showMine) {
-            if ($pegawai) {
-                $hierarchyService = app(\App\Services\ApprovalHierarchyService::class);
-                $scopedPegawaiIds = $hierarchyService->getScopedCutiPegawaiIds($pegawai);
-            } else {
-                $scopedPegawaiIds = $user->getBawahanIds();
-            }
+            $scopedPegawaiIds = $this->resolveBukuCutiScope($user)['scoped_ids'];
         }
 
-        $search = trim((string) $request->get('search', ''));
-        $jenis  = $request->get('jenis');
-        $status = $request->get('status');
-        $filter = strtolower(trim((string) $request->get('filter', '')));
+        $search      = trim((string) $request->get('search', ''));
+        $jenis       = $request->get('jenis');
+        $status      = $request->get('status');
+        $filter      = strtolower(trim((string) $request->get('filter', '')));
+        $tahun       = $request->filled('tahun') ? (int) $request->get('tahun') : null;
+        $unitKerjaId = $request->filled('unit_kerja_id') ? (int) $request->get('unit_kerja_id') : null;
+        $hariIni     = $request->boolean('hari_ini');
+        $cutiKhusus  = $request->boolean('cuti_khusus');
 
         $data = $this->service->filter(
             $search ?: null,
@@ -88,19 +87,47 @@ class PengajuanCutiController extends Controller
             $status,
             $pegawaiId,
             10,
-            $scopedPegawaiIds
+            $scopedPegawaiIds,
+            $tahun,
+            $unitKerjaId,
+            $hariIni,
+            $cutiKhusus
         );
 
         $statistics = $this->service->statistics($pegawaiId, $scopedPegawaiIds);
 
         // Pengelompokan 4 kategori ASN gaya DUK untuk tampilan Monitoring Seluruh Cuti (Admin / Pimpinan / Atasan)
         $isMonitoringMode = !$isPegawaiOnly && !$showMine;
-        $dukCounts = ['total' => 0, 'dosen_pns' => 0, 'dosen_pppk' => 0, 'tendik_pns' => 0, 'tendik_pppk' => 0];
-        $dosenPnsCuti = $dosenPppkCuti = $tendikPnsCuti = $tendikPppkCuti = collect();
+        $dukCounts = ['total' => 0, 'dosen_pns' => 0, 'dosen_pppk' => 0, 'tendik_pns' => 0, 'tendik_pppk' => 0, 'non_asn' => 0];
+        $dosenPnsCuti = $dosenPppkCuti = $tendikPnsCuti = $tendikPppkCuti = $nonAsnCuti = collect();
+        $unitKerjaList = $isMonitoringMode ? \App\Models\UnitKerja::orderBy('nama_unit')->get() : collect();
 
         if ($isMonitoringMode) {
+            $today = Carbon::today('Asia/Jakarta')->toDateString();
+            $pendingQuoted = implode(', ', array_map(fn ($s) => "'{$s}'", PengajuanCuti::PENDING_STATUSES));
+
             $allQuery = PengajuanCuti::with(['pegawai.unitKerja', 'pegawai.jabatan', 'approver'])
                 ->when($scopedPegawaiIds !== null, fn($q) => $q->whereIn('pegawai_id', $scopedPegawaiIds))
+                ->when($tahun, function ($query) use ($tahun) {
+                    $query->where(function ($yq) use ($tahun) {
+                        $yq->whereYear('tanggal_mulai', $tahun)
+                           ->orWhereYear('tanggal_selesai', $tahun);
+                    });
+                })
+                ->when($unitKerjaId, fn($query) => $query->whereHas('pegawai', fn($p) => $p->where('unit_kerja_id', $unitKerjaId)))
+                ->when($hariIni, function ($query) use ($today) {
+                    $query->whereIn('status', PengajuanCuti::APPROVED_STATUSES)
+                          ->whereDate('tanggal_mulai', '<=', $today)
+                          ->whereDate('tanggal_selesai', '>=', $today);
+                })
+                ->when($cutiKhusus, function ($query) {
+                    $query->where(function ($ck) {
+                        $ck->whereIn('jenis_cuti', ['Cuti Melahirkan', 'Cuti Besar', 'Cuti di Luar Tanggungan Negara'])
+                           ->orWhere(function ($sq) {
+                               $sq->where('jenis_cuti', 'Cuti Sakit')->where('jumlah_hari', '>', 3);
+                           });
+                    });
+                })
                 ->when($search !== '', function ($query) use ($search) {
                     $query->where(function ($q) use ($search) {
                         $q->where('nomor_surat', 'like', "%{$search}%")
@@ -122,19 +149,22 @@ class PengajuanCutiController extends Controller
                 })
                 ->when($status, function ($query) use ($status) {
                     if ($status === 'Menunggu Persetujuan') {
-                        $query->whereIn('status', ['Menunggu Persetujuan', 'Disetujui Atasan (Menunggu PYBMC)']);
+                        $query->whereIn('status', PengajuanCuti::PENDING_STATUSES);
+                    } elseif ($status === 'Disetujui') {
+                        $query->whereIn('status', PengajuanCuti::APPROVED_STATUSES);
                     } else {
                         $query->where('status', $status);
                     }
                 })
-                ->orderByRaw("CASE WHEN status IN ('Menunggu Persetujuan', 'Disetujui Atasan (Menunggu PYBMC)') THEN 0 ELSE 1 END")
+                ->orderByRaw("CASE WHEN status IN ({$pendingQuoted}) THEN 0 ELSE 1 END")
                 ->latest('created_at')
                 ->get();
 
-            $dosenPnsAll   = $allQuery->filter(fn($c) => $c->pegawai && $c->pegawai->kategori_kepegawaian === 'Dosen' && !$c->pegawai->isPppk())->values();
-            $dosenPppkAll  = $allQuery->filter(fn($c) => $c->pegawai && $c->pegawai->kategori_kepegawaian === 'Dosen' && $c->pegawai->isPppk())->values();
-            $tendikPnsAll  = $allQuery->filter(fn($c) => !$c->pegawai || ($c->pegawai->kategori_kepegawaian !== 'Dosen' && !$c->pegawai->isPppk()))->values();
-            $tendikPppkAll = $allQuery->filter(fn($c) => $c->pegawai && $c->pegawai->kategori_kepegawaian !== 'Dosen' && $c->pegawai->isPppk())->values();
+            $dosenPnsAll   = $allQuery->filter(fn($c) => $c->pegawai && !$c->pegawai->isNonAsn() && $c->pegawai->kategori_kepegawaian === 'Dosen' && !$c->pegawai->isPppk())->values();
+            $dosenPppkAll  = $allQuery->filter(fn($c) => $c->pegawai && !$c->pegawai->isNonAsn() && $c->pegawai->kategori_kepegawaian === 'Dosen' && $c->pegawai->isPppk())->values();
+            $tendikPnsAll  = $allQuery->filter(fn($c) => !$c->pegawai || (!$c->pegawai->isNonAsn() && $c->pegawai->kategori_kepegawaian !== 'Dosen' && !$c->pegawai->isPppk()))->values();
+            $tendikPppkAll = $allQuery->filter(fn($c) => $c->pegawai && !$c->pegawai->isNonAsn() && $c->pegawai->kategori_kepegawaian !== 'Dosen' && $c->pegawai->isPppk())->values();
+            $nonAsnAll     = $allQuery->filter(fn($c) => $c->pegawai && $c->pegawai->isNonAsn())->values();
 
             $dukCounts = [
                 'total'       => $allQuery->count(),
@@ -142,6 +172,7 @@ class PengajuanCutiController extends Controller
                 'dosen_pppk'  => $dosenPppkAll->count(),
                 'tendik_pns'  => $tendikPnsAll->count(),
                 'tendik_pppk' => $tendikPppkAll->count(),
+                'non_asn'     => $nonAsnAll->count(),
             ];
 
             $perPage = 10;
@@ -162,12 +193,14 @@ class PengajuanCutiController extends Controller
             $dosenPppkCuti  = $paginateGroup($dosenPppkAll, 'dosen_pppk_page');
             $tendikPnsCuti  = $paginateGroup($tendikPnsAll, 'tendik_pns_page');
             $tendikPppkCuti = $paginateGroup($tendikPppkAll, 'tendik_pppk_page');
+            $nonAsnCuti     = $paginateGroup($nonAsnAll, 'non_asn_page');
         }
 
         return view('pengajuan-cuti.index', compact(
             'data', 'statistics', 'isPegawaiOnly', 'pegawai', 'isAtasan', 'isAdmin', 'showMine',
             'isMonitoringMode', 'filter', 'dukCounts',
-            'dosenPnsCuti', 'dosenPppkCuti', 'tendikPnsCuti', 'tendikPppkCuti'
+            'dosenPnsCuti', 'dosenPppkCuti', 'tendikPnsCuti', 'tendikPppkCuti', 'nonAsnCuti',
+            'tahun', 'unitKerjaId', 'hariIni', 'cutiKhusus', 'unitKerjaList'
         ));
     }
 
@@ -1155,89 +1188,321 @@ class PengajuanCutiController extends Controller
     }
 
     /**
-     * Buku Cuti Saya / Kartu Kendali Cuti Mandiri Pegawai (Self-Service)
+     * Resolusi cakupan peran (Admin, Pimpinan/Atasan, atau Pegawai) untuk Buku Kendali Cuti & Monitoring E-Cuti.
+     *
+     * @return array{role_mode: string, can_select: bool, scoped_ids: ?array, scope_label: string, self_pegawai: ?Pegawai}
      */
-    public function bukuCutiSaya(Request $request)
+    protected function resolveBukuCutiScope(User $user): array
     {
-        $user = $request->user();
-        $pegawai = $this->resolveUserPegawai($user);
-        $canSelectPegawai = $user->hasRole('admin') || $user->hasRole('pimpinan') || $user->isAtasan();
-
-        // Jika admin atau pimpinan ingin melihat buku cuti pegawai tertentu
-        if ($canSelectPegawai && $request->filled('pegawai_id')) {
-            $pegawai = Pegawai::findOrFail((int) $request->input('pegawai_id'));
+        $selfPegawai = $this->resolveUserPegawai($user);
+        if ($selfPegawai && !$selfPegawai->relationLoaded('jabatan')) {
+            $selfPegawai->load('jabatan');
         }
 
-        // Fallback bagi akun Administrator murni yang belum memiliki pegawai_id
-        if (!$pegawai && $canSelectPegawai) {
-            $pegawai = Pegawai::where('status_pegawai', 'Aktif')->orderBy('nama')->first();
+        if ($user->hasRole('admin')) {
+            return [
+                'role_mode'    => 'admin',
+                'can_select'   => true,
+                'scoped_ids'   => null,
+                'scope_label'  => 'Administrator — Seluruh Pegawai ASN Fakultas',
+                'self_pegawai' => $selfPegawai,
+            ];
         }
 
-        if (!$pegawai) {
-            return redirect()->route('dashboard')->with('error', 'Akun Anda belum terhubung dengan data pegawai.');
+        $isPimpinanOrAtasan = $user->hasRole('pimpinan') || $user->isAtasan() || $user->canAccessExecutiveKepegawaianMenus();
+
+        if ($isPimpinanOrAtasan) {
+            $scopedIds  = null;
+            $scopeLabel = 'Pimpinan Eksekutif — Seluruh Pegawai ASN Fakultas';
+
+            $isGenericPimpinan = !$selfPegawai && $user->hasRole('pimpinan');
+            if (!$isGenericPimpinan && $selfPegawai) {
+                if ($user->isDekan() || $user->isWadek2() || $user->isKaPokjaKepeg()) {
+                    $scopedIds  = null;
+                    $scopeLabel = 'Pimpinan Eksekutif (' . ($selfPegawai->jabatan?->nama_jabatan ?? 'Fakultas') . ') — Seluruh Pegawai ASN';
+                } elseif ($user->isKabagUmum()) {
+                    $ids = app(\App\Services\ApprovalHierarchyService::class)->getScopedCutiPegawaiIds($selfPegawai) ?? [];
+                    $ids[] = (int) $selfPegawai->id;
+                    $scopedIds  = array_values(array_unique(array_map('intval', $ids)));
+                    $scopeLabel = 'Pimpinan (Kepala Bagian Umum) — Seluruh Tenaga Kependidikan';
+                } elseif ($user->isWadek1() || $user->isKajur()) {
+                    $ids = Pegawai::where(function ($q) {
+                        $q->where('jenis_pegawai', 'like', '%Dosen%')
+                          ->orWhere(function ($sq) {
+                              $sq->whereNotNull('nidn_nuptk')->where('nidn_nuptk', '!=', '')->where('nidn_nuptk', '!=', '-');
+                          });
+                    })->pluck('id')->toArray();
+                    $ids[] = (int) $selfPegawai->id;
+                    $scopedIds  = array_values(array_unique(array_map('intval', $ids)));
+                    $scopeLabel = 'Pimpinan (' . ($selfPegawai->jabatan?->nama_jabatan ?? 'Akademik') . ') — Seluruh Dosen';
+                } else {
+                    $hierarchyService = app(\App\Services\ApprovalHierarchyService::class);
+                    $cutiScope = $hierarchyService->getScopedCutiPegawaiIds($selfPegawai);
+                    if ($cutiScope === null) {
+                        $scopedIds = null;
+                    } else {
+                        $ids = array_merge($cutiScope, $user->getBawahanIds(), [(int) $selfPegawai->id]);
+                        $scopedIds = array_values(array_unique(array_map('intval', $ids)));
+                    }
+                    $scopeLabel = 'Atasan Langsung (' . ($selfPegawai->jabatan?->nama_jabatan ?? 'Unit Kerja') . ') — Pegawai dalam Cakupan';
+                }
+            }
+
+            return [
+                'role_mode'    => 'pimpinan',
+                'can_select'   => true,
+                'scoped_ids'   => $scopedIds,
+                'scope_label'  => $scopeLabel,
+                'self_pegawai' => $selfPegawai,
+            ];
         }
 
-        $tahun = (int) $request->input('tahun', now()->year);
-        $catatanCuti = $pegawai->getCatatanCutiTahunan($tahun);
-        $rekapBkn = $pegawai->getCutiRekapBkn($tahun);
-
-        // Riwayat Transaksi Cuti yang telah diajukan/disetujui (sinkron dengan lintas tahun mulai/selesai)
-        $riwayatCuti = PengajuanCuti::where('pegawai_id', $pegawai->id)
-            ->where(function ($q) use ($tahun) {
-                $q->whereYear('tanggal_mulai', $tahun)
-                  ->orWhereYear('tanggal_selesai', $tahun);
-            })
-            ->orderBy('tanggal_mulai', 'asc')
-            ->paginate(10)
-            ->withQueryString();
-
-        $pegawaiList = $canSelectPegawai
-            ? Pegawai::where('status_pegawai', 'Aktif')->orderBy('nama')->get(['id', 'nama', 'nip', 'gelar_depan', 'gelar_belakang', 'status_asn', 'jenis_pegawai'])
-            : collect();
-
-        return view('pengajuan-cuti.buku-cuti', compact('pegawai', 'catatanCuti', 'rekapBkn', 'riwayatCuti', 'tahun', 'canSelectPegawai', 'pegawaiList'));
+        return [
+            'role_mode'    => 'pegawai',
+            'can_select'   => false,
+            'scoped_ids'   => $selfPegawai ? [(int) $selfPegawai->id] : [],
+            'scope_label'  => 'Buku Kendali Cuti Mandiri (Pribadi)',
+            'self_pegawai' => $selfPegawai,
+        ];
     }
 
     /**
-     * Ekspor PDF Buku Cuti Mandiri Pegawai (Kartu Kendali Cuti)
+     * Buku Kendali Cuti Berbasis Peran (Admin: Semua Pegawai/Pilih, Pimpinan: Cakupan/Pribadi, Pegawai: Pribadi)
+     */
+    public function bukuCutiSaya(Request $request)
+    {
+        $user  = $request->user();
+        $scope = $this->resolveBukuCutiScope($user);
+
+        $roleMode         = $scope['role_mode'];
+        $canSelectPegawai = $scope['can_select'];
+        $scopedIds        = $scope['scoped_ids'];
+        $scopeLabel       = $scope['scope_label'];
+        $selfPegawai      = $scope['self_pegawai'];
+
+        $tahun       = (int) $request->input('tahun', now()->year);
+        $rawPegParam = $request->input('pegawai_id');
+        $search      = trim((string) $request->input('search', ''));
+        $jenis       = $request->input('jenis');
+        $status      = $request->input('status');
+        $unitKerjaId = $request->filled('unit_kerja_id') ? (int) $request->input('unit_kerja_id') : null;
+
+        // Tentukan mode tampilan: 'semua' (default Admin & Pimpinan saat tanpa pegawai_id spesifik) vs 'perorangan'
+        if (!$canSelectPegawai) {
+            if ($request->filled('pegawai_id') && (!$selfPegawai || (int) $rawPegParam !== (int) $selfPegawai->id)) {
+                abort(403, 'Anda hanya berhak melihat Buku Kendali Cuti pribadi Anda.');
+            }
+            if (!$selfPegawai) {
+                return redirect()->route('dashboard')->with('error', 'Akun Anda belum terhubung dengan data pegawai.');
+            }
+            $viewMode = 'perorangan';
+            $pegawai  = $selfPegawai;
+        } else {
+            if ($request->filled('pegawai_id') && $rawPegParam !== 'all') {
+                $targetId = (int) $rawPegParam;
+                if ($scopedIds !== null && !in_array($targetId, $scopedIds, true)) {
+                    abort(403, 'Anda tidak memiliki akses ke Buku Kendali Cuti pegawai di luar cakupan wewenang Anda.');
+                }
+                $viewMode = 'perorangan';
+                $pegawai  = Pegawai::with(['unitKerja', 'jabatan'])->findOrFail($targetId);
+            } else {
+                $viewMode = 'semua';
+                $pegawai  = $selfPegawai; // Boleh null untuk Administrator murni
+            }
+        }
+
+        $pegawaiList = $canSelectPegawai
+            ? Pegawai::where('status_pegawai', 'Aktif')
+                ->hanyaAsn()
+                ->when($scopedIds !== null, fn($q) => $q->whereIn('id', $scopedIds))
+                ->orderBy('nama')
+                ->get(['id', 'nama', 'nip', 'gelar_depan', 'gelar_belakang', 'status_asn', 'jenis_pegawai'])
+            : collect();
+
+        $yearFilter = function ($q) use ($tahun) {
+            $q->whereYear('tanggal_mulai', $tahun)
+              ->orWhereYear('tanggal_selesai', $tahun);
+        };
+
+        $unitKerjaList = $viewMode === 'semua' ? \App\Models\UnitKerja::orderBy('nama_unit')->get() : collect();
+        $catatanCuti   = null;
+        $rekapBkn      = null;
+        $summarySemua  = null;
+
+        if ($viewMode === 'semua') {
+            $baseYearQuery = PengajuanCuti::where($yearFilter)
+                ->when($scopedIds !== null, fn($q) => $q->whereIn('pegawai_id', $scopedIds));
+
+            $summarySemua = [
+                'total_pegawai_bertransaksi' => (clone $baseYearQuery)->distinct('pegawai_id')->count('pegawai_id'),
+                'total_transaksi'            => (clone $baseYearQuery)->count(),
+                'total_disetujui'            => (clone $baseYearQuery)->whereIn('status', PengajuanCuti::APPROVED_STATUSES)->count(),
+                'total_hari_disetujui'       => (int) (clone $baseYearQuery)->whereIn('status', PengajuanCuti::APPROVED_STATUSES)->sum('jumlah_hari'),
+                'total_menunggu'             => (clone $baseYearQuery)->whereIn('status', PengajuanCuti::PENDING_STATUSES)->count(),
+                'total_ditolak'              => (clone $baseYearQuery)->where('status', 'Ditolak')->count(),
+            ];
+
+            $riwayatCuti = PengajuanCuti::with(['pegawai.unitKerja', 'pegawai.jabatan'])
+                ->where($yearFilter)
+                ->when($scopedIds !== null, fn($q) => $q->whereIn('pegawai_id', $scopedIds))
+                ->when($search !== '', function ($q) use ($search) {
+                    $q->where(function ($sq) use ($search) {
+                        $sq->where('nomor_surat', 'like', "%{$search}%")
+                           ->orWhere('alasan', 'like', "%{$search}%")
+                           ->orWhere('jenis_cuti', 'like', "%{$search}%")
+                           ->orWhereHas('pegawai', function ($p) use ($search) {
+                               $p->where('nama', 'like', "%{$search}%")
+                                 ->orWhere('nip', 'like', "%{$search}%")
+                                 ->orWhere('nidn_nuptk', 'like', "%{$search}%");
+                           });
+                    });
+                })
+                ->when($unitKerjaId, fn($q) => $q->whereHas('pegawai', fn($p) => $p->where('unit_kerja_id', $unitKerjaId)))
+                ->when($jenis, function ($q) use ($jenis) {
+                    if (in_array($jenis, ['Cuti Alasan Penting', 'Cuti Karena Alasan Penting'], true)) {
+                        $q->whereIn('jenis_cuti', ['Cuti Alasan Penting', 'Cuti Karena Alasan Penting']);
+                    } else {
+                        $q->where('jenis_cuti', $jenis);
+                    }
+                })
+                ->when($status, function ($q) use ($status) {
+                    if ($status === 'Menunggu Persetujuan') {
+                        $q->whereIn('status', PengajuanCuti::PENDING_STATUSES);
+                    } elseif ($status === 'Disetujui') {
+                        $q->whereIn('status', PengajuanCuti::APPROVED_STATUSES);
+                    } else {
+                        $q->where('status', $status);
+                    }
+                })
+                ->orderBy('tanggal_mulai', 'desc')
+                ->orderBy('id', 'desc')
+                ->paginate(15)
+                ->withQueryString();
+        } else {
+            $catatanCuti = $pegawai->getCatatanCutiTahunan($tahun);
+            $rekapBkn    = $pegawai->getCutiRekapBkn($tahun);
+
+            $riwayatCuti = PengajuanCuti::where('pegawai_id', $pegawai->id)
+                ->where($yearFilter)
+                ->orderBy('tanggal_mulai', 'asc')
+                ->paginate(10)
+                ->withQueryString();
+        }
+
+        return view('pengajuan-cuti.buku-cuti', compact(
+            'pegawai', 'selfPegawai', 'catatanCuti', 'rekapBkn', 'riwayatCuti', 'tahun',
+            'canSelectPegawai', 'pegawaiList', 'viewMode', 'roleMode', 'scopeLabel',
+            'summarySemua', 'unitKerjaList', 'search', 'jenis', 'status', 'unitKerjaId'
+        ));
+    }
+
+    /**
+     * Ekspor PDF Buku Kendali Cuti (Perorangan maupun Kolektif Seluruh Pegawai dalam Cakupan)
      */
     public function exportBukuCutiPdf(Request $request)
     {
-        $user = $request->user();
-        $pegawai = $this->resolveUserPegawai($user);
-        $canSelectPegawai = $user->hasRole('admin') || $user->hasRole('pimpinan') || $user->isAtasan();
+        $user  = $request->user();
+        $scope = $this->resolveBukuCutiScope($user);
 
-        if ($canSelectPegawai && $request->filled('pegawai_id')) {
-            $pegawai = Pegawai::findOrFail((int) $request->input('pegawai_id'));
+        $canSelectPegawai = $scope['can_select'];
+        $scopedIds        = $scope['scoped_ids'];
+        $scopeLabel       = $scope['scope_label'];
+        $selfPegawai      = $scope['self_pegawai'];
+
+        $tahun       = (int) $request->input('tahun', now()->year);
+        $rawPegParam = $request->input('pegawai_id');
+        $search      = trim((string) $request->input('search', ''));
+        $jenis       = $request->input('jenis');
+        $status      = $request->input('status');
+        $unitKerjaId = $request->filled('unit_kerja_id') ? (int) $request->input('unit_kerja_id') : null;
+
+        $yearFilter = function ($q) use ($tahun) {
+            $q->whereYear('tanggal_mulai', $tahun)
+              ->orWhereYear('tanggal_selesai', $tahun);
+        };
+
+        // Mode Kolektif (Semua Pegawai dalam cakupan) untuk Admin / Pimpinan
+        if ($canSelectPegawai && (!$request->filled('pegawai_id') || $rawPegParam === 'all')) {
+            $mode = 'semua';
+            $riwayatCuti = PengajuanCuti::with(['pegawai.unitKerja', 'pegawai.jabatan'])
+                ->where($yearFilter)
+                ->when($scopedIds !== null, fn($q) => $q->whereIn('pegawai_id', $scopedIds))
+                ->when($search !== '', function ($q) use ($search) {
+                    $q->where(function ($sq) use ($search) {
+                        $sq->where('nomor_surat', 'like', "%{$search}%")
+                           ->orWhere('alasan', 'like', "%{$search}%")
+                           ->orWhere('jenis_cuti', 'like', "%{$search}%")
+                           ->orWhereHas('pegawai', function ($p) use ($search) {
+                               $p->where('nama', 'like', "%{$search}%")
+                                 ->orWhere('nip', 'like', "%{$search}%");
+                           });
+                    });
+                })
+                ->when($unitKerjaId, fn($q) => $q->whereHas('pegawai', fn($p) => $p->where('unit_kerja_id', $unitKerjaId)))
+                ->when($jenis, function ($q) use ($jenis) {
+                    if (in_array($jenis, ['Cuti Alasan Penting', 'Cuti Karena Alasan Penting'], true)) {
+                        $q->whereIn('jenis_cuti', ['Cuti Alasan Penting', 'Cuti Karena Alasan Penting']);
+                    } else {
+                        $q->where('jenis_cuti', $jenis);
+                    }
+                })
+                ->when($status, function ($q) use ($status) {
+                    if ($status === 'Menunggu Persetujuan') {
+                        $q->whereIn('status', PengajuanCuti::PENDING_STATUSES);
+                    } elseif ($status === 'Disetujui') {
+                        $q->whereIn('status', PengajuanCuti::APPROVED_STATUSES);
+                    } else {
+                        $q->where('status', $status);
+                    }
+                })
+                ->orderBy('tanggal_mulai', 'asc')
+                ->get();
+
+            $pdf = Pdf::loadView('exports.pdf.buku_cuti_pegawai', [
+                'mode'        => $mode,
+                'pegawai'     => null,
+                'catatanCuti' => null,
+                'riwayatCuti' => $riwayatCuti,
+                'tahun'       => $tahun,
+                'scopeLabel'  => $scopeLabel,
+            ])->setPaper('a4', 'landscape');
+
+            return $pdf->stream("Buku_Kendali_Cuti_Kolektif_{$tahun}.pdf");
         }
 
-        if (!$pegawai && $canSelectPegawai) {
-            $pegawai = Pegawai::where('status_pegawai', 'Aktif')->orderBy('nama')->first();
+        // Mode Perorangan
+        if (!$canSelectPegawai) {
+            if ($request->filled('pegawai_id') && (!$selfPegawai || (int) $rawPegParam !== (int) $selfPegawai->id)) {
+                abort(403, 'Anda hanya berhak mengunduh Buku Kendali Cuti pribadi Anda.');
+            }
+            $pegawai = $selfPegawai;
+        } else {
+            $targetId = (int) $rawPegParam;
+            if ($scopedIds !== null && !in_array($targetId, $scopedIds, true)) {
+                abort(403, 'Anda tidak berhak mengunduh Buku Kendali Cuti pegawai di luar cakupan wewenang Anda.');
+            }
+            $pegawai = Pegawai::with(['unitKerja', 'jabatan'])->findOrFail($targetId);
         }
 
         if (!$pegawai) {
             abort(404, 'Data pegawai tidak ditemukan.');
         }
 
-        $tahun = (int) $request->input('tahun', now()->year);
+        $mode        = 'perorangan';
         $catatanCuti = $pegawai->getCatatanCutiTahunan($tahun);
-
         $riwayatCuti = PengajuanCuti::where('pegawai_id', $pegawai->id)
-            ->where(function ($q) use ($tahun) {
-                $q->whereYear('tanggal_mulai', $tahun)
-                  ->orWhereYear('tanggal_selesai', $tahun);
-            })
+            ->where($yearFilter)
             ->orderBy('tanggal_mulai', 'asc')
             ->get();
 
-        $pdf = Pdf::loadView('exports.pdf.buku_cuti_pegawai', compact('pegawai', 'catatanCuti', 'riwayatCuti', 'tahun'))
+        $pdf = Pdf::loadView('exports.pdf.buku_cuti_pegawai', compact('mode', 'pegawai', 'catatanCuti', 'riwayatCuti', 'tahun', 'scopeLabel'))
             ->setPaper('a4', 'portrait');
 
         return $pdf->stream("Buku_Cuti_{$pegawai->nip}_{$tahun}.pdf");
     }
 
     /**
-     * Dashboard Monitoring Eksekutif Cuti untuk Pimpinan (Dekan, Wadek II, Kabag Umum)
+     * Dashboard Monitoring Eksekutif Cuti untuk Pimpinan (Dekan, Wadek II, Kabag Umum, Admin)
      */
     public function monitoringPimpinan(Request $request)
     {
@@ -1246,56 +1511,154 @@ class PengajuanCutiController extends Controller
             abort(403, 'Menu ini khusus untuk jajaran Pimpinan & Pejabat Berwenang.');
         }
 
-        $tahun = (int) $request->input('tahun', now()->year);
+        $scope      = $this->resolveBukuCutiScope($user);
+        $scopedIds  = $scope['scoped_ids'];
+        $scopeLabel = $scope['scope_label'];
+        $tahun      = (int) $request->input('tahun', now()->year);
+        $today      = Carbon::today('Asia/Jakarta')->toDateString();
 
-        // Statistik Utama (Sinkron penuh dengan Rekap Kuota Cuti — khusus ASN Aktif)
-        $totalPegawaiAktif = Pegawai::where('status_pegawai', 'Aktif')->hanyaAsn()->count();
+        $canOpenRekapKuota = $user->hasRole(['admin', 'pimpinan']) || $user->canAccessExecutiveKepegawaianMenus();
+
+        // Statistik Utama (Sinkron penuh dengan Rekap Kuota Cuti — khusus ASN Aktif dalam cakupan)
+        $totalPegawaiAktif = Pegawai::where('status_pegawai', 'Aktif')
+            ->hanyaAsn()
+            ->when($scopedIds !== null, fn($q) => $q->whereIn('id', $scopedIds))
+            ->count();
+
         $yearFilter = function ($q) use ($tahun) {
             $q->whereYear('tanggal_mulai', $tahun)
               ->orWhereYear('tanggal_selesai', $tahun);
         };
 
-        $totalCutiTahunIni = PengajuanCuti::where($yearFilter)->count();
-        $cutiDisetujui     = PengajuanCuti::where($yearFilter)->whereIn('status', ['Disetujui', 'Selesai'])->count();
-        $cutiMenunggu      = PengajuanCuti::where($yearFilter)->whereIn('status', [
-            'Menunggu Persetujuan',
-            'Disetujui Atasan (Menunggu PYBMC)',
-            'Disetujui Atasan (Menunggu Keputusan Akhir)'
-        ])->count();
+        $allCutiTahunIni = PengajuanCuti::with(['pegawai.unitKerja', 'pegawai.jabatan'])
+            ->where($yearFilter)
+            ->when($scopedIds !== null, fn($q) => $q->whereIn('pegawai_id', $scopedIds))
+            ->orderByDesc('tanggal_mulai')
+            ->orderByDesc('id')
+            ->get();
+
+        $totalCutiTahunIni = $allCutiTahunIni->count();
+        $approvedItems     = $allCutiTahunIni->filter(fn($c) => in_array($c->status, PengajuanCuti::APPROVED_STATUSES, true));
+        $pendingItems      = $allCutiTahunIni->filter(fn($c) => in_array($c->status, PengajuanCuti::PENDING_STATUSES, true));
+        $rejectedItems     = $allCutiTahunIni->filter(fn($c) => $c->status === PengajuanCuti::STATUS_DITOLAK);
+
+        $cutiDisetujui      = $approvedItems->count();
+        $totalHariDisetujui = (int) $approvedItems->sum('jumlah_hari');
+        $cutiMenunggu       = $pendingItems->count();
+        $cutiDitolak        = $rejectedItems->count();
+
+        $cutiHariIni = PengajuanCuti::whereIn('status', PengajuanCuti::APPROVED_STATUSES)
+            ->when($scopedIds !== null, fn($q) => $q->whereIn('pegawai_id', $scopedIds))
+            ->whereDate('tanggal_mulai', '<=', $today)
+            ->whereDate('tanggal_selesai', '>=', $today)
+            ->count();
 
         // Pegawai dengan sisa cuti N-2 yang rawan hangus (jika ada sisa di N-2 > 0)
         $tahunN2 = $tahun - 2;
-        $rawanHangusList = \App\Models\KuotaCutiPegawai::with(['pegawai.unitKerja', 'pegawai.jabatan'])
+        $rawanHangusQuery = \App\Models\KuotaCutiPegawai::with(['pegawai.unitKerja', 'pegawai.jabatan'])
             ->where('tahun', $tahunN2)
             ->where('sisa_kuota', '>', 0)
-            ->whereHas('pegawai', fn($q) => $q->where('status_pegawai', 'Aktif'))
-            ->orderBy('sisa_kuota', 'desc')
-            ->take(10)
-            ->get();
+            ->whereHas('pegawai', function ($q) use ($scopedIds) {
+                $q->where('status_pegawai', 'Aktif')
+                  ->hanyaAsn()
+                  ->when($scopedIds !== null, fn($sq) => $sq->whereIn('id', $scopedIds));
+            })
+            ->orderBy('sisa_kuota', 'desc');
+
+        $rawanHangusTotal = (clone $rawanHangusQuery)->count();
+        $rawanHangusList  = $rawanHangusQuery->take(10)->get();
 
         // Pengajuan cuti khusus (Cuti Melahirkan, Cuti Besar, CLTN, Cuti Sakit > 3 hari)
-        $cutiKhusus = PengajuanCuti::with(['pegawai.unitKerja', 'pegawai.jabatan'])
-            ->where($yearFilter)
-            ->where(function ($q) {
-                $q->whereIn('jenis_cuti', ['Cuti Melahirkan', 'Cuti Besar', 'Cuti di Luar Tanggungan Negara'])
-                  ->orWhere(function ($sq) {
-                      $sq->where('jenis_cuti', 'Cuti Sakit')->where('jumlah_hari', '>', 3);
-                  });
-            })
-            ->latest('tanggal_mulai')
-            ->take(10)
-            ->get();
+        $cutiKhususAll = $allCutiTahunIni->filter(function ($c) {
+            return in_array($c->jenis_cuti, ['Cuti Melahirkan', 'Cuti Besar', 'Cuti di Luar Tanggungan Negara'], true)
+                || ($c->jenis_cuti === 'Cuti Sakit' && (int) $c->jumlah_hari > 3);
+        })->values();
+        $cutiKhususTotal = $cutiKhususAll->count();
+        $cutiKhusus      = $cutiKhususAll->take(10);
 
-        // Rekap distribusi cuti per Unit Kerja
-        $unitCutiStats = \App\Models\UnitKerja::withCount(['pegawai as jumlah_cuti' => function ($q) use ($yearFilter) {
-            $q->whereHas('pengajuanCuti', function ($cq) use ($yearFilter) {
-                $cq->where($yearFilter)->whereIn('status', ['Disetujui', 'Selesai']);
-            });
-        }])->get();
+        $formatTx = function (PengajuanCuti $c) use ($tahun) {
+            return [
+                'id'          => $c->id,
+                'pegawai_id'  => $c->pegawai_id,
+                'nama'        => $c->pegawai?->nama_lengkap ?? $c->pegawai?->nama ?? '-',
+                'nip'         => $c->pegawai?->nip ?? '-',
+                'status_asn'  => $c->pegawai?->status_asn_cuti ?? 'ASN',
+                'unit_kerja'  => $c->pegawai?->unit_kerja_tampil ?? '-',
+                'jenis_cuti'  => $c->jenis_cuti,
+                'tanggal'     => ($c->tanggal_mulai ? $c->tanggal_mulai->format('d/m/Y') : '-') . ' s.d. ' . ($c->tanggal_selesai ? $c->tanggal_selesai->format('d/m/Y') : '-'),
+                'jumlah_hari' => (int) $c->jumlah_hari,
+                'status'      => $c->status_label ?? $c->status,
+                'show_url'    => route('pengajuan-cuti.show', $c->id),
+                'buku_url'    => $c->pegawai_id ? route('pengajuan-cuti.buku-cuti', ['pegawai_id' => $c->pegawai_id, 'tahun' => $tahun]) : '#',
+            ];
+        };
+
+        // Ringkasan per Jenis Cuti (dengan daftar transaksi untuk modal detail & tautan ke E-Cuti Index)
+        $jenisDefinitions = [
+            'Cuti Tahunan'                    => ['label' => 'Cuti Tahunan', 'filter' => 'Cuti Tahunan', 'color' => 'emerald'],
+            'Cuti Sakit'                      => ['label' => 'Cuti Sakit', 'filter' => 'Cuti Sakit', 'color' => 'rose'],
+            'Cuti Melahirkan'                 => ['label' => 'Cuti Melahirkan', 'filter' => 'Cuti Melahirkan', 'color' => 'pink'],
+            'Cuti Alasan Penting'             => ['label' => 'Cuti Alasan Penting (CAP)', 'filter' => 'Cuti Alasan Penting', 'color' => 'cyan'],
+            'Cuti Besar'                      => ['label' => 'Cuti Besar', 'filter' => 'Cuti Besar', 'color' => 'purple'],
+            'Cuti di Luar Tanggungan Negara'  => ['label' => 'CLTN', 'filter' => 'Cuti di Luar Tanggungan Negara', 'color' => 'slate'],
+            'Cuti Bersama'                    => ['label' => 'Cuti Bersama', 'filter' => 'Cuti Bersama', 'color' => 'indigo'],
+        ];
+
+        $jenisCutiStats = collect($jenisDefinitions)->map(function ($def, $key) use ($allCutiTahunIni, $tahun, $formatTx) {
+            $matching = $allCutiTahunIni->filter(function ($c) use ($key) {
+                if ($key === 'Cuti Alasan Penting') {
+                    return in_array($c->jenis_cuti, ['Cuti Alasan Penting', 'Cuti Karena Alasan Penting'], true);
+                }
+                return $c->jenis_cuti === $key;
+            })->values();
+
+            $disetujui = $matching->filter(fn($c) => in_array($c->status, PengajuanCuti::APPROVED_STATUSES, true));
+            $menunggu  = $matching->filter(fn($c) => in_array($c->status, PengajuanCuti::PENDING_STATUSES, true));
+
+            return (object) [
+                'key'           => $key,
+                'label'         => $def['label'],
+                'color'         => $def['color'],
+                'total'         => $matching->count(),
+                'disetujui'     => $disetujui->count(),
+                'menunggu'      => $menunggu->count(),
+                'total_hari'    => (int) $disetujui->sum('jumlah_hari'),
+                'pegawai_unik'  => $matching->pluck('pegawai_id')->filter()->unique()->count(),
+                'filter_url'    => route('pengajuan-cuti.index', ['tahun' => $tahun, 'jenis' => $def['filter']]),
+                'transaksi_list' => $matching->take(25)->map($formatTx)->values()->all(),
+            ];
+        })->values();
+
+        // Rekap distribusi cuti per Unit Kerja (lengkap: jumlah pegawai unik, transaksi, hari kerja, & daftar transaksi untuk modal)
+        $units = \App\Models\UnitKerja::withCount(['pegawai as jumlah_asn' => function ($q) use ($scopedIds) {
+            $q->where('status_pegawai', 'Aktif')
+              ->hanyaAsn()
+              ->when($scopedIds !== null, fn($sq) => $sq->whereIn('id', $scopedIds));
+        }])->orderBy('nama_unit')->get();
+
+        $cutiByUnit = $allCutiTahunIni->groupBy(fn($c) => (int) ($c->pegawai?->unit_kerja_id ?? 0));
+
+        $unitCutiStats = $units->map(function ($u) use ($cutiByUnit, $tahun, $formatTx) {
+            $items     = $cutiByUnit->get((int) $u->id, collect())->values();
+            $disetujui = $items->filter(fn($c) => in_array($c->status, PengajuanCuti::APPROVED_STATUSES, true));
+            $menunggu  = $items->filter(fn($c) => in_array($c->status, PengajuanCuti::PENDING_STATUSES, true));
+
+            $u->jumlah_cuti       = $disetujui->pluck('pegawai_id')->filter()->unique()->count();
+            $u->jumlah_transaksi  = $disetujui->count();
+            $u->jumlah_total      = $items->count();
+            $u->jumlah_menunggu   = $menunggu->count();
+            $u->jumlah_hari       = (int) $disetujui->sum('jumlah_hari');
+            $u->filter_url        = route('pengajuan-cuti.index', ['tahun' => $tahun, 'unit_kerja_id' => $u->id]);
+            $u->rekap_url         = route('pengajuan-cuti.rekap-kuota', ['tahun' => $tahun, 'unit_kerja_id' => $u->id]);
+            $u->transaksi_list    = $items->take(30)->map($formatTx)->values()->all();
+            return $u;
+        });
 
         return view('pengajuan-cuti.monitoring-pimpinan', compact(
-            'tahun', 'totalPegawaiAktif', 'totalCutiTahunIni', 'cutiDisetujui',
-            'cutiMenunggu', 'rawanHangusList', 'cutiKhusus', 'unitCutiStats'
+            'tahun', 'scopeLabel', 'canOpenRekapKuota', 'totalPegawaiAktif',
+            'totalCutiTahunIni', 'cutiDisetujui', 'totalHariDisetujui', 'cutiMenunggu',
+            'cutiDitolak', 'cutiHariIni', 'rawanHangusList', 'rawanHangusTotal',
+            'cutiKhusus', 'cutiKhususTotal', 'jenisCutiStats', 'unitCutiStats'
         ));
     }
 }

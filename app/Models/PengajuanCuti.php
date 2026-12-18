@@ -19,6 +19,25 @@ class PengajuanCuti extends Model
     public const STATUS_DITOLAK          = 'Ditolak';
     public const STATUS_DIBATALKAN       = 'Dibatalkan';
 
+    public const PENDING_STATUSES = [
+        'Menunggu Persetujuan',
+        'Menunggu Pertimbangan Atasan',
+        'Menunggu Persetujuan Atasan',
+        'Disetujui Atasan (Menunggu PYBMC)',
+        'Disetujui Atasan (Menunggu Keputusan Akhir)',
+    ];
+
+    public const INITIAL_PENDING_STATUSES = [
+        'Menunggu Persetujuan',
+        'Menunggu Pertimbangan Atasan',
+        'Menunggu Persetujuan Atasan',
+    ];
+
+    public const APPROVED_STATUSES = [
+        'Disetujui',
+        'Selesai',
+    ];
+
     protected $fillable = [
         'pegawai_id',
         'jenis_cuti',
