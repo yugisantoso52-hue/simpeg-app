@@ -1,4 +1,5 @@
 <div class="mt-6 border-t pt-6 space-y-4">
+    <input type="hidden" name="riwayat_diklat_submitted" value="1">
     <div class="flex justify-between items-center">
         <h3 class="text-lg font-semibold text-gray-800">Riwayat Pendidikan dan Pelatihan (Diklat)</h3>
         <button type="button" id="add-diklat-btn" class="bg-blue-600 hover:bg-blue-700 text-white text-xs font-semibold px-3 py-1.5 rounded-lg shadow-sm transition">

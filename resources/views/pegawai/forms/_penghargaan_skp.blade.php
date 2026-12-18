@@ -280,6 +280,7 @@
     {{-- 4. RIWAYAT PENGHARGAAN & TANDA JASA LAINNYA                               --}}
     {{-- ========================================================================= --}}
     <div class="mt-4 pt-4 border-t border-gray-200 space-y-3">
+        <input type="hidden" name="riwayat_penghargaan_submitted" value="1">
         <div class="flex justify-between items-center">
             <div>
                 <h4 class="text-sm font-bold text-gray-800">Riwayat Penghargaan & Tanda Jasa Lainnya</h4>

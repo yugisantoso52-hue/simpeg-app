@@ -49,7 +49,7 @@ class UpdatePegawaiRequest extends FormRequest
         // Jabatan struktural hanya boleh ditetapkan lewat verifikasi (Admin / Ka Pokja Keu-Kepeg) berdasarkan SK.
         // Tabel riwayat_jabatan di form tidak boleh dipakai pegawai biasa untuk menetapkan jabatan sendiri.
         if (!($user && $user->hasRole('admin'))) {
-            unset($data['riwayat_jabatan'], $data['jabatan_id']);
+            unset($data['riwayat_jabatan'], $data['riwayat_jabatan_submitted'], $data['jabatan_id']);
         }
 
         if (!$canManageKepegawaian) {
@@ -97,7 +97,9 @@ class UpdatePegawaiRequest extends FormRequest
                 $data['file_sk_kgb_terakhir'],
                 $data['file_pak'],
                 $data['riwayat_pangkat'],
-                $data['tugas_belajar']
+                $data['riwayat_pangkat_submitted'],
+                $data['tugas_belajar'],
+                $data['tugas_belajar_submitted']
             );
         }
 
@@ -238,6 +240,7 @@ class UpdatePegawaiRequest extends FormRequest
             'penugasan.*.peran'                        => 'nullable|string|in:Ketua,Sekretaris,Koordinator,Anggota,Staf',
 
             // Validasi Input Multi-Riwayat Pendidikan (Opsional)
+            'riwayat_pendidikan_submitted'             => 'nullable|boolean',
             'riwayat_pendidikan'                       => 'nullable|array',
             'riwayat_pendidikan.*.id'                  => 'nullable|integer',
             'riwayat_pendidikan.*.jenjang'             => 'nullable|string|max:50',
@@ -248,6 +251,7 @@ class UpdatePegawaiRequest extends FormRequest
             'riwayat_pendidikan.*.ijazah'              => 'nullable|file|mimes:pdf,jpg,jpeg,png|max:10240',
 
             // Validasi Input Multi-Riwayat Pangkat (Opsional)
+            'riwayat_pangkat_submitted'                => 'nullable|boolean',
             'riwayat_pangkat'                          => 'nullable|array',
             'riwayat_pangkat.*.id'                     => 'nullable|integer',
             'riwayat_pangkat.*.golongan_id'            => 'nullable|exists:golongan,id',
@@ -258,6 +262,7 @@ class UpdatePegawaiRequest extends FormRequest
             'riwayat_pangkat.*.file_sk'                => 'nullable|file|mimes:pdf,jpg,jpeg,png|max:10240',
 
             // Validasi Input Multi-Riwayat Jabatan (Opsional)
+            'riwayat_jabatan_submitted'                => 'nullable|boolean',
             'riwayat_jabatan'                          => 'nullable|array',
             'riwayat_jabatan.*.id'                     => 'nullable|integer',
             'riwayat_jabatan.*.jabatan_id'             => 'nullable|exists:jabatan,id',
@@ -269,6 +274,7 @@ class UpdatePegawaiRequest extends FormRequest
             'riwayat_jabatan.*.file_sk'                => 'nullable|file|mimes:pdf,jpg,jpeg,png|max:10240',
 
             // Validasi Input Multi-Riwayat Diklat (Opsional)
+            'riwayat_diklat_submitted'                 => 'nullable|boolean',
             'riwayat_diklat'                           => 'nullable|array',
             'riwayat_diklat.*.id'                      => 'nullable|integer',
             'riwayat_diklat.*.nama_diklat'             => 'nullable|string|max:255',
@@ -301,6 +307,7 @@ class UpdatePegawaiRequest extends FormRequest
             'piagam_satyalancana.file_sk'               => 'nullable|file|mimes:pdf,jpg,jpeg,png|max:10240',
 
             // Validasi Input Multi-Riwayat Penghargaan & Tanda Jasa Lainnya (Opsional)
+            'riwayat_penghargaan_submitted'            => 'nullable|boolean',
             'riwayat_penghargaan'                      => 'nullable|array',
             'riwayat_penghargaan.*.id'                 => 'nullable|integer',
             'riwayat_penghargaan.*.nama_penghargaan'   => 'nullable|string|max:255',
@@ -311,6 +318,7 @@ class UpdatePegawaiRequest extends FormRequest
             'riwayat_penghargaan.*.file_sk'            => 'nullable|file|mimes:pdf,jpg,jpeg,png|max:10240',
 
             // Validasi Input Multi-Riwayat Keanggotaan Organisasi (Opsional)
+            'riwayat_organisasi_submitted'             => 'nullable|boolean',
             'riwayat_organisasi'                       => 'nullable|array',
             'riwayat_organisasi.*.id'                  => 'nullable|integer',
             'riwayat_organisasi.*.nama_organisasi'     => 'nullable|string|max:255',
@@ -320,6 +328,7 @@ class UpdatePegawaiRequest extends FormRequest
             'riwayat_organisasi.*.masih_aktif'         => 'nullable|boolean',
 
             // Validasi Input Multi-Riwayat Publikasi Ilmiah & Karya (Opsional)
+            'riwayat_publikasi_submitted'              => 'nullable|boolean',
             'riwayat_publikasi'                        => 'nullable|array',
             'riwayat_publikasi.*.id'                   => 'nullable|integer',
             'riwayat_publikasi.*.judul_publikasi'      => 'nullable|string|max:500',
@@ -333,6 +342,7 @@ class UpdatePegawaiRequest extends FormRequest
             'riwayat_publikasi.*.file_publikasi'       => 'nullable|file|mimes:pdf,jpg,jpeg,png|max:10240',
 
             // Validasi Input Multi-Riwayat Tugas Belajar & Izin Belajar (Opsional)
+            'tugas_belajar_submitted'                  => 'nullable|boolean',
             'tugas_belajar'                            => 'nullable|array',
             'tugas_belajar.*.id'                       => 'nullable|integer',
             'tugas_belajar.*.jenis_pengembangan'       => 'nullable|string|max:100',

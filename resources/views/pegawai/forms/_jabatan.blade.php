@@ -1,4 +1,5 @@
 <div id="section-jabatan" class="mt-6 border-t pt-6 space-y-4">
+    <input type="hidden" name="riwayat_jabatan_submitted" value="1">
     <div class="flex justify-between items-center">
         <h3 class="text-lg font-semibold text-gray-800">Riwayat Jabatan</h3>
         <button type="button" id="add-jabatan-btn" class="bg-blue-600 hover:bg-blue-700 text-white text-xs font-semibold px-3 py-1.5 rounded-lg shadow-sm transition">

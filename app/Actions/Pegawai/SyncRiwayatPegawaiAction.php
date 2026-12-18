@@ -39,7 +39,7 @@ class SyncRiwayatPegawaiAction
      */
     protected function syncPendidikan(Pegawai $pegawai, array $data, array $files, bool $isUpdate): void
     {
-        if (!array_key_exists('riwayat_pendidikan', $data)) {
+        if (!array_key_exists('riwayat_pendidikan', $data) && empty($data['riwayat_pendidikan_submitted'])) {
             return;
         }
         $incoming = $data['riwayat_pendidikan'] ?? [];
@@ -101,7 +101,7 @@ class SyncRiwayatPegawaiAction
      */
     protected function syncDiklat(Pegawai $pegawai, array $data, array $files, bool $isUpdate): void
     {
-        if (!array_key_exists('riwayat_diklat', $data)) {
+        if (!array_key_exists('riwayat_diklat', $data) && empty($data['riwayat_diklat_submitted'])) {
             return;
         }
         $incoming = $data['riwayat_diklat'] ?? [];
@@ -142,17 +142,22 @@ class SyncRiwayatPegawaiAction
             $tanggalMulai   = !empty($row['tanggal_mulai']) ? $row['tanggal_mulai'] : date('Y-m-d');
             $tanggalSelesai = !empty($row['tanggal_selesai']) ? $row['tanggal_selesai'] : $tanggalMulai;
 
+            $isExistingRow = $isUpdate && !empty($row['id']);
             $payload = [
                 'nama_diklat'      => $row['nama_diklat'],
                 'jenis_diklat'     => $row['jenis_diklat'] ?? null,
                 'penyelenggara'    => $row['penyelenggara'] ?? null,
-                'nomor_sertifikat' => $row['nomor_sertifikat'] ?? null,
                 'tanggal_mulai'    => $tanggalMulai,
                 'tanggal_selesai'  => $tanggalSelesai,
                 'jumlah_jam'       => isset($row['jumlah_jam']) && $row['jumlah_jam'] !== '' ? (int)$row['jumlah_jam'] : null,
                 'status'           => $row['status'] ?? 'Aktif',
-                'keterangan'       => $row['keterangan'] ?? null,
             ];
+            if (!$isExistingRow || array_key_exists('nomor_sertifikat', $row)) {
+                $payload['nomor_sertifikat'] = $row['nomor_sertifikat'] ?? null;
+            }
+            if (!$isExistingRow || array_key_exists('keterangan', $row)) {
+                $payload['keterangan'] = $row['keterangan'] ?? null;
+            }
             if ($fileSertifikat) {
                 $payload['file_sertifikat'] = $fileSertifikat;
             }
@@ -170,7 +175,7 @@ class SyncRiwayatPegawaiAction
      */
     protected function syncJabatan(Pegawai $pegawai, array $data, array $files, bool $isUpdate): void
     {
-        if (!array_key_exists('riwayat_jabatan', $data) || empty($data['riwayat_jabatan'])) {
+        if (empty($data['riwayat_jabatan']) && empty($data['riwayat_jabatan_submitted'])) {
             $activeJabatan = $pegawai->riwayatJabatan()->whereIn('status', ['aktif', 'Aktif'])->first();
             if ($activeJabatan) {
                 $updates = [];
@@ -180,13 +185,13 @@ class SyncRiwayatPegawaiAction
                 if (!empty($data['jabatan_id'])) {
                     $updates['jabatan_id'] = $data['jabatan_id'];
                 }
-                if (!empty($data['nomor_sk_pertama'])) {
+                if (empty($activeJabatan->nomor_sk) && !empty($data['nomor_sk_pertama'])) {
                     $updates['nomor_sk'] = $data['nomor_sk_pertama'];
                 }
-                if (!empty($data['tanggal_sk_pertama'])) {
+                if (empty($activeJabatan->tanggal_sk) && !empty($data['tanggal_sk_pertama'])) {
                     $updates['tanggal_sk'] = $data['tanggal_sk_pertama'];
                 }
-                if (!empty($data['tmt_sk_pertama'])) {
+                if (empty($activeJabatan->tmt_jabatan) && !empty($data['tmt_sk_pertama'])) {
                     $updates['tmt_jabatan'] = $data['tmt_sk_pertama'];
                 }
                 if (!empty($updates)) {
@@ -206,7 +211,9 @@ class SyncRiwayatPegawaiAction
             return;
         }
         $incoming = $data['riwayat_jabatan'] ?? [];
-        if (!is_array($incoming)) return;
+        if (!is_array($incoming)) {
+            $incoming = [];
+        }
 
         if ($isUpdate) {
             $existingIds = $pegawai->riwayatJabatan()->pluck('id')->toArray();
@@ -297,7 +304,7 @@ class SyncRiwayatPegawaiAction
             return;
         }
 
-        if (!array_key_exists('riwayat_pangkat', $data) || empty($data['riwayat_pangkat'])) {
+        if (empty($data['riwayat_pangkat']) && empty($data['riwayat_pangkat_submitted'])) {
             $activePangkat = $pegawai->riwayatPangkat()->whereIn('status', ['aktif', 'Aktif'])->first();
             if ($activePangkat && !empty($data['golongan_id'])) {
                 $updates = ['golongan_id' => $data['golongan_id']];
@@ -310,6 +317,9 @@ class SyncRiwayatPegawaiAction
                 if (!empty($data['tanggal_sk_pangkat_terakhir'])) {
                     $updates['tanggal_sk'] = $data['tanggal_sk_pangkat_terakhir'];
                 }
+                if (!empty($files['file_sk_pangkat_terakhir']) && !empty($data['file_sk_pangkat_terakhir'])) {
+                    $updates['file_sk'] = $data['file_sk_pangkat_terakhir'];
+                }
                 $activePangkat->update($updates);
             } elseif (!empty($data['golongan_id'])) {
                 $pegawai->riwayatPangkat()->create([
@@ -317,6 +327,7 @@ class SyncRiwayatPegawaiAction
                     'tmt'         => !empty($data['tmt_pangkat_terakhir']) ? $data['tmt_pangkat_terakhir'] : now(),
                     'nomor_sk'    => $data['nomor_sk_pangkat_terakhir'] ?? null,
                     'tanggal_sk'  => $data['tanggal_sk_pangkat_terakhir'] ?? null,
+                    'file_sk'     => $data['file_sk_pangkat_terakhir'] ?? null,
                     'status'      => 'aktif',
                     'keterangan'  => 'Sinkronisasi otomatis data pegawai',
                 ]);
@@ -324,7 +335,9 @@ class SyncRiwayatPegawaiAction
             return;
         }
         $incoming = $data['riwayat_pangkat'] ?? [];
-        if (!is_array($incoming)) return;
+        if (!is_array($incoming)) {
+            $incoming = [];
+        }
 
         if ($isUpdate) {
             $existingIds = $pegawai->riwayatPangkat()->pluck('id')->toArray();
@@ -358,13 +371,13 @@ class SyncRiwayatPegawaiAction
                 continue;
             }
 
+            $isExistingRow = $isUpdate && !empty($row['id']);
+            $existingRow = $isExistingRow ? $pegawai->riwayatPangkat()->where('id', $row['id'])->first() : null;
+
             $fileSk = null;
             if (isset($files['riwayat_pangkat'][$index]['file_sk'])) {
-                if ($isUpdate && !empty($row['id'])) {
-                    $old = $pegawai->riwayatPangkat()->where('id', $row['id'])->first();
-                    if ($old?->file_sk) {
-                        PegawaiStorageService::delete($old->file_sk);
-                    }
+                if ($existingRow?->file_sk) {
+                    PegawaiStorageService::delete($existingRow->file_sk);
                 }
                 $fileSk = PegawaiStorageService::store($files['riwayat_pangkat'][$index]['file_sk'], $pegawai, 'sk_pangkat');
                 $this->syncFileToDrive($pegawai, $files['riwayat_pangkat'][$index]['file_sk'], 'SK PANGKAT', '02_RIWAYAT_SK');
@@ -372,17 +385,52 @@ class SyncRiwayatPegawaiAction
 
             $status = ($lastActiveIndex !== null && $index === $lastActiveIndex) ? 'aktif' : 'nonaktif';
 
-            // Jika baris riwayat ini aktif, utamakan golongan_id dari form induk
+            // Jika baris riwayat ini aktif, selaraskan dengan perubahan form induk (Golongan, TMT & Detail SK Pangkat Terakhir)
             $finalGolongan = $row['golongan_id'];
-            if ($status === 'aktif' && !empty($data['golongan_id'])) {
-                $finalGolongan = $data['golongan_id'];
+            $finalTmt = !empty($row['tmt']) ? $row['tmt'] : now();
+            $finalNomorSk = $row['nomor_sk'] ?? null;
+            $finalTanggalSk = $row['tanggal_sk'] ?? null;
+
+            if ($status === 'aktif') {
+                if (!empty($data['golongan_id'])) {
+                    $finalGolongan = $data['golongan_id'];
+                }
+
+                $oldTmtStr = $existingRow?->tmt ? \Carbon\Carbon::parse($existingRow->tmt)->format('Y-m-d') : null;
+                $rowTmtStr = !empty($row['tmt']) ? \Carbon\Carbon::parse($row['tmt'])->format('Y-m-d') : null;
+                $topTmtStr = !empty($data['tmt_pangkat_terakhir']) ? \Carbon\Carbon::parse($data['tmt_pangkat_terakhir'])->format('Y-m-d') : null;
+                if ($topTmtStr !== null && ($rowTmtStr === null || $rowTmtStr === $oldTmtStr)) {
+                    $finalTmt = $topTmtStr;
+                } elseif ($rowTmtStr !== null) {
+                    $finalTmt = $rowTmtStr;
+                }
+
+                $oldNoSk = $existingRow?->nomor_sk;
+                $rowNoSk = $row['nomor_sk'] ?? null;
+                $topNoSk = $data['nomor_sk_pangkat_terakhir'] ?? null;
+                if (!blank($topNoSk) && ($rowNoSk === null || $rowNoSk === '' || $rowNoSk === $oldNoSk)) {
+                    $finalNomorSk = $topNoSk;
+                }
+
+                $oldTglSk = $existingRow?->tanggal_sk ? \Carbon\Carbon::parse($existingRow->tanggal_sk)->format('Y-m-d') : null;
+                $rowTglSk = !empty($row['tanggal_sk']) ? \Carbon\Carbon::parse($row['tanggal_sk'])->format('Y-m-d') : null;
+                $topTglSk = !empty($data['tanggal_sk_pangkat_terakhir']) ? \Carbon\Carbon::parse($data['tanggal_sk_pangkat_terakhir'])->format('Y-m-d') : null;
+                if ($topTglSk !== null && ($rowTglSk === null || $rowTglSk === $oldTglSk)) {
+                    $finalTanggalSk = $topTglSk;
+                } elseif ($rowTglSk !== null) {
+                    $finalTanggalSk = $rowTglSk;
+                }
+
+                if (!$fileSk && !empty($files['file_sk_pangkat_terakhir']) && !empty($data['file_sk_pangkat_terakhir'])) {
+                    $fileSk = $data['file_sk_pangkat_terakhir'];
+                }
             }
 
             $payload = [
                 'golongan_id' => $finalGolongan,
-                'tmt'         => !empty($row['tmt']) ? $row['tmt'] : now(),
-                'nomor_sk'    => $row['nomor_sk'] ?? null,
-                'tanggal_sk'  => $row['tanggal_sk'] ?? null,
+                'tmt'         => $finalTmt,
+                'nomor_sk'    => $finalNomorSk,
+                'tanggal_sk'  => $finalTanggalSk,
                 'status'      => $status,
                 'keterangan'  => $row['keterangan'] ?? ($isUpdate ? 'Update dari form edit pegawai' : 'Input dari form tambah pegawai'),
             ];
@@ -390,7 +438,7 @@ class SyncRiwayatPegawaiAction
                 $payload['file_sk'] = $fileSk;
             }
 
-            if ($isUpdate && !empty($row['id'])) {
+            if ($isExistingRow) {
                 $pegawai->riwayatPangkat()->where('id', $row['id'])->update($payload);
             } else {
                 $pegawai->riwayatPangkat()->create($payload);
@@ -529,7 +577,7 @@ class SyncRiwayatPegawaiAction
      */
     protected function syncPenghargaanLainnya(Pegawai $pegawai, array $data, array $files, bool $isUpdate): void
     {
-        if (!array_key_exists('riwayat_penghargaan', $data)) {
+        if (!array_key_exists('riwayat_penghargaan', $data) && empty($data['riwayat_penghargaan_submitted'])) {
             return;
         }
         $incoming = $data['riwayat_penghargaan'] ?? [];
@@ -571,19 +619,22 @@ class SyncRiwayatPegawaiAction
                 $this->syncFileToDrive($pegawai, $files['riwayat_penghargaan'][$index]['file_sk'], 'PENGHARGAAN ' . strtoupper($row['nama_penghargaan']), '16_PENGHARGAAN');
             }
 
+            $isExistingRow = $isUpdate && !empty($row['id']);
             $payload = [
                 'nama_penghargaan'  => $row['nama_penghargaan'],
                 'jenis_penghargaan' => $row['jenis_penghargaan'] ?? 'Penghargaan',
                 'instansi_pemberi'  => $row['instansi_pemberi'] ?? null,
                 'nomor_sk'          => $row['nomor_sk'] ?? null,
                 'tanggal_terima'    => !empty($row['tanggal_terima']) ? $row['tanggal_terima'] : null,
-                'keterangan'        => $row['keterangan'] ?? null,
             ];
+            if (!$isExistingRow || array_key_exists('keterangan', $row)) {
+                $payload['keterangan'] = $row['keterangan'] ?? null;
+            }
             if ($fileSk) {
                 $payload['file_sk'] = $fileSk;
             }
 
-            if ($isUpdate && !empty($row['id'])) {
+            if ($isExistingRow) {
                 $pegawai->riwayatPenghargaan()->where('id', $row['id'])->update($payload);
             } else {
                 $pegawai->riwayatPenghargaan()->create($payload);
@@ -596,7 +647,7 @@ class SyncRiwayatPegawaiAction
      */
     protected function syncOrganisasi(Pegawai $pegawai, array $data, bool $isUpdate): void
     {
-        if (!array_key_exists('riwayat_organisasi', $data)) {
+        if (!array_key_exists('riwayat_organisasi', $data) && empty($data['riwayat_organisasi_submitted'])) {
             return;
         }
         $incoming = $data['riwayat_organisasi'] ?? [];
@@ -613,16 +664,19 @@ class SyncRiwayatPegawaiAction
                 continue;
             }
 
+            $isExistingRow = $isUpdate && !empty($row['id']);
             $payload = [
                 'nama_organisasi'    => $row['nama_organisasi'],
                 'jabatan_organisasi' => $row['jabatan_organisasi'] ?? null,
                 'tahun_mulai'        => !empty($row['tahun_mulai']) ? (int)$row['tahun_mulai'] : null,
                 'tahun_selesai'      => !empty($row['tahun_selesai']) ? (int)$row['tahun_selesai'] : null,
                 'masih_aktif'        => isset($row['masih_aktif']) ? (bool)$row['masih_aktif'] : true,
-                'keterangan'         => $row['keterangan'] ?? null,
             ];
+            if (!$isExistingRow || array_key_exists('keterangan', $row)) {
+                $payload['keterangan'] = $row['keterangan'] ?? null;
+            }
 
-            if ($isUpdate && !empty($row['id'])) {
+            if ($isExistingRow) {
                 $pegawai->riwayatOrganisasi()->where('id', $row['id'])->update($payload);
             } else {
                 $pegawai->riwayatOrganisasi()->create($payload);
@@ -635,7 +689,7 @@ class SyncRiwayatPegawaiAction
      */
     protected function syncPublikasi(Pegawai $pegawai, array $data, array $files, bool $isUpdate): void
     {
-        if (!array_key_exists('riwayat_publikasi', $data)) {
+        if (!array_key_exists('riwayat_publikasi', $data) && empty($data['riwayat_publikasi_submitted'])) {
             return;
         }
         $incoming = $data['riwayat_publikasi'] ?? [];
@@ -685,22 +739,29 @@ class SyncRiwayatPegawaiAction
                 $rawIndeksasi = str_contains(strtolower($rawIndeksasi), 'scopus') ? 'Scopus' : (str_contains(strtolower($rawIndeksasi), 'wos') ? 'WoS' : 'Lainnya');
             }
 
+            $isExistingRow = $isUpdate && !empty($row['id']);
             $payload = [
                 'judul_publikasi' => $row['judul_publikasi'],
                 'jenis_publikasi' => $jenisPub,
                 'indeksasi'       => !empty($rawIndeksasi) ? $rawIndeksasi : null,
                 'nama_jurnal'     => $row['nama_jurnal'] ?? null,
-                'penerbit'        => $row['penerbit'] ?? ($row['nama_jurnal'] ?? null),
                 'tahun_terbit'    => !empty($row['tahun_terbit']) ? (int)$row['tahun_terbit'] : null,
-                'volume_nomor'    => $row['volume_nomor'] ?? null,
                 'url_doi'         => $row['url_doi'] ?? null,
-                'keterangan'      => $row['keterangan'] ?? null,
             ];
+            if (!$isExistingRow || array_key_exists('penerbit', $row)) {
+                $payload['penerbit'] = $row['penerbit'] ?? ($row['nama_jurnal'] ?? null);
+            }
+            if (!$isExistingRow || array_key_exists('volume_nomor', $row)) {
+                $payload['volume_nomor'] = $row['volume_nomor'] ?? null;
+            }
+            if (!$isExistingRow || array_key_exists('keterangan', $row)) {
+                $payload['keterangan'] = $row['keterangan'] ?? null;
+            }
             if ($filePub) {
                 $payload['file_publikasi'] = $filePub;
             }
 
-            if ($isUpdate && !empty($row['id'])) {
+            if ($isExistingRow) {
                 $pegawai->riwayatPublikasi()->where('id', $row['id'])->update($payload);
             } else {
                 $pegawai->riwayatPublikasi()->create($payload);
@@ -713,11 +774,13 @@ class SyncRiwayatPegawaiAction
      */
     protected function syncTugasBelajar(Pegawai $pegawai, array $data, array $files, bool $isUpdate): void
     {
-        if (!$pegawai->isAsn() || !array_key_exists('tugas_belajar', $data)) {
+        if (!$pegawai->isAsn() || (!array_key_exists('tugas_belajar', $data) && empty($data['tugas_belajar_submitted']))) {
             return;
         }
         $incoming = $data['tugas_belajar'] ?? [];
-        if (!is_array($incoming)) return;
+        if (!is_array($incoming)) {
+            $incoming = [];
+        }
 
         if ($isUpdate) {
             $existingIds = $pegawai->tugasBelajar()->pluck('id')->toArray();
@@ -775,6 +838,7 @@ class SyncRiwayatPegawaiAction
             $tglMulai = !empty($row['tanggal_mulai']) ? $row['tanggal_mulai'] : now()->toDateString();
             $tglSelesai = !empty($row['tanggal_selesai']) ? $row['tanggal_selesai'] : \Carbon\Carbon::parse($tglMulai)->addYears(2)->toDateString();
 
+            $isExistingRow = $isUpdate && !empty($row['id']);
             $payload = [
                 'jenis_pengembangan' => $jenisTubel,
                 'jenjang_studi'      => $jenjangStudi,
@@ -787,27 +851,33 @@ class SyncRiwayatPegawaiAction
                 'tanggal_selesai'    => $tglSelesai,
                 'semester_berjalan'  => !empty($row['semester_berjalan']) ? (int)$row['semester_berjalan'] : 1,
                 'status_studi'       => $statusStudi,
-                'keterangan'         => $row['keterangan'] ?? null,
             ];
+            if (!$isExistingRow || array_key_exists('keterangan', $row)) {
+                $payload['keterangan'] = $row['keterangan'] ?? null;
+            }
             if ($fileSk) {
                 $payload['file_sk'] = $fileSk;
             }
 
-            if ($isUpdate && !empty($row['id'])) {
+            if ($isExistingRow) {
                 $pegawai->tugasBelajar()->where('id', $row['id'])->update($payload);
             } else {
                 $pegawai->tugasBelajar()->create($payload);
             }
         }
 
-        // Sinkronisasi status_pegawai jika terdapat Tugas Belajar yang sedang berjalan
+        // Sinkronisasi status_pegawai jika terdapat Tugas Belajar yang sedang berjalan atau sudah berakhir/dihapus
         $hasActiveTubel = $pegawai->tugasBelajar()
             ->whereIn('jenis_pengembangan', ['Tugas Belajar', 'tubel', 'TUGAS BELAJAR'])
             ->whereIn('status_studi', ['Sedang Studi', 'Perpanjangan', 'Aktif', 'aktif'])
             ->exists();
 
-        if ($hasActiveTubel && $pegawai->status_pegawai !== Pegawai::STATUS_TUGAS_BELAJAR) {
-            $pegawai->update(['status_pegawai' => Pegawai::STATUS_TUGAS_BELAJAR]);
+        if ($hasActiveTubel) {
+            if ($pegawai->status_pegawai !== Pegawai::STATUS_TUGAS_BELAJAR) {
+                $pegawai->update(['status_pegawai' => Pegawai::STATUS_TUGAS_BELAJAR]);
+            }
+        } elseif ($pegawai->status_pegawai === Pegawai::STATUS_TUGAS_BELAJAR) {
+            $pegawai->update(['status_pegawai' => Pegawai::STATUS_AKTIF]);
         }
     }
 

@@ -183,6 +183,12 @@ class PegawaiService
         return DB::transaction(function () use ($id, $data, $files) {
             $pegawai = $this->pegawaiRepository->findOrFail($id);
             $oldNip = $pegawai->nip;
+            $oldSupervisorIds = array_filter([
+                $pegawai->atasan_id,
+                $pegawai->pejabat_penilai_id,
+                $pegawai->atasan_cuti_id,
+                $pegawai->id,
+            ]);
 
             // 1. Proses upload dan perbarui dokumen utama (hapus berkas lama)
             $docPaths = $this->dokumenAction->execute($files, $pegawai);
@@ -202,6 +208,7 @@ class PegawaiService
 
             // 5. Sinkronisasi data induk dari riwayat aktif
             $this->syncPegawaiFromHistories($pegawaiUpdated);
+            $this->clearCrossMenuCaches($pegawaiUpdated, $oldSupervisorIds);
 
             return $pegawaiUpdated;
         });
@@ -359,13 +366,31 @@ class PegawaiService
             }
             \App\Models\MutasiPegawai::where('pegawai_id', $pegawai->id)->delete();
 
-            return $this->pegawaiRepository->delete($pegawai->id);
+            $supervisorIds = array_filter([
+                $pegawai->atasan_id,
+                $pegawai->pejabat_penilai_id,
+                $pegawai->atasan_cuti_id,
+                $pegawai->id,
+            ]);
+
+            $deleted = $this->pegawaiRepository->delete($pegawai->id);
+            $this->clearCrossMenuCaches(null, $supervisorIds);
+
+            return $deleted;
         });
     }
 
     public function bulkDeletePegawai(array $ids): int
     {
         return DB::transaction(function () use ($ids) {
+            $supervisorIds = Pegawai::whereIn('id', $ids)
+                ->get(['id', 'atasan_id', 'pejabat_penilai_id', 'atasan_cuti_id'])
+                ->flatMap(fn ($p) => [$p->id, $p->atasan_id, $p->pejabat_penilai_id, $p->atasan_cuti_id])
+                ->filter()
+                ->unique()
+                ->values()
+                ->all();
+
             $publicFiles = [];
             $privateFiles = [];
 
@@ -429,7 +454,10 @@ class PegawaiService
             \App\Models\PegawaiPenugasan::whereIn('pegawai_id', $ids)->delete();
             \App\Models\MutasiPegawai::whereIn('pegawai_id', $ids)->delete();
 
-            return $this->pegawaiRepository->deleteBulk($ids);
+            $deletedCount = $this->pegawaiRepository->deleteBulk($ids);
+            $this->clearCrossMenuCaches(null, $supervisorIds);
+
+            return $deletedCount;
         });
     }
 
@@ -624,14 +652,47 @@ class PegawaiService
             // Abaikan jika tabel talent_mappings belum termigrasi
         }
 
-        // Bersihkan cache lintas menu yang bergantung pada data induk pegawai
-        \Illuminate\Support\Facades\Cache::forget('dashboard_abk_summary_v2');
-        \Illuminate\Support\Facades\Cache::forget('dashboard_statistics');
-        \Illuminate\Support\Facades\Cache::forget('dashboard_akademik_stats');
-        \Illuminate\Support\Facades\Cache::forget('dashboard_reminder');
-        \Illuminate\Support\Facades\Cache::forget('dashboard_grafik_golongan');
-        \Illuminate\Support\Facades\Cache::forget('dashboard_grafik_pendidikan');
-        \Illuminate\Support\Facades\Cache::forget('dashboard_grafik_unit');
+        $this->clearCrossMenuCaches($pegawai);
+    }
+
+    /**
+     * Bersihkan seluruh cache lintas menu (Dashboard, Kelengkapan Data, Talenta, dan Hirarki Bawahan).
+     */
+    public function clearCrossMenuCaches(?Pegawai $pegawai = null, array $supervisorIds = []): void
+    {
+        PegawaiCompletenessService::clearCache();
+
+        $cacheKeys = [
+            'dashboard_abk_summary_v2',
+            'dashboard_statistics',
+            'dashboard_akademik_stats',
+            'dashboard_reminder',
+            'dashboard_grafik_golongan',
+            'dashboard_grafik_pendidikan',
+            'dashboard_grafik_unit',
+            'dashboard_workflow_stats',
+            'dashboard_workflow_stage_lists',
+            'talent_summary_' . date('Y'),
+            'total_succession_plans',
+        ];
+
+        $allSupIds = $supervisorIds;
+        if ($pegawai) {
+            $allSupIds = array_merge($allSupIds, [
+                $pegawai->atasan_id,
+                $pegawai->pejabat_penilai_id,
+                $pegawai->atasan_cuti_id,
+                $pegawai->id,
+            ]);
+        }
+
+        foreach (array_unique(array_filter($allSupIds)) as $supId) {
+            $cacheKeys[] = 'bawahan_ids_pegawai_' . (int) $supId;
+        }
+
+        foreach (array_unique($cacheKeys) as $key) {
+            \Illuminate\Support\Facades\Cache::forget($key);
+        }
     }
 
     /**

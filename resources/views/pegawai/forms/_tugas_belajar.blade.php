@@ -5,6 +5,7 @@
 
 <div id="section-tugas-belajar" x-show="isAsn" x-cloak class="mt-6 border-t pt-6 space-y-4">
     <fieldset x-bind:disabled="!isAsn" class="space-y-4 border-0 p-0 m-0 min-w-0">
+    <input type="hidden" name="tugas_belajar_submitted" value="1">
     <div class="flex justify-between items-center">
         <div>
             <h3 class="text-lg font-semibold text-gray-800">Tugas Belajar & Izin Belajar (Studi Lanjut ASN)</h3>
@@ -189,8 +190,12 @@ document.addEventListener('DOMContentLoaded', function () {
             if (rows.length > 1) {
                 tr.remove();
             } else {
+                tr.querySelectorAll('input[type="hidden"]').forEach(el => el.remove());
                 tr.querySelectorAll('input').forEach(el => {
-                    if (el.type !== 'hidden') el.value = '';
+                    el.value = '';
+                });
+                tr.querySelectorAll('select').forEach(sel => {
+                    sel.selectedIndex = 0;
                 });
             }
         }

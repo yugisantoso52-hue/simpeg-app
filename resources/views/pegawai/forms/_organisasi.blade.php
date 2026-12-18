@@ -1,4 +1,5 @@
 <div class="mt-6 border-t pt-6 space-y-4">
+    <input type="hidden" name="riwayat_organisasi_submitted" value="1">
     <div class="flex justify-between items-center">
         <div>
             <h3 class="text-lg font-semibold text-gray-800">Riwayat Keanggotaan Organisasi</h3>

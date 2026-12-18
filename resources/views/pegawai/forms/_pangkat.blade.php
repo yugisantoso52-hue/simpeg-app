@@ -3,6 +3,7 @@
 @endphp
 <div id="section-pangkat" x-show="isPns" x-cloak class="mt-6 border-t pt-6 space-y-4">
     <fieldset x-bind:disabled="!isPns" class="space-y-4 border-0 p-0 m-0 min-w-0">
+    <input type="hidden" name="riwayat_pangkat_submitted" value="1">
     <div class="flex justify-between items-center">
         <div>
             <h3 class="text-lg font-semibold text-gray-800">Riwayat Pangkat/Golongan (PNS)</h3>

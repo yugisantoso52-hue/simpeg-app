@@ -115,7 +115,7 @@
                 </x-enterprise.forms.field>
 
                 <x-enterprise.forms.field>
-                    <x-enterprise.form-group label="Pejabat Penilai Kinerja (Logbook)" hint="Pejabat verifikator logbook harian &amp; bulanan">
+                    <x-enterprise.form-group label="Pejabat Penilai Kinerja (Logbook)" hint="Pejabat verifikator logbook harian & bulanan">
                         <x-enterprise.select name="pejabat_penilai_id">
                             <option value="">-- Ikut Atasan Langsung / Matriks --</option>
                             @foreach($listAtasan as $item)
@@ -486,6 +486,41 @@
         });
     }
 
+    function syncActiveRiwayatPangkat() {
+        const golSelect = document.getElementById('field_golongan_id_pns');
+        const tmtInput = document.querySelector('[name="tmt_pangkat_terakhir"]');
+        const noSkInput = document.querySelector('[name="nomor_sk_pangkat_terakhir"]');
+        const tglSkInput = document.querySelector('[name="tanggal_sk_pangkat_terakhir"]');
+
+        const golVal = golSelect ? golSelect.value : null;
+        const tmtVal = tmtInput ? tmtInput.value : '';
+        const noSkVal = noSkInput ? noSkInput.value : '';
+        const tglSkVal = tglSkInput ? tglSkInput.value : '';
+
+        const rows = document.querySelectorAll('#pangkat-tbody tr.pangkat-row');
+        rows.forEach(row => {
+            const statusSelect = row.querySelector('select[name$="[status]"]');
+            if (statusSelect && statusSelect.value.toLowerCase() === 'aktif') {
+                if (golVal) {
+                    const rGol = row.querySelector('select[name$="[golongan_id]"]');
+                    if (rGol) rGol.value = golVal;
+                }
+                if (tmtVal) {
+                    const rTmt = row.querySelector('input[name$="[tmt]"]');
+                    if (rTmt) rTmt.value = tmtVal;
+                }
+                if (noSkVal !== '') {
+                    const rNoSk = row.querySelector('input[name$="[nomor_sk]"]');
+                    if (rNoSk) rNoSk.value = noSkVal;
+                }
+                if (tglSkVal) {
+                    const rTglSk = row.querySelector('input[name$="[tanggal_sk]"]');
+                    if (rTglSk) rTglSk.value = tglSkVal;
+                }
+            }
+        });
+    }
+
     document.addEventListener('DOMContentLoaded', function() {
         const unitSelect = document.getElementById('field_unit_kerja_id');
         if (unitSelect) {
@@ -495,5 +530,12 @@
         if (jabSelect) {
             jabSelect.addEventListener('change', syncActiveRiwayatJabatan);
         }
+
+        ['#field_golongan_id_pns', '[name="tmt_pangkat_terakhir"]', '[name="nomor_sk_pangkat_terakhir"]', '[name="tanggal_sk_pangkat_terakhir"]'].forEach(selector => {
+            const el = document.querySelector(selector);
+            if (el) {
+                el.addEventListener('change', syncActiveRiwayatPangkat);
+            }
+        });
     });
 </script>
