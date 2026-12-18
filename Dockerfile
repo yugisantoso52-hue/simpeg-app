@@ -83,9 +83,9 @@ COPY --from=composer-builder /app/vendor /var/www/html/vendor
 # Salin compiled frontend assets dari Stage 1
 COPY --from=frontend-builder /app/public/build /var/www/html/public/build
 
-# Dump autoload composer final
+# Dump autoload composer final (tetap izinkan fallback PSR-4 jika ada class baru)
 COPY --from=composer:2.7 /usr/bin/composer /usr/bin/composer
-RUN composer dump-autoload --optimize --no-dev --classmap-authoritative \
+RUN composer dump-autoload --optimize --no-dev \
     && rm /usr/bin/composer
 
 # Setup permission direktori storage dan cache
