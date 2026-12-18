@@ -180,7 +180,8 @@
         @if($canManage)
             <a x-show="isPns" href="#section-pangkat" class="px-2.5 py-1 rounded-lg bg-indigo-50 text-indigo-700 hover:bg-indigo-100 transition">Riwayat Pangkat</a>
         @endif
-        <a href="#section-jabatan" class="px-2.5 py-1 rounded-lg bg-slate-100 text-slate-700 hover:bg-blue-50 hover:text-blue-700 transition">Jabatan &amp; Penugasan</a>
+        <a href="#section-jabatan" class="px-2.5 py-1 rounded-lg bg-slate-100 text-slate-700 hover:bg-blue-50 hover:text-blue-700 transition">Riwayat Jabatan</a>
+        <a href="#section-penugasan" class="px-2.5 py-1 rounded-lg bg-slate-100 text-slate-700 hover:bg-blue-50 hover:text-blue-700 transition">Penugasan Unit</a>
         <a href="#section-pendidikan" class="px-2.5 py-1 rounded-lg bg-slate-100 text-slate-700 hover:bg-blue-50 hover:text-blue-700 transition">Pendidikan &amp; Diklat</a>
         <a href="#section-penghargaan-skp" class="px-2.5 py-1 rounded-lg bg-slate-100 text-slate-700 hover:bg-blue-50 hover:text-blue-700 transition"
            x-text="isAsn ? 'SKP &amp; Penghargaan' : 'Penghargaan'"></a>

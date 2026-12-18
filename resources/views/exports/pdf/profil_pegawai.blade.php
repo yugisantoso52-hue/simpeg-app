@@ -305,6 +305,40 @@
         @endif
     </table>
 
+    <!-- 4B. PENUGASAN & KEANGGOTAAN UNIT -->
+    <div class="section-header">4B. PENUGASAN &amp; KEANGGOTAAN UNIT</div>
+    @php
+        $penugasanPdf = $pegawai->penugasan
+            ->filter(fn ($p) => $p->kelompok !== null)
+            ->sortBy(function ($p) {
+                $katOrder = array_search($p->kelompok->kategori, array_keys(\App\Models\KelompokPenugasan::KATEGORI), true);
+                return sprintf('%02d-%03d', $katOrder === false ? 99 : $katOrder, (int) ($p->kelompok->urutan ?? 0));
+            })
+            ->values();
+    @endphp
+    @if($penugasanPdf->isNotEmpty())
+        <table class="data-table">
+            <thead>
+                <tr>
+                    <th style="width: 34%;">Kategori</th>
+                    <th style="width: 44%;">Unit / Kelompok Penugasan</th>
+                    <th style="width: 22%;">Peran</th>
+                </tr>
+            </thead>
+            <tbody>
+                @foreach($penugasanPdf as $pn)
+                    <tr>
+                        <td>{{ \App\Models\KelompokPenugasan::KATEGORI[$pn->kelompok->kategori] ?? ucfirst((string) $pn->kelompok->kategori) }}</td>
+                        <td class="bold">{{ $pn->kelompok->nama }}</td>
+                        <td class="text-center">{{ $pn->peran ?? 'Anggota' }}</td>
+                    </tr>
+                @endforeach
+            </tbody>
+        </table>
+    @else
+        <p style="font-size: 9pt; font-style: italic; color: #555; margin: 4px 0 10px 0;">Belum ada penugasan / keanggotaan unit tercatat.</p>
+    @endif
+
     <!-- 5. ADMINISTRASI KEPEGAWAIAN & LEGALITAS -->
     <div class="section-header">5. ADMINISTRASI KEPEGAWAIAN & LEGALITAS</div>
     <table class="form-table">

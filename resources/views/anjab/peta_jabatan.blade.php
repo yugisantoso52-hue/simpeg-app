@@ -177,11 +177,18 @@
             ];
         };
 
-        $getKelompok = function($cleanName) use ($kelompokMap) {
+        $kelompokByKategori = $kelompokByKategori ?? ($kelompokPenugasan ?? collect())
+            ->groupBy('kategori')
+            ->map(fn ($items) => $items->keyBy(fn ($k) => strtolower(trim($k->nama))));
+
+        $getKelompok = function($cleanName, ?string $kategori = null) use ($kelompokMap, $kelompokByKategori) {
             $k = strtolower(trim(preg_replace('/^\d+\.\s*/', '', (string)$cleanName)));
-            $found = $kelompokMap[$k] ?? null;
+            $sourceMap = $kategori !== null
+                ? ($kelompokByKategori->get($kategori) ?? collect())
+                : $kelompokMap;
+            $found = $sourceMap->get($k);
             if (!$found) {
-                foreach ($kelompokMap as $name => $item) {
+                foreach ($sourceMap as $name => $item) {
                     if (str_contains($name, $k) || str_contains($k, $name)) {
                         $found = $item;
                         break;
@@ -594,19 +601,30 @@
                     {{-- ========================================================================= --}}
                     <div class="w-full flex items-center justify-center relative">
 
-                        {{-- Sayap Kiri: SATUAN PENJAMINAN MUTU (SPMF) dengan GPM S1, S2, NERS --}}
+                        {{-- Sayap Kiri: SATUAN PENJAMINAN MUTU (SPMF) dengan Kepala SPMF dan GPM S1, S2, NERS --}}
                         @php
                             $spmfAnjab = $getAnjab('Kepala SPMF / GPM', 'ANJAB-SPM-001');
                             $gpmS1Anjab = $getAnjab('Ketua GPM S1 Keperawatan', 'ANJAB-GPM-001');
+                            $kepalaSpmf = $getPejabatFormasi(['Kepala SPMF / GPM', 'Kepala SPMF', 'Ketua SPMF'], ['Kepala / Ketua SPMF', 'Kepala SPMF', 'Ketua SPMF'], 1);
                             $gpmS1 = $getPejabatFormasi(['GPM S1', 'GPM%S1', 'GPM S1 Keperawatan'], ['GPM S1'], 1);
                             $gpmS2 = $getPejabatFormasi(['GPM S2', 'GPM%S2', 'GPM S2 Keperawatan'], ['GPM S2'], 1);
                             $gpmNers = $getPejabatFormasi(['GPM Profesi Ners', 'GPM NERS', 'GPM%Ners', 'GPM%Profesi Ners'], ['GPM NERS', 'GPM-NERS', 'GPM Profesi Ners'], 1);
+                            $gpmS3Active = (bool) ($kelompokByKategori->get('spmf')?->get('gpm s3')?->is_active ?? false);
+                            $gpmS3 = $gpmS3Active
+                                ? $getPejabatFormasi(['GPM S3', 'GPM%S3', 'GPM S3 Keperawatan'], ['GPM S3'], 1)
+                                : null;
 
-                            $spmfTotalBezetting = $gpmS1->bezetting + $gpmS2->bezetting + $gpmNers->bezetting;
-                            $spmfTotalKebutuhan = 3;
+                            $spmfTotalBezetting = $kepalaSpmf->bezetting + $gpmS1->bezetting + $gpmS2->bezetting + $gpmNers->bezetting + ($gpmS3 ? $gpmS3->bezetting : 0);
+                            $spmfTotalKebutuhan = 4 + ($gpmS3 ? 1 : 0);
                             $spmfSelisih = $spmfTotalBezetting - $spmfTotalKebutuhan;
                             $spmfStatus = $spmfSelisih < 0 ? ('🔴 Kurang ' . abs($spmfSelisih)) : ($spmfSelisih > 0 ? ('🟡 Lebih +' . $spmfSelisih) : '🟢 Ideal');
-                            $spmfListAll = $gpmS1->pegawaiList->concat($gpmS2->pegawaiList)->concat($gpmNers->pegawaiList)->unique('id')->values();
+                            $spmfListAll = $kepalaSpmf->pegawaiList
+                                ->concat($gpmS1->pegawaiList)
+                                ->concat($gpmS2->pegawaiList)
+                                ->concat($gpmNers->pegawaiList)
+                                ->concat($gpmS3 ? $gpmS3->pegawaiList : collect())
+                                ->unique('id')
+                                ->values();
                         @endphp
                         <div class="w-80 shrink-0">
                             <div class="p-3.5 rounded-xl shadow-md transition"
@@ -615,7 +633,7 @@
                                      style="background: linear-gradient(135deg, #0284c7 0%, #0369a1 100%) !important; color: #ffffff !important; font-weight: 900; font-size: 11px; letter-spacing: 0.3px; padding: 6px 8px; border-radius: 6px; text-align: center; text-transform: uppercase;"
                                      @click="openDetail(
                                          'SATUAN PENJAMINAN MUTU (SPMF)',
-                                         'Unsur Penjaminan Mutu & Gugus Penjamin Mutu (GPM S1, S2, Profesi Ners)',
+                                         'Unsur Penjaminan Mutu & Gugus Penjamin Mutu (Kepala SPMF, GPM S1, S2, Profesi Ners{{ $gpmS3 ? ', S3' : '' }})',
                                          {{ $spmfTotalBezetting }},
                                          {{ $spmfTotalKebutuhan }},
                                          '{{ $spmfStatus }}',
@@ -627,6 +645,38 @@
                                     SATUAN PENJAMINAN MUTU (SPMF)
                                 </div>
                                 <div class="mt-2.5 space-y-2 text-xs">
+                                    {{-- Kepala / Ketua SPMF (1 org) --}}
+                                    <div class="p-2 rounded-lg cursor-pointer hover:scale-[1.01] transition"
+                                         style="background-color: #e0f2fe !important; border: 1.5px solid #7dd3fc !important;"
+                                         @click.stop="openDetail(
+                                             'Kepala / Ketua SPMF',
+                                             'Penanggung Jawab Satuan Penjaminan Mutu Fakultas (Formasi: 1 Org)',
+                                             {{ $kepalaSpmf->bezetting }},
+                                             1,
+                                             '{{ $kepalaSpmf->status }}',
+                                             {{ $kepalaSpmf->pegawaiList }},
+                                             '{{ addslashes($spmfAnjab->ikhtisar) }}',
+                                             '{{ $spmfAnjab->anjab_url }}',
+                                             '{{ $spmfAnjab->abk_url }}'
+                                         )">
+                                        <div class="flex items-center justify-between">
+                                            <span class="font-black text-[11px]" style="color: #0c4a6e !important;">KEPALA / KETUA SPMF</span>
+                                            <span class="text-[9.5px] font-bold px-1.5 py-0.5 rounded-full {{ $kepalaSpmf->bezetting >= 1 ? 'bg-emerald-100 text-emerald-800 border border-emerald-300' : 'bg-amber-100 text-amber-800 border border-amber-300' }}">
+                                                {{ $kepalaSpmf->bezetting >= 1 ? 'Terisi' : 'Butuh SK' }}
+                                            </span>
+                                        </div>
+                                        <div class="mt-1 text-[10.5px] font-medium text-slate-700 truncate">
+                                            @if($kepalaSpmf->pejabatUtama)
+                                                <span class="text-blue-700 font-bold">👤 {{ $kepalaSpmf->pejabatUtama['nama_lengkap'] }}</span>
+                                            @else
+                                                <span class="italic text-slate-400">👤 (Menunggu SK Penetapan)</span>
+                                            @endif
+                                        </div>
+                                        <div class="mt-0.5 text-[9.5px] text-slate-500">
+                                            Bezetting: <strong class="text-slate-800">{{ $kepalaSpmf->bezetting }}</strong> / Butuh: <strong>1</strong> org
+                                        </div>
+                                    </div>
+
                                     {{-- GPM S1 (1 org) --}}
                                     <div class="p-2 rounded-lg cursor-pointer hover:scale-[1.01] transition"
                                          style="background-color: #f0f9ff !important; border: 1.5px solid #bae6fd !important;"
@@ -718,13 +768,45 @@
                                             Bezetting: <strong class="text-slate-800">{{ $gpmNers->bezetting }}</strong> / Butuh: <strong>1</strong> org
                                         </div>
                                     </div>
+
+                                    @if($gpmS3)
+                                    {{-- GPM S3 (1 org, tampil jika operasional aktif) --}}
+                                    <div class="p-2 rounded-lg cursor-pointer hover:scale-[1.01] transition"
+                                         style="background-color: #f0f9ff !important; border: 1.5px solid #bae6fd !important;"
+                                         @click.stop="openDetail(
+                                             'Gugus Penjamin Mutu (GPM) S3 Keperawatan',
+                                             'Petugas Penjaminan Mutu Program Studi Doktor (S3) Keperawatan (Formasi: 1 Org)',
+                                             {{ $gpmS3->bezetting }},
+                                             1,
+                                             '{{ $gpmS3->status }}',
+                                             {{ $gpmS3->pegawaiList }},
+                                             'Melaksanakan penjaminan mutu standar publikasi ilmiah, disertasi, dan kurikulum Program Studi S3 Keperawatan.'
+                                         )">
+                                        <div class="flex items-center justify-between">
+                                            <span class="font-black text-[11px]" style="color: #0369a1 !important;">GPM S3</span>
+                                            <span class="text-[9.5px] font-bold px-1.5 py-0.5 rounded-full {{ $gpmS3->bezetting >= 1 ? 'bg-emerald-100 text-emerald-800 border border-emerald-300' : 'bg-amber-100 text-amber-800 border border-amber-300' }}">
+                                                {{ $gpmS3->bezetting >= 1 ? 'Terisi' : 'Butuh SK' }}
+                                            </span>
+                                        </div>
+                                        <div class="mt-1 text-[10.5px] font-medium text-slate-700 truncate">
+                                            @if($gpmS3->pejabatUtama)
+                                                <span class="text-blue-700 font-bold">👤 {{ $gpmS3->pejabatUtama['nama_lengkap'] }}</span>
+                                            @else
+                                                <span class="italic text-slate-400">👤 (Menunggu SK Penetapan)</span>
+                                            @endif
+                                        </div>
+                                        <div class="mt-0.5 text-[9.5px] text-slate-500">
+                                            Bezetting: <strong class="text-slate-800">{{ $gpmS3->bezetting }}</strong> / Butuh: <strong>1</strong> org
+                                        </div>
+                                    </div>
+                                    @endif
                                 </div>
 
                                 {{-- Footer Total Bezetting SPMF --}}
                                 <div class="mt-2.5 pt-2 flex items-center justify-between text-[10px] border-t border-sky-100 text-slate-600">
-                                    <span>Total: <strong>{{ $spmfTotalBezetting }}</strong> / Butuh: <strong>3</strong></span>
-                                    <span class="font-bold px-2 py-0.5 rounded-full {{ $spmfTotalBezetting >= 3 ? 'bg-emerald-100 text-emerald-800' : 'bg-amber-100 text-amber-800 border border-amber-300' }}">
-                                        {{ $spmfTotalBezetting >= 3 ? 'Terisi Lengkap' : ($spmfTotalBezetting > 0 ? 'Terisi Sebagian' : 'Butuh SK') }}
+                                    <span>Total: <strong>{{ $spmfTotalBezetting }}</strong> / Butuh: <strong>{{ $spmfTotalKebutuhan }}</strong></span>
+                                    <span class="font-bold px-2 py-0.5 rounded-full {{ $spmfTotalBezetting >= $spmfTotalKebutuhan ? 'bg-emerald-100 text-emerald-800' : 'bg-amber-100 text-amber-800 border border-amber-300' }}">
+                                        {{ $spmfTotalBezetting >= $spmfTotalKebutuhan ? 'Terisi Lengkap' : ($spmfTotalBezetting > 0 ? 'Terisi Sebagian' : 'Butuh SK') }}
                                     </span>
                                 </div>
                             </div>
@@ -1840,7 +1922,7 @@
                             '2. KOMITE ETIK'                                => 'ANJAB-ETK-001',
                             '3. COMPUTER BASED TEST (CBT)'                  => 'ANJAB-CBT-001',
                             '4. KERJASAMA'                                  => 'ANJAB-KSM-001',
-                            '5. PENELITIAN DAN PENGABMASY'                  => 'ANJAB-P3M-001',
+                            '5. PENELITIAN DAN PENGABMAS'                   => 'ANJAB-P3M-001',
                             '6. NURSING EDUCATION DEVELOPMENT UNIT (NEDU)'  => 'ANJAB-NDU-001',
                             '7. BIMBINGAN KONSELING'                        => 'ANJAB-BKS-001',
                         ];
@@ -1849,7 +1931,7 @@
                             '2. KOMITE ETIK',
                             '3. COMPUTER BASED TEST (CBT)',
                             '4. KERJASAMA',
-                            '5. PENELITIAN DAN PENGABMASY',
+                            '5. PENELITIAN DAN PENGABMAS',
                             '6. NURSING EDUCATION DEVELOPMENT UNIT (NEDU)',
                             '7. BIMBINGAN KONSELING',
                             '8. HUMAS',
@@ -1860,7 +1942,7 @@
                         $ufAllPegawaiList = collect();
                         $ufHeaderKebutuhan = 0;
                         foreach ($unitFung as $ufName) {
-                            $ufKel = $getKelompok($ufName);
+                            $ufKel = $getKelompok($ufName, 'unit_fungsional');
                             $ufKode = $unitFungKodeMap[$ufName] ?? null;
                             $ufAnjab = $ufKode ? $getAnjab('', $ufKode) : null;
                             $mergedList = $ufKel->pegawaiList;
@@ -1919,7 +2001,7 @@
                                 @endphp
                                 @foreach($kjfds as $idx => $k)
                                     @php
-                                        $kInfo = $getKelompok($k);
+                                        $kInfo = $getKelompok($k, 'kjfd');
                                     @endphp
                                     <div class="p-2 rounded flex items-center justify-between cursor-pointer hover:opacity-90 transition"
                                          style="background-color: #f0fdf4 !important; border: 1px solid #86efac !important; font-weight: 800;"
@@ -2047,7 +2129,7 @@
                                 @endphp
                                 @foreach($labs as $lb)
                                     @php
-                                        $lbInfo = $getKelompok($lb);
+                                        $lbInfo = $getKelompok($lb, 'laboratorium');
                                     @endphp
                                     <div class="p-2 rounded flex items-center justify-between cursor-pointer hover:opacity-90 transition"
                                          style="background-color: #f8fafc !important; border: 1px solid #e2e8f0 !important; font-weight: 800;"

@@ -110,9 +110,9 @@ class StorePegawaiRequest extends FormRequest
             'nomor_pak'                => 'nullable|string|max:100',
             'tanggal_pak'              => 'nullable|date',
 
-            // Penugasan / keanggotaan non-struktural (KJFD, Unit Fungsional, Laboratorium)
+            // Penugasan / keanggotaan non-struktural (SPMF, Senat, KJFD, Unit Fungsional, Laboratorium)
             'penugasan_submitted'                      => 'nullable|boolean',
-            'penugasan'                                => 'nullable|array|max:30',
+            'penugasan'                                => 'nullable|array|max:60',
             'penugasan.*.kelompok_penugasan_id'        => 'required|integer|exists:kelompok_penugasan,id',
             'penugasan.*.peran'                        => 'nullable|string|in:Ketua,Sekretaris,Koordinator,Anggota,Staf',
 
@@ -232,6 +232,22 @@ class StorePegawaiRequest extends FormRequest
     protected function prepareForValidation(): void
     {
         $this->normalizePegawaiProfilInput(null, true);
+    }
+
+    public function validated($key = null, $default = null)
+    {
+        $data = parent::validated($key, $default);
+
+        if ($key === null && is_array($data) && isset($data['penugasan']) && is_array($data['penugasan'])) {
+            $data['penugasan'] = $this->filterValidatedPenugasan(
+                $data['penugasan'],
+                $this->resolveTargetIsDosen(null),
+                true,
+                null
+            );
+        }
+
+        return $data;
     }
 
     public function attributes(): array

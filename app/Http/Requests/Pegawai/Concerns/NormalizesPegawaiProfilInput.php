@@ -3,6 +3,7 @@
 namespace App\Http\Requests\Pegawai\Concerns;
 
 use App\Models\Golongan;
+use App\Models\KelompokPenugasan;
 use App\Models\Pegawai;
 use App\Models\User;
 
@@ -284,5 +285,90 @@ trait NormalizesPegawaiProfilInput
                 $fail('Alamat email ini sudah digunakan oleh akun pengguna lain.');
             }
         };
+    }
+
+    /**
+     * Tentukan apakah profil target setelah normalisasi merupakan Dosen.
+     */
+    protected function resolveTargetIsDosen(?Pegawai $existingPegawai = null): bool
+    {
+        $explicitProfilKat = strtolower(trim((string) $this->input('profil_kategori', '')));
+        if ($explicitProfilKat === 'dosen') {
+            return true;
+        }
+        if (in_array($explicitProfilKat, ['tendik', 'non_asn', 'phl'], true)) {
+            return false;
+        }
+
+        $explicitJenisUpper = strtoupper(trim((string) $this->input('jenis_pegawai', '')));
+        if ($explicitJenisUpper === 'DOSEN') {
+            return true;
+        }
+        if (in_array($explicitJenisUpper, ['PNS', 'PPPK', 'TENDIK', 'PHL', 'ULP'], true)) {
+            return false;
+        }
+
+        return $existingPegawai ? $existingPegawai->isDosen() : false;
+    }
+
+    /**
+     * Saring payload penugasan agar item tersembunyi, nonaktif, atau khusus Admin/Dosen tidak disalahgunakan.
+     */
+    protected function filterValidatedPenugasan(
+        array $penugasan,
+        bool $targetIsDosen,
+        bool $canManageKepegawaian,
+        ?Pegawai $existingPegawai = null
+    ): array {
+        $ids = collect($penugasan)
+            ->pluck('kelompok_penugasan_id')
+            ->filter()
+            ->map(fn ($id) => (int) $id)
+            ->unique()
+            ->values()
+            ->all();
+
+        if (empty($ids)) {
+            return [];
+        }
+
+        $masterMap = KelompokPenugasan::whereIn('id', $ids)->get()->keyBy('id');
+        $existingAssignedIds = $existingPegawai
+            ? $existingPegawai->penugasan()->pluck('kelompok_penugasan_id')->map(fn ($id) => (int) $id)->all()
+            : [];
+
+        $filtered = [];
+        foreach ($penugasan as $key => $row) {
+            if (!is_array($row) || empty($row['kelompok_penugasan_id'])) {
+                continue;
+            }
+
+            $kelId = (int) $row['kelompok_penugasan_id'];
+            $kel = $masterMap->get($kelId);
+            if (!$kel) {
+                continue;
+            }
+
+            $alreadyAssigned = in_array($kelId, $existingAssignedIds, true);
+
+            // Mode Self-Service dilarang menambah/mengubah/menghapus kategori SPMF dan Senat
+            if (!$canManageKepegawaian && in_array($kel->kategori, KelompokPenugasan::ADMIN_ONLY_KATEGORI, true)) {
+                continue;
+            }
+
+            // Item nonaktif (misalnya GPM S3 sebelum prodi aktif) hanya boleh dipertahankan jika sudah ada
+            if (!$kel->is_active && !$alreadyAssigned) {
+                continue;
+            }
+
+            // Kategori khusus Dosen tidak boleh ditambahkan baru untuk profil non-Dosen
+            if (!$targetIsDosen && in_array($kel->kategori, KelompokPenugasan::DOSEN_ONLY_KATEGORI, true) && !$alreadyAssigned) {
+                continue;
+            }
+
+            $filtered[$key] = $row;
+        }
+
+        return $filtered;
     }
 }

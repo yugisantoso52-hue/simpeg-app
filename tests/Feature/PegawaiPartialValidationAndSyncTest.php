@@ -413,12 +413,12 @@ class PegawaiPartialValidationAndSyncTest extends TestCase
     public function test_comprehensive_14_modules_synchronization_and_safe_patching(): void
     {
         $kelompokSenat = \App\Models\KelompokPenugasan::firstOrCreate(
-            ['kode' => 'senat_ketua_test'],
-            ['nama' => 'Ketua Senat', 'kategori' => 'senat', 'urutan' => 1]
+            ['kategori' => 'senat', 'nama' => 'Ketua Senat'],
+            ['kode' => 'SENAT-KETUA', 'urutan' => 1, 'is_active' => true]
         );
         $kelompokSekretaris = \App\Models\KelompokPenugasan::firstOrCreate(
-            ['kode' => 'senat_sekretaris_test'],
-            ['nama' => 'Sekretaris Senat', 'kategori' => 'senat', 'urutan' => 2]
+            ['kategori' => 'senat', 'nama' => 'Sekretaris Senat'],
+            ['kode' => 'SENAT-SEK', 'urutan' => 2, 'is_active' => true]
         );
 
         // 1. Pastikan template JS pada form create tidak memiliki escaped \${newIndex}

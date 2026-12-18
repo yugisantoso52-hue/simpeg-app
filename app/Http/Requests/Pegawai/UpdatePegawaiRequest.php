@@ -3,6 +3,7 @@
 namespace App\Http\Requests\Pegawai;
 
 use App\Http\Requests\Pegawai\Concerns\NormalizesPegawaiProfilInput;
+use App\Models\KelompokPenugasan;
 use App\Models\Pegawai;
 use Illuminate\Foundation\Http\FormRequest;
 use Illuminate\Validation\Rule;
@@ -98,6 +99,26 @@ class UpdatePegawaiRequest extends FormRequest
                 $data['riwayat_pangkat'],
                 $data['tugas_belajar']
             );
+        }
+
+        if ($key === null && is_array($data)) {
+            $existingPegawai = $this->resolveRoutePegawai();
+            $targetIsDosen = $canManageKepegawaian
+                ? $this->resolveTargetIsDosen($existingPegawai)
+                : ($existingPegawai ? $existingPegawai->isDosen() : false);
+
+            if (!$canManageKepegawaian) {
+                $data['_penugasan_locked_categories'] = KelompokPenugasan::ADMIN_ONLY_KATEGORI;
+            }
+
+            if (isset($data['penugasan']) && is_array($data['penugasan'])) {
+                $data['penugasan'] = $this->filterValidatedPenugasan(
+                    $data['penugasan'],
+                    $targetIsDosen,
+                    (bool) $canManageKepegawaian,
+                    $existingPegawai
+                );
+            }
         }
 
         return $data;
@@ -210,9 +231,9 @@ class UpdatePegawaiRequest extends FormRequest
             'nomor_pak'                => 'nullable|string|max:100',
             'tanggal_pak'              => 'nullable|date',
 
-            // Penugasan / keanggotaan non-struktural (KJFD, Unit Fungsional, Laboratorium) - boleh diisi mandiri
+            // Penugasan / keanggotaan non-struktural (KJFD, Unit Fungsional, Laboratorium - boleh diisi mandiri; SPMF & Senat dikelola Admin)
             'penugasan_submitted'                      => 'nullable|boolean',
-            'penugasan'                                => 'nullable|array|max:30',
+            'penugasan'                                => 'nullable|array|max:60',
             'penugasan.*.kelompok_penugasan_id'        => 'required|integer|exists:kelompok_penugasan,id',
             'penugasan.*.peran'                        => 'nullable|string|in:Ketua,Sekretaris,Koordinator,Anggota,Staf',
 

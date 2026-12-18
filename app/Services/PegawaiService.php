@@ -130,6 +130,7 @@ class PegawaiService
                 'mutasi.unitKerjaAsal',
                 'mutasi.unitKerjaTujuan',
                 'pengajuanCuti',
+                'penugasan.kelompok',
             ]);
         } else {
             $pegawai->load(['unitKerja', 'jabatan', 'golongan', 'atasan', 'pejabatPenilai', 'atasanCuti']);
@@ -216,13 +217,32 @@ class PegawaiService
             return;
         }
 
+        $lockedCategories = $data['_penugasan_locked_categories'] ?? [];
+        $lockedIds = !empty($lockedCategories)
+            ? \App\Models\KelompokPenugasan::whereIn('kategori', $lockedCategories)
+                ->pluck('id')
+                ->map(fn ($id) => (int) $id)
+                ->all()
+            : [];
+
         $incoming = collect($data['penugasan'] ?? [])
             ->filter(fn ($row) => !empty($row['kelompok_penugasan_id']))
             ->keyBy(fn ($row) => (int) $row['kelompok_penugasan_id']);
 
-        $pegawai->penugasan()
-            ->whereNotIn('kelompok_penugasan_id', $incoming->keys()->all())
-            ->delete();
+        if (!empty($lockedIds)) {
+            $incoming = $incoming->reject(fn ($row, $id) => in_array((int) $id, $lockedIds, true));
+        }
+
+        $incomingIds = $incoming->keys()->all();
+
+        $deleteQuery = $pegawai->penugasan();
+        if (!empty($incomingIds)) {
+            $deleteQuery->whereNotIn('kelompok_penugasan_id', $incomingIds);
+        }
+        if (!empty($lockedIds)) {
+            $deleteQuery->whereNotIn('kelompok_penugasan_id', $lockedIds);
+        }
+        $deleteQuery->delete();
 
         foreach ($incoming as $kelompokId => $row) {
             $pegawai->penugasan()->updateOrCreate(

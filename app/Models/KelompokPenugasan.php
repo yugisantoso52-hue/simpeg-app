@@ -3,6 +3,7 @@
 namespace App\Models;
 
 use App\Traits\RecordsSyncOutbox;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
 
 class KelompokPenugasan extends Model
@@ -17,9 +18,43 @@ class KelompokPenugasan extends Model
         'laboratorium'    => 'Laboratorium / Ruang Keperawatan',
     ];
 
+    public const DOSEN_ONLY_KATEGORI = ['spmf', 'senat', 'kjfd'];
+
+    public const ADMIN_ONLY_KATEGORI = ['spmf', 'senat'];
+
     protected $table = 'kelompok_penugasan';
 
-    protected $fillable = ['kode', 'nama', 'kategori', 'kebutuhan', 'urutan'];
+    protected $fillable = ['kode', 'nama', 'kategori', 'kebutuhan', 'urutan', 'is_active'];
+
+    protected $casts = [
+        'kebutuhan' => 'integer',
+        'urutan'    => 'integer',
+        'is_active' => 'boolean',
+    ];
+
+    /**
+     * Scope hanya kelompok penugasan yang sedang aktif secara operasional.
+     */
+    public function scopeAktif(Builder $query): Builder
+    {
+        return $query->where('is_active', true);
+    }
+
+    /**
+     * Apakah kategori ini hanya berlaku untuk profil Dosen.
+     */
+    public function isDosenOnly(): bool
+    {
+        return in_array($this->kategori, self::DOSEN_ONLY_KATEGORI, true);
+    }
+
+    /**
+     * Apakah penugasan kategori ini dikelola khusus Admin / Pengelola Kepegawaian.
+     */
+    public function isAdminOnly(): bool
+    {
+        return in_array($this->kategori, self::ADMIN_ONLY_KATEGORI, true);
+    }
 
     public function penugasan()
     {

@@ -410,6 +410,48 @@
                         </div>
 
                         {{-- ========================================================================= --}}
+                        {{-- 4B. PENUGASAN & KEANGGOTAAN UNIT                                          --}}
+                        {{-- ========================================================================= --}}
+                        <div>
+                            <div class="flex items-center justify-between border-b pb-1 mb-2">
+                                <h4 class="text-xs font-bold uppercase text-blue-600 tracking-wider">4B. Penugasan &amp; Keanggotaan Unit</h4>
+                                @can('update', $pegawai)
+                                    <a href="{{ route('pegawai.edit', $pegawai->id) }}#section-penugasan"
+                                       class="text-[11px] text-blue-600 hover:text-blue-800 font-semibold">
+                                        ✏️ Kelola Penugasan
+                                    </a>
+                                @endcan
+                            </div>
+                            @php
+                                $penugasanByKat = $pegawai->penugasan
+                                    ->filter(fn ($p) => $p->kelompok !== null)
+                                    ->sortBy(fn ($p) => (int) ($p->kelompok->urutan ?? 0))
+                                    ->groupBy(fn ($p) => $p->kelompok->kategori);
+                            @endphp
+                            @if($penugasanByKat->isNotEmpty())
+                                <div class="grid grid-cols-1 md:grid-cols-2 gap-3">
+                                    @foreach(\App\Models\KelompokPenugasan::KATEGORI as $kat => $judul)
+                                        @if($penugasanByKat->has($kat))
+                                            <div class="rounded-lg border border-gray-100 bg-gray-50/70 p-3">
+                                                <div class="text-[11px] font-bold uppercase tracking-wide text-gray-600 mb-2">{{ $judul }}</div>
+                                                <div class="flex flex-wrap gap-1.5">
+                                                    @foreach($penugasanByKat->get($kat) as $pn)
+                                                        <span class="inline-flex items-center gap-1.5 rounded-full bg-white border border-emerald-200 px-2.5 py-1 text-xs text-gray-800 shadow-2xs">
+                                                            <span class="font-semibold">{{ $pn->kelompok->nama }}</span>
+                                                            <span class="rounded-full bg-emerald-100 text-emerald-800 px-1.5 py-0.5 text-[10px] font-bold">{{ $pn->peran ?? 'Anggota' }}</span>
+                                                        </span>
+                                                    @endforeach
+                                                </div>
+                                            </div>
+                                        @endif
+                                    @endforeach
+                                </div>
+                            @else
+                                <p class="text-sm text-gray-500 italic py-1">Belum ada penugasan / keanggotaan unit tercatat.</p>
+                            @endif
+                        </div>
+
+                        {{-- ========================================================================= --}}
                         {{-- 5. ADMINISTRASI KEPEGAWAIAN & LEGALITAS                                   --}}
                         {{-- ========================================================================= --}}
                         <div>

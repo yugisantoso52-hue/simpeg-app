@@ -42,6 +42,7 @@ class PenugasanAndPengajuanJabatanTest extends TestCase
     public function test_pegawai_can_save_multiple_penugasan_mandiri(): void
     {
         $pegawai = $this->createPegawai('199001012020011001');
+        $pegawai->update(['jenis_pegawai' => 'Dosen']);
         $user = User::factory()->create([
             'role_id' => $this->rolePegawai->id,
             'pegawai_id' => $pegawai->id,
@@ -49,12 +50,12 @@ class PenugasanAndPengajuanJabatanTest extends TestCase
         ]);
 
         $kelompok1 = KelompokPenugasan::firstOrCreate(
-            ['kode' => 'kjfd_medikal_bedah'],
-            ['nama' => 'Medikal Bedah', 'kategori' => 'kjfd', 'urutan' => 1]
+            ['kategori' => 'kjfd', 'nama' => 'Medikal Bedah'],
+            ['kode' => 'kjfd-01', 'urutan' => 1, 'is_active' => true]
         );
         $kelompok2 = KelompokPenugasan::firstOrCreate(
-            ['kode' => 'lab_medikal_bedah'],
-            ['nama' => 'Medikal Bedah', 'kategori' => 'laboratorium', 'urutan' => 2]
+            ['kategori' => 'laboratorium', 'nama' => 'Medikal Bedah'],
+            ['kode' => 'laboratorium-02', 'urutan' => 2, 'is_active' => true]
         );
 
         $response = $this->actingAs($user)->put(route('pegawai.update', $pegawai->id), [

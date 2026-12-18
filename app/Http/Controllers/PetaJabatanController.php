@@ -48,7 +48,7 @@ class PetaJabatanController extends Controller
             return strtoupper(trim((string) ($a->kode_anjab ?? '')));
         });
 
-        // Data Penugasan & Keanggotaan Unit Riil (KJFD, Unit Fungsional, Laboratorium)
+        // Data Penugasan & Keanggotaan Unit Riil (SPMF, Senat, KJFD, Unit Fungsional, Laboratorium)
         $kelompokPenugasan = \App\Models\KelompokPenugasan::with([
             'penugasan.pegawai' => function ($q) {
                 $q->where('status_pegawai', 'Aktif')
@@ -57,6 +57,9 @@ class PetaJabatanController extends Controller
         ])->orderBy('urutan')->get();
 
         $kelompokMap = $kelompokPenugasan->keyBy(fn($k) => strtolower(trim($k->nama)));
+        $kelompokByKategori = $kelompokPenugasan
+            ->groupBy('kategori')
+            ->map(fn ($items) => $items->keyBy(fn ($k) => strtolower(trim($k->nama))));
 
         // Data pengajuan jabatan struktural yang menunggu verifikasi SK
         $pengajuanMenunggu = \App\Models\PengajuanJabatan::menunggu()->with('pegawai')->get();
@@ -76,6 +79,7 @@ class PetaJabatanController extends Controller
             'anjabByKode',
             'kelompokPenugasan',
             'kelompokMap',
+            'kelompokByKategori',
             'pengajuanMenunggu',
             'pendingByJabatanId'
         ));
