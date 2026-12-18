@@ -4,6 +4,7 @@ namespace App\Models;
 
 use App\Traits\RecordsSyncOutbox;
 use Illuminate\Database\Eloquent\Model;
+use Illuminate\Support\Facades\Cache;
 
 class PengajuanJabatan extends Model
 {
@@ -25,6 +26,16 @@ class PengajuanJabatan extends Model
         'tmt_jabatan'     => 'date',
         'diverifikasi_at' => 'datetime',
     ];
+
+    protected static function booted(): void
+    {
+        $flush = function () {
+            Cache::forget('dashboard_workflow_stats');
+            Cache::forget('dashboard_workflow_stage_lists');
+        };
+        static::saved($flush);
+        static::deleted($flush);
+    }
 
     public function pegawai()
     {

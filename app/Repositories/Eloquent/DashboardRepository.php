@@ -106,9 +106,10 @@ class DashboardRepository implements DashboardRepositoryInterface
      */
     public function getReminder(): array
     {
-        $hariIni    = Carbon::now()->startOfDay()->toDateTimeString();
-        $hariTarget = Carbon::now()->addMonths(3)->endOfDay()->toDateTimeString();
-        $hariTarget1Tahun = Carbon::now()->addYear()->endOfDay();
+        $now              = Carbon::now('Asia/Jakarta');
+        $hariIni          = $now->copy()->startOfDay()->toDateTimeString();
+        $hariTarget       = $now->copy()->addMonths(3)->endOfDay()->toDateTimeString();
+        $hariTarget1Tahun = $now->copy()->addYear()->endOfDay();
 
         // 1. KGB (Khusus ASN PNS/PPPK - Filter SQL Direct - 3 Bulan ke Depan)
         $kgb = Pegawai::hanyaAsn()
@@ -146,7 +147,7 @@ class DashboardRepository implements DashboardRepositoryInterface
 
         // 3. Pensiun (Khusus ASN - BUP Dinamis 58/60/65/70 Tahun sesuai Jabatan & Kategori ASN - Radar 1 Tahun ke Depan)
         $analyticsService = app(\App\Services\ExecutiveAnalyticsService::class);
-        $nowStart = Carbon::now()->startOfDay();
+        $nowStart = $now->copy()->startOfDay();
 
         $pensiun = Pegawai::hanyaAsn()
             ->with('jabatan')
@@ -193,13 +194,15 @@ class DashboardRepository implements DashboardRepositoryInterface
                 ];
             });
 
-        // 5. Legalitas Profesi (STR & SIP - Radar 6 Bulan ke Depan)
+        // 5. Legalitas Profesi (STR & SIP - Radar 6 Bulan ke Depan, Khusus Pegawai Aktif)
         $strSip = collect();
         try {
-            $hariTarget6Bulan = Carbon::now()->addMonths(6)->endOfDay()->toDateTimeString();
+            $hariTarget6Bulan = $now->copy()->addMonths(6)->endOfDay()->toDateTimeString();
             $strSip = \App\Models\RiwayatStrSip::with(['pegawai'])
                 ->where('is_seumur_hidup', false)
+                ->whereNotNull('tanggal_berakhir')
                 ->whereBetween('tanggal_berakhir', [$hariIni, $hariTarget6Bulan])
+                ->whereHas('pegawai', fn ($q) => $q->where('status_pegawai', 'Aktif'))
                 ->orderBy('tanggal_berakhir', 'asc')
                 ->take(20)
                 ->get()
@@ -207,6 +210,7 @@ class DashboardRepository implements DashboardRepositoryInterface
                     $nama = $item->pegawai->nama_lengkap ?? $item->pegawai->nama ?? '-';
                     return (object) [
                         'id'               => $item->id,
+                        'pegawai_id'       => $item->pegawai_id,
                         'nama'             => $nama,
                         'nama_lengkap'     => $nama,
                         'jenis_dokumen'    => $item->jenis_dokumen ?? 'STR/SIP',

@@ -1,8 +1,8 @@
 @php
     $user = Auth::user();
-    $unreadNotifications = $user ? $user->unreadNotifications()->take(8)->get() : collect();
-    $unreadCount = $user ? $user->unreadNotifications()->count() : 0;
-    $totalCount = $user ? $user->notifications()->count() : 0;
+    $unreadCount = $unreadCount ?? ($user ? $user->unreadNotifications()->count() : 0);
+    $totalCount  = $totalCount ?? ($user ? $user->notifications()->count() : 0);
+    $recentList  = $recentList ?? ($user ? $user->notifications()->take(6)->get() : collect());
 @endphp
 
 <div class="relative" x-data="{ openBell: false }" @click.outside="openBell = false" @keydown.escape.window="openBell = false">
@@ -74,10 +74,6 @@
 
         {{-- Popover Body / Notifications List --}}
         <div class="max-h-80 overflow-y-auto divide-y divide-slate-100">
-            @php
-                $recentList = $user ? $user->notifications()->take(6)->get() : collect();
-            @endphp
-
             @forelse($recentList as $item)
                 @php
                     $isUnread = is_null($item->read_at);

@@ -37,8 +37,14 @@ class RiwayatDiklat extends Model
 
     protected static function booted(): void
     {
-        static::saved(fn (self $model) => \App\Services\TalentScoringService::syncByPegawaiId($model->pegawai_id));
-        static::deleted(fn (self $model) => \App\Services\TalentScoringService::syncByPegawaiId($model->pegawai_id));
+        static::saved(function (self $model) {
+            \App\Services\TalentScoringService::syncByPegawaiId($model->pegawai_id);
+            \App\Services\PegawaiCompletenessService::clearCache();
+        });
+        static::deleted(function (self $model) {
+            \App\Services\TalentScoringService::syncByPegawaiId($model->pegawai_id);
+            \App\Services\PegawaiCompletenessService::clearCache();
+        });
     }
 
     public function pegawai()

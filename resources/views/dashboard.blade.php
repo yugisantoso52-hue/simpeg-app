@@ -65,8 +65,17 @@
                     </div>
                 </div>
 
-                {{-- ⚡ PUSAT LAYANAN CEPAT PEGAWAI MANDIRI (QUICK ACTIONS) --}}
-                <div class="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-3.5">
+                {{-- ⚡ PUSAT LAYANAN CEPAT PEGAWAI MANDIRI (QUICK ACTIONS ADAPTIF PROFIL) --}}
+                @php
+                    $isPnsSelf = $p->isPns();
+                    $isAsnSelf = $p->isAsn();
+                    $isExecKepeg = Auth::user()->canAccessExecutiveKepegawaianMenus();
+                    $targetKp = $isExecKepeg ? route('kp.index') : route('pengajuan-karir.index', ['tab' => 'kp', 'jenis' => 'KP']);
+                    $targetKgb = $isExecKepeg ? route('kgb.index') : route('pengajuan-karir.index', ['tab' => 'kgb', 'jenis' => 'KGB']);
+                    $targetSatya = $isExecKepeg ? route('satyalancana.index') : route('pengajuan-karir.index', ['tab' => 'satyalancana']);
+                    $quickActionCols = $isPnsSelf ? 'grid-cols-2 sm:grid-cols-3 lg:grid-cols-5' : ($isAsnSelf ? 'grid-cols-1 sm:grid-cols-3 lg:grid-cols-3' : 'grid-cols-1 sm:grid-cols-2 lg:grid-cols-2');
+                @endphp
+                <div class="grid {{ $quickActionCols }} gap-3.5">
                     <a href="{{ route('layanan-surat.index') }}" class="p-3.5 rounded-2xl border border-blue-200/80 bg-white hover:bg-blue-50/50 hover:border-blue-400 shadow-2xs hover:shadow-xs transition duration-150 flex items-center gap-3 group">
                         <div class="w-10 h-10 rounded-xl bg-blue-50 border border-blue-200 text-blue-600 flex items-center justify-center shrink-0 group-hover:bg-blue-600 group-hover:text-white transition">
                             <x-icon name="file-text" class="w-5 h-5 stroke-[2]" />
@@ -87,42 +96,41 @@
                         </div>
                     </a>
 
-                    @php
-                        $isExecKepeg = Auth::user()->canAccessExecutiveKepegawaianMenus();
-                        $targetKp = $isExecKepeg ? route('kp.index') : route('pengajuan-karir.index', ['tab' => 'kp', 'jenis' => 'KP']);
-                        $targetKgb = $isExecKepeg ? route('kgb.index') : route('pengajuan-karir.index', ['tab' => 'kgb', 'jenis' => 'KGB']);
-                        $targetSatya = $isExecKepeg ? route('satyalancana.index') : route('pengajuan-karir.index', ['tab' => 'satyalancana']);
-                    @endphp
+                    @if($isPnsSelf)
+                        <a href="{{ $targetKp }}" class="p-3.5 rounded-2xl border border-purple-200/80 bg-white hover:bg-purple-50/50 hover:border-purple-400 shadow-2xs hover:shadow-xs transition duration-150 flex items-center gap-3 group">
+                            <div class="w-10 h-10 rounded-xl bg-purple-50 border border-purple-200 text-purple-600 flex items-center justify-center shrink-0 group-hover:bg-purple-600 group-hover:text-white transition">
+                                <x-icon name="award" class="w-5 h-5 stroke-[2]" />
+                            </div>
+                            <div class="min-w-0">
+                                <h4 class="text-xs font-bold text-slate-800 group-hover:text-purple-700 truncate">Kenaikan Pangkat (KP)</h4>
+                                <p class="text-[11px] text-slate-500 truncate">Usulan Periode</p>
+                            </div>
+                        </a>
+                    @endif
 
-                    <a href="{{ $targetKp }}" class="p-3.5 rounded-2xl border border-purple-200/80 bg-white hover:bg-purple-50/50 hover:border-purple-400 shadow-2xs hover:shadow-xs transition duration-150 flex items-center gap-3 group">
-                        <div class="w-10 h-10 rounded-xl bg-purple-50 border border-purple-200 text-purple-600 flex items-center justify-center shrink-0 group-hover:bg-purple-600 group-hover:text-white transition">
-                            <x-icon name="award" class="w-5 h-5 stroke-[2]" />
-                        </div>
-                        <div class="min-w-0">
-                            <h4 class="text-xs font-bold text-slate-800 group-hover:text-purple-700 truncate">Kenaikan Pangkat (KP)</h4>
-                            <p class="text-[11px] text-slate-500 truncate">Usulan Periode</p>
-                        </div>
-                    </a>
+                    @if($isAsnSelf)
+                        <a href="{{ $targetKgb }}" class="p-3.5 rounded-2xl border border-teal-200/80 bg-white hover:bg-teal-50/50 hover:border-teal-400 shadow-2xs hover:shadow-xs transition duration-150 flex items-center gap-3 group">
+                            <div class="w-10 h-10 rounded-xl bg-teal-50 border border-teal-200 text-teal-600 flex items-center justify-center shrink-0 group-hover:bg-teal-600 group-hover:text-white transition">
+                                <x-icon name="banknote" class="w-5 h-5 stroke-[2]" />
+                            </div>
+                            <div class="min-w-0">
+                                <h4 class="text-xs font-bold text-slate-800 group-hover:text-teal-700 truncate">Gaji Berkala (KGB)</h4>
+                                <p class="text-[11px] text-slate-500 truncate">Kenaikan 2 Tahun</p>
+                            </div>
+                        </a>
+                    @endif
 
-                    <a href="{{ $targetKgb }}" class="p-3.5 rounded-2xl border border-teal-200/80 bg-white hover:bg-teal-50/50 hover:border-teal-400 shadow-2xs hover:shadow-xs transition duration-150 flex items-center gap-3 group">
-                        <div class="w-10 h-10 rounded-xl bg-teal-50 border border-teal-200 text-teal-600 flex items-center justify-center shrink-0 group-hover:bg-teal-600 group-hover:text-white transition">
-                            <x-icon name="banknote" class="w-5 h-5 stroke-[2]" />
-                        </div>
-                        <div class="min-w-0">
-                            <h4 class="text-xs font-bold text-slate-800 group-hover:text-teal-700 truncate">Gaji Berkala (KGB)</h4>
-                            <p class="text-[11px] text-slate-500 truncate">Kenaikan 2 Tahun</p>
-                        </div>
-                    </a>
-
-                    <a href="{{ $targetSatya }}" class="p-3.5 rounded-2xl border border-indigo-200/80 bg-white hover:bg-indigo-50/50 hover:border-indigo-400 shadow-2xs hover:shadow-xs transition duration-150 flex items-center gap-3 group">
-                        <div class="w-10 h-10 rounded-xl bg-indigo-50 border border-indigo-200 text-indigo-600 flex items-center justify-center shrink-0 group-hover:bg-indigo-600 group-hover:text-white transition">
-                            <x-icon name="award" class="w-5 h-5 stroke-[2]" />
-                        </div>
-                        <div class="min-w-0">
-                            <h4 class="text-xs font-bold text-slate-800 group-hover:text-indigo-700 truncate">Satyalancana</h4>
-                            <p class="text-[11px] text-slate-500 truncate">Penghargaan 10/20/30</p>
-                        </div>
-                    </a>
+                    @if($isPnsSelf)
+                        <a href="{{ $targetSatya }}" class="p-3.5 rounded-2xl border border-indigo-200/80 bg-white hover:bg-indigo-50/50 hover:border-indigo-400 shadow-2xs hover:shadow-xs transition duration-150 flex items-center gap-3 group">
+                            <div class="w-10 h-10 rounded-xl bg-indigo-50 border border-indigo-200 text-indigo-600 flex items-center justify-center shrink-0 group-hover:bg-indigo-600 group-hover:text-white transition">
+                                <x-icon name="award" class="w-5 h-5 stroke-[2]" />
+                            </div>
+                            <div class="min-w-0">
+                                <h4 class="text-xs font-bold text-slate-800 group-hover:text-indigo-700 truncate">Satyalancana</h4>
+                                <p class="text-[11px] text-slate-500 truncate">Penghargaan 10/20/30</p>
+                            </div>
+                        </a>
+                    @endif
                 </div>
 
                 {{-- ===================================================================== --}}
@@ -344,11 +352,14 @@
                             {{-- 2. Kenaikan Pangkat & KGB --}}
                             @if(isset($myPengajuanKarir))
                                 @foreach($myPengajuanKarir as $karir)
+                                    @php
+                                        $isKpKarir = strtoupper((string) $karir->jenis_pengajuan) === 'KP';
+                                    @endphp
                                     <div x-show="activeTab === 'all' || activeTab === 'karir'" class="p-4 rounded-xl border border-slate-200/90 bg-slate-50/50 hover:bg-white hover:border-purple-300 hover:shadow-xs transition duration-150">
                                         <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-2 mb-2.5">
                                             <div class="flex flex-wrap items-center gap-2">
-                                                <span class="px-2.5 py-0.5 rounded-md text-[10px] font-bold {{ $karir->jenis_pengajuan === 'kp' ? 'bg-purple-100 text-purple-800 border border-purple-200' : 'bg-teal-100 text-teal-800 border border-teal-200' }} uppercase">
-                                                    {{ $karir->jenis_pengajuan === 'kp' ? '🎖️ Kenaikan Pangkat' : '💵 Gaji Berkala (KGB)' }}
+                                                <span class="px-2.5 py-0.5 rounded-md text-[10px] font-bold {{ $isKpKarir ? 'bg-purple-100 text-purple-800 border border-purple-200' : 'bg-teal-100 text-teal-800 border border-teal-200' }} uppercase">
+                                                    {{ $isKpKarir ? '🎖️ Kenaikan Pangkat' : '💵 Gaji Berkala (KGB)' }}
                                                 </span>
                                                 @if($karir->nomor_surat)
                                                     <span class="text-xs font-mono font-bold text-slate-800 bg-white px-2 py-0.5 rounded border border-slate-200">
@@ -360,7 +371,7 @@
                                         </div>
 
                                         <p class="text-xs text-slate-600 mb-3">
-                                            @if($karir->jenis_pengajuan === 'kp')
+                                            @if($isKpKarir)
                                                 Tujuan Golongan: <strong class="text-slate-800">{{ $karir->golonganTujuan?->nama_golongan ?? '-' }}</strong> (TMT: {{ $karir->tmt_baru ? \Carbon\Carbon::parse($karir->tmt_baru)->format('d-m-Y') : '-' }})
                                             @else
                                                 Gaji Pokok Baru: <strong class="text-slate-800 font-mono">Rp {{ number_format($karir->gaji_pokok_baru ?? 0, 0, ',', '.') }}</strong> (TMT: {{ $karir->tmt_baru ? \Carbon\Carbon::parse($karir->tmt_baru)->format('d-m-Y') : '-' }})
@@ -692,9 +703,10 @@
                         <h3 class="font-bold text-base text-slate-800">Pusat Reminder & Target Karir Pribadi Saya</h3>
                     </div>
 
-                    <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-4">
+                    <div class="grid grid-cols-1 md:grid-cols-2 {{ $p->isPns() ? 'lg:grid-cols-4' : 'lg:grid-cols-2' }} gap-4">
                         
-                        {{-- KGB Saya --}}
+                        {{-- KGB Saya (Khusus ASN: PNS & PPPK) --}}
+                        @if($p->isAsn())
                         <div class="p-4 rounded-xl border border-amber-200 bg-amber-50/60 flex flex-col justify-between hover:shadow-md transition duration-150">
                             <div>
                                 <div class="flex items-center justify-between mb-2">
@@ -709,10 +721,13 @@
                             <div>
                                 @if(isset($p->kgb_berikutnya))
                                     @php
-                                        $diffKgb = (int) round(\Carbon\Carbon::now()->diffInMonths(\Carbon\Carbon::parse($p->kgb_berikutnya), false));
+                                        $diffKgb = (int) round(\Carbon\Carbon::now('Asia/Jakarta')->diffInMonths(\Carbon\Carbon::parse($p->kgb_berikutnya), false));
+                                        $urlAjukanKgb = auth()->user()->hasRole('admin')
+                                            ? route('kgb.index')
+                                            : route('pengajuan-karir.index', ['tab' => 'kgb', 'jenis' => 'KGB']);
                                     @endphp
                                     @if($diffKgb <= 0)
-                                        <a href="{{ auth()->user()->hasRole('admin') ? route('kgb.index') : route('pegawai.show', $p->id) }}" 
+                                        <a href="{{ $urlAjukanKgb }}" 
                                            class="mt-3 block w-full text-[11px] font-bold text-white bg-amber-600 hover:bg-amber-700 py-2 px-2.5 rounded-lg text-center transition shadow-xs">
                                             ⚠️ Jatuh Tempo KGB! Ajukan &rarr;
                                         </a>
@@ -735,8 +750,10 @@
                                 @endif
                             </div>
                         </div>
+                        @endif
 
-                        {{-- KP Saya --}}
+                        {{-- KP Saya (Khusus PNS) --}}
+                        @if($p->isPns())
                         <div class="p-4 rounded-xl border border-emerald-200 bg-emerald-50/60 flex flex-col justify-between hover:shadow-md transition duration-150">
                             <div>
                                 <div class="flex items-center justify-between mb-2">
@@ -751,10 +768,13 @@
                             <div>
                                 @if(isset($p->kp_berikutnya))
                                     @php
-                                        $diffKp = (int) round(\Carbon\Carbon::now()->diffInMonths(\Carbon\Carbon::parse($p->kp_berikutnya), false));
+                                        $diffKp = (int) round(\Carbon\Carbon::now('Asia/Jakarta')->diffInMonths(\Carbon\Carbon::parse($p->kp_berikutnya), false));
+                                        $urlAjukanKp = auth()->user()->hasRole('admin')
+                                            ? route('kp.index')
+                                            : route('pengajuan-karir.index', ['tab' => 'kp', 'jenis' => 'KP']);
                                     @endphp
                                     @if($diffKp <= 0)
-                                        <a href="{{ auth()->user()->hasRole('admin') ? route('kp.index') : route('pegawai.show', $p->id) }}" 
+                                        <a href="{{ $urlAjukanKp }}" 
                                            class="mt-3 block w-full text-[11px] font-bold text-white bg-emerald-600 hover:bg-emerald-700 py-2 px-2.5 rounded-lg text-center transition shadow-xs">
                                             ⚠️ Siap Naik Pangkat! Ajukan &rarr;
                                         </a>
@@ -778,7 +798,7 @@
                             </div>
                         </div>
 
-                        {{-- Satyalancana Saya --}}
+                        {{-- Satyalancana Saya (Khusus PNS) --}}
                         <div class="p-4 rounded-xl border border-indigo-200 bg-indigo-50/60 flex flex-col justify-between hover:shadow-md transition duration-150">
                             <div>
                                 <div class="flex items-center justify-between mb-2">
@@ -804,6 +824,7 @@
                                 @endif
                             </div>
                         </div>
+                        @endif
 
                         {{-- KARTU KE-4: KONDISIONAL STR/SIP ATAU MASA KONTRAK PPPK ATAU SKP --}}
                         @php
@@ -956,7 +977,7 @@
                             </div>
                             <h3 class="text-base sm:text-lg font-bold text-white">Peta Jabatan & Alur Komando Organisasi FKp UNRI</h3>
                             <p class="text-xs text-slate-300 mt-0.5 max-w-2xl">
-                                Lihat bagan struktur interaktif Fakultas Keperawatan UNRI: Unsur Pimpinan (Dekan & 3 Wadek), Program Studi, Bagian Umum, serta 27 Unit Penunjang, Lab, dan KJFD.
+                                Lihat bagan struktur interaktif Fakultas Keperawatan UNRI: Unsur Pimpinan (Dekan & 3 Wadek), Program Studi, Bagian Umum, serta {{ $activePenugasanCount ?? 34 }} Unit Penunjang, Lab, KJFD, SPMF &amp; Senat.
                             </p>
                         </div>
                     </div>
@@ -1072,7 +1093,7 @@
                     $stage1Count = !empty($stage1Items) ? count($stage1Items) : ($workflowStats['admin_screening_total'] ?? 0);
                     $stage2Count = !empty($stage2Items) ? count($stage2Items) : ($workflowStats['pokja_pending_total'] ?? 0);
                     $stage3Count = !empty($stage3Items) ? count($stage3Items) : ($workflowStats['kabag_pending_total'] ?? 0);
-                    $stage4Count = !empty($stage4Items) ? count($stage4Items) : (($workflowStats['wd2_pending_total'] ?? 0) + ($workflowStats['dekan_pending_total'] ?? 0) + ($pendingCutiCount ?? 0));
+                    $stage4Count = !empty($stage4Items) ? count($stage4Items) : (($workflowStats['wd2_pending_total'] ?? 0) + ($workflowStats['dekan_pending_total'] ?? 0) + ($workflowStats['cuti_stage4_pending'] ?? 0));
                 @endphp
                 <div id="section-action-center" 
                      x-data="{ 
@@ -1139,7 +1160,15 @@
                                 $roleBadgeClass = 'bg-rose-100 text-rose-900 border border-rose-300';
                             }
                         @endphp
-                        <div class="flex items-center gap-2">
+                        <div class="flex flex-wrap items-center gap-2">
+                            @if(Auth::user()->canVerifyJabatan() || ($workflowStats['pending_jabatan'] ?? 0) > 0)
+                                <a href="{{ route('pengajuan-jabatan.index') }}"
+                                   class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[11px] font-bold transition border {{ ($workflowStats['pending_jabatan'] ?? 0) > 0 ? 'bg-rose-50 text-rose-800 border-rose-300 hover:bg-rose-100' : 'bg-slate-50 text-slate-600 border-slate-200 hover:bg-slate-100' }}"
+                                   title="Verifikasi Usulan SK Jabatan Struktural">
+                                    <span>🏛️</span>
+                                    <span>SK Jabatan Menunggu: <strong class="font-mono">{{ $workflowStats['pending_jabatan'] ?? 0 }}</strong></span>
+                                </a>
+                            @endif
                             <span class="text-xs text-slate-500 font-medium">Peran Anda:</span>
                             <span class="px-3 py-1 rounded-full text-xs font-bold shadow-2xs {{ $roleBadgeClass }}">
                                 {{ $roleBadgeLabel }}
@@ -1503,7 +1532,7 @@
                                         <span class="group-hover:text-emerald-950 group-hover:font-semibold flex items-center gap-1">
                                             <span>🏖️</span> Keputusan Cuti PYBMC:
                                         </span>
-                                        <strong class="font-mono text-slate-800 group-hover:text-emerald-900">{{ $pendingCutiCount ?? 0 }}</strong>
+                                        <strong class="font-mono text-slate-800 group-hover:text-emerald-900">{{ $workflowStats['cuti_stage4_pending'] ?? 0 }}</strong>
                                     </a>
                                     <p class="text-[10px] text-emerald-700 italic pt-1 border-t border-emerald-200/50">
                                         Penandatanganan elektronik resmi atau manual basah.
@@ -1779,7 +1808,7 @@
                             </div>
                         </div>
                         <div class="flex items-center gap-2">
-                            <a href="{{ route('pegawai.index') }}?jenis_pegawai=Dosen" class="px-3 py-1.5 rounded-lg bg-sky-500/20 hover:bg-sky-500/30 text-sky-200 text-xs font-semibold border border-sky-400/30 transition flex items-center gap-1.5">
+                            <a href="{{ route('kepegawaian.dosen.index') }}" class="px-3 py-1.5 rounded-lg bg-sky-500/20 hover:bg-sky-500/30 text-sky-200 text-xs font-semibold border border-sky-400/30 transition flex items-center gap-1.5">
                                 <span>Master Dosen</span> &rarr;
                             </a>
                             <a href="{{ route('tugas-belajar.index') }}" class="px-3 py-1.5 rounded-lg bg-indigo-500/30 hover:bg-indigo-500/40 text-indigo-200 text-xs font-semibold border border-indigo-400/30 transition flex items-center gap-1.5">
@@ -2013,7 +2042,7 @@
 
                         @if(Auth::user()->canAccessExecutiveKepegawaianMenus())
                             {{-- 6. Kenaikan Pangkat --}}
-                            <a href="{{ route('kp.index') }}" class="flex flex-col items-center justify-center p-3 rounded-xl border border-slate-100 bg-slate-50/50 hover:bg-white hover:border-purple-400 hover:shadow-xs hover:-translate-y-0.5 transition duration-150 group text-center">
+                            <a href="{{ Auth::user()->hasRole('admin') ? route('kp.index') : route('pengajuan-karir.index', ['tab' => 'kp']) }}" class="flex flex-col items-center justify-center p-3 rounded-xl border border-slate-100 bg-slate-50/50 hover:bg-white hover:border-purple-400 hover:shadow-xs hover:-translate-y-0.5 transition duration-150 group text-center">
                                 <span class="w-10 h-10 rounded-xl bg-purple-50 text-purple-600 border border-purple-200/70 flex items-center justify-center mb-1.5 group-hover:scale-105 group-hover:bg-purple-600 group-hover:text-white transition duration-200 shadow-2xs">
                                     <x-icon name="award" class="w-5 h-5" />
                                 </span>
@@ -2022,7 +2051,7 @@
                             </a>
 
                             {{-- 7. Kenaikan Gaji Berkala --}}
-                            <a href="{{ route('kgb.index') }}" class="flex flex-col items-center justify-center p-3 rounded-xl border border-slate-100 bg-slate-50/50 hover:bg-white hover:border-teal-400 hover:shadow-xs hover:-translate-y-0.5 transition duration-150 group text-center">
+                            <a href="{{ Auth::user()->hasRole('admin') ? route('kgb.index') : route('pengajuan-karir.index', ['tab' => 'kgb']) }}" class="flex flex-col items-center justify-center p-3 rounded-xl border border-slate-100 bg-slate-50/50 hover:bg-white hover:border-teal-400 hover:shadow-xs hover:-translate-y-0.5 transition duration-150 group text-center">
                                 <span class="w-10 h-10 rounded-xl bg-teal-50 text-teal-600 border border-teal-200/70 flex items-center justify-center mb-1.5 group-hover:scale-105 group-hover:bg-teal-600 group-hover:text-white transition duration-200 shadow-2xs">
                                     <x-icon name="banknote" class="w-5 h-5" />
                                 </span>
@@ -2101,7 +2130,7 @@
                         :value="$statistik['asn'] ?? 0"
                         icon="shield-check"
                         color="sky"
-                        :href="route('pegawai.index', ['filter' => 'pns'])"
+                        :href="route('pegawai.index', ['filter' => 'asn'])"
                     />
 
                     <x-enterprise.stat-card
@@ -2212,7 +2241,7 @@
                             </div>
                             @if(Auth::user()->canAccessExecutiveKepegawaianMenus())
                                 <div class="mt-3 pt-2 border-t border-amber-200/60 text-right">
-                                    <a href="{{ route('kgb.index', ['filter' => 'reminder']) }}" class="text-[11px] font-semibold text-amber-800 hover:text-amber-950 hover:underline inline-flex items-center gap-1">
+                                    <a href="{{ Auth::user()->hasRole('admin') ? route('kgb.index', ['filter' => 'reminder']) : route('pengajuan-karir.index', ['tab' => 'radar']) }}" class="text-[11px] font-semibold text-amber-800 hover:text-amber-950 hover:underline inline-flex items-center gap-1">
                                         Buka Monitoring KGB &rarr;
                                     </a>
                                 </div>
@@ -2274,16 +2303,7 @@
 
                         {{-- Kartu 3: Satyalancana --}}
                         @php
-                            $totalNominasiSatya = Cache::remember('dashboard_nominasi_satya_count', 600, function() {
-                                $satyaService = app(\App\Services\SatyalancanaService::class);
-                                $count = 0;
-                                foreach (\App\Models\Pegawai::all() as $p) {
-                                    if ($satyaService->cekKelayakanSatyalancana($p)) {
-                                        $count++;
-                                    }
-                                }
-                                return $count;
-                            });
+                            $totalNominasiSatya = $totalNominasiSatya ?? 0;
                         @endphp
                         <div class="bg-indigo-50/90 border border-indigo-200/80 rounded-2xl p-4 flex flex-col justify-between shadow-2xs hover:shadow-xs transition">
                             <div>
@@ -2361,8 +2381,8 @@
                             </div>
                             @if(Auth::user()->canAccessExecutiveKepegawaianMenus())
                                 <div class="mt-3 pt-2 border-t border-rose-200/60 text-right">
-                                    <a href="{{ route('pegawai.index', ['filter' => 'pensiun']) }}" class="text-[11px] font-semibold text-rose-800 hover:text-rose-950 hover:underline inline-flex items-center gap-1">
-                                        Lihat Data Pensiun &rarr;
+                                    <a href="{{ route('pimpinan.analytics') }}" class="text-[11px] font-semibold text-rose-800 hover:text-rose-950 hover:underline inline-flex items-center gap-1">
+                                        Lihat Radar Pensiun &rarr;
                                     </a>
                                 </div>
                             @endif
@@ -2807,7 +2827,7 @@
                                 color="indigo"
                                 :trend="$abkSummary['rasioKeterisian'] . '%'"
                                 trendDirection="neutral"
-                                :subtitle="'Pegawai Aktif: ' . ($statistik['aktif'] ?? 83)"
+                                :subtitle="'Pegawai Aktif: ' . ($statistik['aktif'] ?? 0)"
                                 @click="setFilter('all')"
                                 activeWhen="filter === 'all'"
                             >
@@ -2995,7 +3015,7 @@
                                         Struktur Hirarki Organisasi Fakultas Keperawatan UNRI
                                     </h5>
                                     <p class="text-[11px] leading-relaxed mb-4" style="color: #cbd5e1 !important;">
-                                        Bagan interaktif 3 Sayap Wakil Dekan, Jurusan Klinik & Komunitas, Program Studi (S1, S2, S3, Ners), SPMF/GPM, serta 27 Unit/Lab/KJFD.
+                                        Bagan interaktif 3 Sayap Wakil Dekan, Jurusan Klinik & Komunitas, Program Studi (S1, S2, S3, Ners), SPMF/GPM, serta {{ $activePenugasanCount ?? 34 }} Unit/Lab/KJFD.
                                     </p>
                                     <div class="space-y-2 text-xs">
                                         <div class="flex items-center justify-between p-2.5 rounded-lg" style="background-color: rgba(255, 255, 255, 0.08) !important; border: 1px solid rgba(255, 255, 255, 0.12) !important;">
@@ -3004,7 +3024,7 @@
                                         </div>
                                         <div class="flex items-center justify-between p-2.5 rounded-lg" style="background-color: rgba(255, 255, 255, 0.08) !important; border: 1px solid rgba(255, 255, 255, 0.12) !important;">
                                             <span style="color: #cbd5e1 !important;">Pilar Penunjang & Unit:</span>
-                                            <span class="font-bold" style="color: #93c5fd !important;">27 Lab / Unit / KJFD</span>
+                                            <span class="font-bold" style="color: #93c5fd !important;">{{ $activePenugasanCount ?? 34 }} Lab / Unit / KJFD</span>
                                         </div>
                                         <div class="flex items-center justify-between p-2.5 rounded-lg" style="background-color: rgba(255, 255, 255, 0.08) !important; border: 1px solid rgba(255, 255, 255, 0.12) !important;">
                                             <span style="color: #cbd5e1 !important;">Total Formasi Disusun:</span>

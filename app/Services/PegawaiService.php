@@ -672,6 +672,9 @@ class PegawaiService
             'dashboard_grafik_unit',
             'dashboard_workflow_stats',
             'dashboard_workflow_stage_lists',
+            'dashboard_nominasi_satya_count',
+            'dashboard_penugasan_summary',
+            'dashboard_faculty_completeness',
             'talent_summary_' . date('Y'),
             'total_succession_plans',
         ];

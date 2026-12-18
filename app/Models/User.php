@@ -15,6 +15,8 @@ class User extends Authenticatable
 {
     use HasFactory, Notifiable, RecordsSyncOutbox;
 
+    protected bool $pegawaiLookupResolved = false;
+
     protected $fillable = [
         'name',
         'email',
@@ -167,17 +169,27 @@ class User extends Authenticatable
      */
     public function resolvePegawaiWithJabatan(): ?Pegawai
     {
-        if ($this->relationLoaded('pegawai') && $this->pegawai) {
-            if (!$this->pegawai->relationLoaded('jabatan')) {
-                $this->pegawai->load('jabatan');
+        if ($this->relationLoaded('pegawai')) {
+            if ($this->pegawai) {
+                if (!$this->pegawai->relationLoaded('jabatan')) {
+                    $this->pegawai->load('jabatan');
+                }
+                return $this->pegawai;
             }
-            return $this->pegawai;
+            if ($this->pegawaiLookupResolved) {
+                return null;
+            }
+        }
+
+        if ($this->pegawaiLookupResolved) {
+            return null;
         }
 
         if ($this->pegawai_id) {
             $pegawai = Pegawai::with('jabatan')->find($this->pegawai_id);
             if ($pegawai) {
                 $this->setRelation('pegawai', $pegawai);
+                $this->pegawaiLookupResolved = true;
                 return $pegawai;
             }
         }
@@ -197,10 +209,12 @@ class User extends Authenticatable
 
             if ($pegawai) {
                 $this->setRelation('pegawai', $pegawai);
+                $this->pegawaiLookupResolved = true;
                 return $pegawai;
             }
         }
 
+        $this->pegawaiLookupResolved = true;
         return null;
     }
 

@@ -1,3 +1,9 @@
+@php
+    $navUser = Auth::user();
+    $bellUnreadCount = $navUser ? $navUser->unreadNotifications()->count() : 0;
+    $bellTotalCount  = $navUser ? $navUser->notifications()->count() : 0;
+    $bellRecentList  = $navUser ? $navUser->notifications()->take(6)->get() : collect();
+@endphp
 <nav x-data="{ open: false }" 
      @resize.window="if (window.innerWidth >= 1024) open = false"
      class="sticky top-0 z-50 bg-white/95 backdrop-blur-md border-b border-slate-200 shadow-xs transition-all">
@@ -38,7 +44,7 @@
                      alt="Kemendiktisaintek" 
                      class="h-8 sm:h-9 w-auto object-contain drop-shadow-2xs">
                 
-                @include('layouts.partials.notification-bell')
+                @include('layouts.partials.notification-bell', ['unreadCount' => $bellUnreadCount, 'totalCount' => $bellTotalCount, 'recentList' => $bellRecentList])
 
                 <button @click="open = ! open" 
                         class="inline-flex items-center justify-center p-1.5 sm:p-2 rounded-xl text-slate-700 bg-slate-100 hover:bg-slate-200 active:bg-slate-300 focus:outline-none transition active:scale-95 shadow-2xs cursor-pointer" 
@@ -57,7 +63,7 @@
         
         <!-- Profile User Dropdown Desktop (Pojok Kanan Atas) -->
         <div class="absolute right-4 sm:right-6 lg:right-8 xl:right-10 top-3 sm:top-4 z-20 flex items-center gap-2">
-            @include('layouts.partials.notification-bell')
+            @include('layouts.partials.notification-bell', ['unreadCount' => $bellUnreadCount, 'totalCount' => $bellTotalCount, 'recentList' => $bellRecentList])
             <x-dropdown align="right" width="60">
                 <x-slot name="trigger">
                     <button class="inline-flex items-center px-3 py-1.5 border border-slate-200 text-xs font-semibold rounded-full text-slate-700 bg-white hover:bg-slate-50 hover:border-slate-300 focus:outline-none transition shadow-2xs cursor-pointer gap-2">
@@ -240,9 +246,9 @@
                         <span class="text-sm">🔔</span>
                         <span>{{ __('Pusat Notifikasi & Radar') }}</span>
                     </span>
-                    @if(Auth::user()->unreadNotifications()->count() > 0)
+                    @if($bellUnreadCount > 0)
                         <span class="px-2 py-0.5 rounded-full text-[10px] font-bold bg-rose-600 text-white">
-                            {{ Auth::user()->unreadNotifications()->count() }} Baru
+                            {{ $bellUnreadCount }} Baru
                         </span>
                     @endif
                 </a>

@@ -5,6 +5,7 @@ namespace App\Models;
 use App\Traits\RecordsSyncOutbox;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
+use Illuminate\Support\Facades\Cache;
 use Carbon\Carbon;
 
 class TugasBelajar extends Model
@@ -39,6 +40,17 @@ class TugasBelajar extends Model
         'tanggal_selesai'   => 'date',
         'semester_berjalan' => 'integer',
     ];
+
+    protected static function booted(): void
+    {
+        $flush = function () {
+            Cache::forget('dashboard_akademik_stats');
+            Cache::forget('dashboard_statistics');
+        };
+
+        static::saved($flush);
+        static::deleted($flush);
+    }
 
     public function pegawai()
     {

@@ -6,6 +6,7 @@ use App\Traits\RecordsSyncOutbox;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use Illuminate\Support\Facades\Cache;
 
 class RiwayatPenghargaan extends Model
 {
@@ -32,6 +33,8 @@ class RiwayatPenghargaan extends Model
     {
         static::created(function (RiwayatPenghargaan $riwayat) {
             \App\Services\TalentScoringService::syncByPegawaiId((int) ($riwayat->pegawai_id ?? 0));
+            Cache::forget('dashboard_nominasi_satya_count');
+            Cache::forget('dashboard_reminder');
         });
 
         static::updated(function (RiwayatPenghargaan $riwayat) {
@@ -41,10 +44,14 @@ class RiwayatPenghargaan extends Model
                 'jenis_penghargaan',
                 'tanggal_terima',
             ]);
+            Cache::forget('dashboard_nominasi_satya_count');
+            Cache::forget('dashboard_reminder');
         });
 
         static::deleted(function (RiwayatPenghargaan $riwayat) {
             \App\Services\TalentScoringService::syncByPegawaiId((int) ($riwayat->pegawai_id ?? 0));
+            Cache::forget('dashboard_nominasi_satya_count');
+            Cache::forget('dashboard_reminder');
         });
     }
 

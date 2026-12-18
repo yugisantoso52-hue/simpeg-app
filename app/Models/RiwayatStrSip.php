@@ -5,6 +5,7 @@ namespace App\Models;
 use App\Traits\RecordsSyncOutbox;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
+use Illuminate\Support\Facades\Cache;
 use Carbon\Carbon;
 
 class RiwayatStrSip extends Model
@@ -32,6 +33,18 @@ class RiwayatStrSip extends Model
         'tanggal_berakhir' => 'date',
         'is_seumur_hidup'  => 'boolean',
     ];
+
+    protected static function booted(): void
+    {
+        $flush = function () {
+            Cache::forget('dashboard_reminder');
+            Cache::forget('dashboard_akademik_stats');
+            \App\Services\PegawaiCompletenessService::clearCache();
+        };
+
+        static::saved($flush);
+        static::deleted($flush);
+    }
 
     public function pegawai()
     {

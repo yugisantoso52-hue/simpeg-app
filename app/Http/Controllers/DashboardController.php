@@ -2,20 +2,26 @@
 
 namespace App\Http\Controllers;
 
+use App\Models\AnalisisJabatan;
+use App\Models\Attendance;
+use App\Models\Jabatan;
+use App\Models\KelompokPenugasan;
+use App\Models\LayananSurat;
+use App\Models\Logbook;
 use App\Models\Pegawai;
 use App\Models\PengajuanCuti;
-use App\Models\LayananSurat;
+use App\Models\PengajuanJabatan;
 use App\Models\PengajuanKarir;
-use App\Models\UsulanSatyalancana;
-use App\Models\Logbook;
-use App\Models\Attendance;
-use App\Models\AnalisisJabatan;
-use App\Models\Jabatan;
-use App\Models\TalentMapping;
+use App\Models\RiwayatStrSip;
 use App\Models\SuccessionPlan;
+use App\Models\TalentMapping;
+use App\Models\TugasBelajar;
+use App\Models\UsulanSatyalancana;
+use App\Services\ApprovalHierarchyService;
 use App\Services\DashboardService;
 use App\Services\LogbookService;
 use App\Services\PegawaiCompletenessService;
+use App\Services\SatyalancanaService;
 use App\Services\TalentScoringService;
 use Carbon\Carbon;
 use Illuminate\Http\Request;
@@ -39,15 +45,21 @@ class DashboardController extends Controller
     public function index(): View
     {
         $user = Auth::user();
+        $isManagerial = $user->shouldShowManagerialDashboard();
 
         $data = [
-            'statistik'        => $this->dashboardService->statistics(),
-            'grafikGolongan'   => $this->dashboardService->grafikGolongan(),
-            'grafikPendidikan' => $this->dashboardService->grafikPendidikan(),
-            'grafikUnit'       => $this->dashboardService->grafikUnit(),
-            'pegawaiBaru'      => $this->dashboardService->pegawaiBaru(),
-            'reminder'         => $this->dashboardService->reminder(),
+            'statistik'           => $isManagerial ? $this->dashboardService->statistics() : [],
+            'reminder'            => $isManagerial ? $this->dashboardService->reminder() : [],
+            'activePenugasanCount'=> 34,
         ];
+
+        try {
+            $data['activePenugasanCount'] = Cache::remember('dashboard_penugasan_summary', 600, function () {
+                return KelompokPenugasan::where('is_active', true)->count();
+            });
+        } catch (\Throwable $e) {
+            \Illuminate\Support\Facades\Log::warning('Dashboard penugasan summary error: ' . $e->getMessage());
+        }
 
         // Cek identitas & peran user (eksklusif sesuai tahapan wewenang masing-masing)
         $isDekan   = $user->isDekan();
@@ -81,7 +93,10 @@ class DashboardController extends Controller
 
         if ($pegawaiId) {
             $myPegawai = Pegawai::with(['unitKerja', 'jabatan', 'golongan', 'riwayatStrSip', 'riwayatPendidikan', 'riwayatDiklat', 'riwayatSkp'])->find($pegawaiId);
-            $myCuti    = PengajuanCuti::where('pegawai_id', $pegawaiId)->latest()->take(5)->get();
+            if ($myPegawai) {
+                $user->setRelation('pegawai', $myPegawai);
+            }
+            $myCuti = PengajuanCuti::where('pegawai_id', $pegawaiId)->latest()->take(5)->get();
 
             $data['myPegawai']        = $myPegawai;
             $data['myCuti']           = $myCuti;
@@ -99,41 +114,89 @@ class DashboardController extends Controller
                 ->first();
 
             // 🌟 DATA LAYANAN & USULAN AKTIF PEGAWAI MANDIRI 🌟
-            $data['myLayananSurat']   = \App\Models\LayananSurat::where('pegawai_id', $pegawaiId)->latest()->take(5)->get();
-            $data['myPengajuanKarir'] = \App\Models\PengajuanKarir::with(['golonganLama', 'golonganTujuan'])->where('pegawai_id', $pegawaiId)->latest()->take(5)->get();
-            $data['mySatyalancana']   = \App\Models\UsulanSatyalancana::where('pegawai_id', $pegawaiId)->latest()->take(5)->get();
+            $data['myLayananSurat']   = LayananSurat::where('pegawai_id', $pegawaiId)->latest()->take(5)->get();
+            $data['myPengajuanKarir'] = PengajuanKarir::with(['golonganLama', 'golonganTujuan'])->where('pegawai_id', $pegawaiId)->latest()->take(5)->get();
+            $data['mySatyalancana']   = UsulanSatyalancana::where('pegawai_id', $pegawaiId)->latest()->take(5)->get();
         }
 
-        // Jika user yang login adalah Admin / Pimpinan / Atasan Langsung / Pejabat Eksekutif
+        // Aksi Atasan (dipakai di Meja Verifikasi Atasan Langsung Non-Manajerial maupun Dashboard Manajerial)
         if ($isAdmin || $isAtasan) {
+            $now = Carbon::now('Asia/Jakarta');
+            $bawahanIds = (!$isAdmin && $isAtasan) ? $user->getBawahanIds() : null;
+            $hierarchyService = app(ApprovalHierarchyService::class);
+
+            try {
+                $data['pendingCutiCount'] = $hierarchyService->countPendingCutiForUser($user);
+            } catch (\Throwable $e) {
+                \Illuminate\Support\Facades\Log::warning('Dashboard pending cuti count error: ' . $e->getMessage());
+                $data['pendingCutiCount'] = 0;
+            }
+
+            try {
+                $logbookQuery = Logbook::where('status', Logbook::STATUS_DIAJUKAN);
+                if ($bawahanIds !== null) {
+                    $logbookQuery->whereIn('pegawai_id', $bawahanIds);
+                }
+                $data['pendingLogbookCount'] = $logbookQuery->count();
+            } catch (\Throwable $e) {
+                \Illuminate\Support\Facades\Log::warning('Dashboard pending logbook count error: ' . $e->getMessage());
+                $data['pendingLogbookCount'] = 0;
+            }
+
+            if ($isManagerial) {
+                try {
+                    $presensiPegawaiIds = $hierarchyService->getScopedPresensiPegawaiIds($user);
+                    $attQuery = Attendance::whereDate('attendance_date', $now->toDateString());
+                    if ($presensiPegawaiIds !== null) {
+                        $attQuery->whereHas('user', fn ($q) => $q->whereIn('pegawai_id', $presensiPegawaiIds));
+                    }
+                    $data['todayPresentCount'] = $attQuery->count();
+                    $data['adminLogbookStats'] = app(LogbookService::class)->getAdminStatistics($now->month, $now->year, null, $bawahanIds);
+                } catch (\Throwable $e) {
+                    \Illuminate\Support\Facades\Log::warning('Dashboard logbook/attendance stats error: ' . $e->getMessage());
+                    $data['todayPresentCount'] = 0;
+                    $data['adminLogbookStats'] = [];
+                }
+            }
+        }
+
+        // Blok khusus Dashboard Manajerial (Admin & Pejabat Eksekutif Kepegawaian)
+        if ($isManagerial) {
+            $now = Carbon::now('Asia/Jakarta');
+
             // 🎓 DATA KHUSUS WAKIL DEKAN I (AKADEMIK, DOSEN, NIDN & TUBEL)
             if ($isWadek1 || $isDekan || $isAdmin) {
                 try {
-                    $data['akademikStats'] = Cache::remember('dashboard_akademik_stats', 300, function() {
-                        $totalDosen = Pegawai::where('jenis_pegawai', 'Dosen')->count();
-                        $withNidn = Pegawai::where('jenis_pegawai', 'Dosen')->whereNotNull('nidn_nuptk')->where('nidn_nuptk', '!=', '')->count();
+                    $data['akademikStats'] = Cache::remember('dashboard_akademik_stats', 300, function () {
+                        $nowJkt = Carbon::now('Asia/Jakarta');
+                        $totalDosen = Pegawai::aktif()->dosen()->count();
+                        $withNidn = Pegawai::aktif()->dosen()
+                            ->whereNotNull('nidn_nuptk')
+                            ->where('nidn_nuptk', '!=', '')
+                            ->count();
                         $withoutNidn = max(0, $totalDosen - $withNidn);
-                        $tubelAktif = \App\Models\TugasBelajar::whereIn('status_studi', ['Aktif', 'aktif', 'Sedang Studi'])->count();
-                        $strExpiring = Pegawai::where('jenis_pegawai', 'Dosen')
-                            ->whereNotNull('tanggal_kadaluarsa_str')
-                            ->whereBetween('tanggal_kadaluarsa_str', [now(), now()->addMonths(6)])
+                        $tubelAktif = TugasBelajar::whereIn('status_studi', ['Aktif', 'aktif', 'Sedang Studi', 'Perpanjangan'])->count();
+                        $strExpiring = RiwayatStrSip::where('is_seumur_hidup', false)
+                            ->whereNotNull('tanggal_berakhir')
+                            ->whereBetween('tanggal_berakhir', [$nowJkt->copy()->startOfDay(), $nowJkt->copy()->addMonths(6)->endOfDay()])
+                            ->whereHas('pegawai', fn ($q) => $q->aktif()->dosen())
                             ->count();
                         return [
-                            'totalDosen'   => $totalDosen,
-                            'withNidn'     => $withNidn,
-                            'withoutNidn'  => $withoutNidn,
-                            'tubelAktif'   => $tubelAktif,
-                            'strExpiring'  => $strExpiring,
+                            'totalDosen'  => $totalDosen,
+                            'withNidn'    => $withNidn,
+                            'withoutNidn' => $withoutNidn,
+                            'tubelAktif'  => $tubelAktif,
+                            'strExpiring' => $strExpiring,
                         ];
                     });
                 } catch (\Throwable $e) {
                     \Illuminate\Support\Facades\Log::warning('Dashboard akademik stats error: ' . $e->getMessage());
                     $data['akademikStats'] = [
-                        'totalDosen'   => 0,
-                        'withNidn'     => 0,
-                        'withoutNidn'  => 0,
-                        'tubelAktif'   => 0,
-                        'strExpiring'  => 0,
+                        'totalDosen'  => 0,
+                        'withNidn'    => 0,
+                        'withoutNidn' => 0,
+                        'tubelAktif'  => 0,
+                        'strExpiring' => 0,
                     ];
                 }
             }
@@ -142,28 +205,53 @@ class DashboardController extends Controller
             if ($isKajur || $isSekjur) {
                 try {
                     $bawahanIds = $user->getBawahanIds();
+                    $unitKerjaId = $user->pegawai?->unit_kerja_id;
                     $unitKerjaUser = $user->pegawai?->unitKerja?->nama_unit ?? 'Jurusan Keperawatan';
 
-                    $dosenJurusanQuery = Pegawai::whereIn('id', $bawahanIds)->orWhere('unit_kerja_id', $user->pegawai?->unit_kerja_id);
+                    $dosenJurusanQuery = Pegawai::aktif()->where(function ($q) use ($bawahanIds, $unitKerjaId) {
+                        if (!empty($bawahanIds)) {
+                            $q->whereIn('id', $bawahanIds);
+                        }
+                        if ($unitKerjaId) {
+                            if (!empty($bawahanIds)) {
+                                $q->orWhere('unit_kerja_id', $unitKerjaId);
+                            } else {
+                                $q->where('unit_kerja_id', $unitKerjaId);
+                            }
+                        }
+                        if (empty($bawahanIds) && !$unitKerjaId) {
+                            $q->whereRaw('1 = 0');
+                        }
+                    });
                     $dosenJurusanIds = $dosenJurusanQuery->pluck('id')->toArray();
 
                     $nowTgl = Carbon::now('Asia/Jakarta');
-                    $logbookDosenBulanIni = Logbook::whereIn('pegawai_id', $dosenJurusanIds)
-                        ->whereMonth('tanggal', $nowTgl->month)
-                        ->whereYear('tanggal', $nowTgl->year)
-                        ->distinct('pegawai_id')
-                        ->pluck('pegawai_id')
-                        ->toArray();
+                    $logbookDosenBulanIni = empty($dosenJurusanIds)
+                        ? []
+                        : Logbook::whereIn('pegawai_id', $dosenJurusanIds)
+                            ->whereMonth('tanggal', $nowTgl->month)
+                            ->whereYear('tanggal', $nowTgl->year)
+                            ->distinct('pegawai_id')
+                            ->pluck('pegawai_id')
+                            ->toArray();
+
+                    $strExpiringCount = empty($dosenJurusanIds)
+                        ? 0
+                        : RiwayatStrSip::whereIn('pegawai_id', $dosenJurusanIds)
+                            ->where('is_seumur_hidup', false)
+                            ->whereNotNull('tanggal_berakhir')
+                            ->whereBetween('tanggal_berakhir', [$nowTgl->copy()->startOfDay(), $nowTgl->copy()->addMonths(6)->endOfDay()])
+                            ->count();
 
                     $data['jurusanStats'] = [
                         'namaUnit'          => $unitKerjaUser,
                         'totalDosen'        => count($dosenJurusanIds),
                         'sudahLogbookCount' => count($logbookDosenBulanIni),
                         'belumLogbookCount' => max(0, count($dosenJurusanIds) - count($logbookDosenBulanIni)),
-                        'pendingLogbook'    => Logbook::whereIn('pegawai_id', $dosenJurusanIds)->where('status', Logbook::STATUS_DIAJUKAN)->count(),
-                        'pendingCuti'       => PengajuanCuti::whereIn('pegawai_id', $dosenJurusanIds)->whereIn('status', ['Menunggu Persetujuan Atasan', 'Menunggu Persetujuan', 'Menunggu Pertimbangan Atasan'])->count(),
-                        'strExpiringCount'  => Pegawai::whereIn('id', $dosenJurusanIds)->whereNotNull('tanggal_kadaluarsa_str')->whereBetween('tanggal_kadaluarsa_str', [now(), now()->addMonths(6)])->count(),
-                        'recentPendingCuti' => PengajuanCuti::with('pegawai')->whereIn('pegawai_id', $dosenJurusanIds)->whereIn('status', ['Menunggu Persetujuan Atasan', 'Menunggu Persetujuan', 'Menunggu Pertimbangan Atasan'])->latest()->take(3)->get(),
+                        'pendingLogbook'    => empty($dosenJurusanIds) ? 0 : Logbook::whereIn('pegawai_id', $dosenJurusanIds)->where('status', Logbook::STATUS_DIAJUKAN)->count(),
+                        'pendingCuti'       => empty($dosenJurusanIds) ? 0 : PengajuanCuti::whereIn('pegawai_id', $dosenJurusanIds)->whereIn('status', ['Menunggu Persetujuan Atasan', 'Menunggu Persetujuan', 'Menunggu Pertimbangan Atasan'])->count(),
+                        'strExpiringCount'  => $strExpiringCount,
+                        'recentPendingCuti' => empty($dosenJurusanIds) ? collect() : PengajuanCuti::with('pegawai')->whereIn('pegawai_id', $dosenJurusanIds)->whereIn('status', ['Menunggu Persetujuan Atasan', 'Menunggu Persetujuan', 'Menunggu Pertimbangan Atasan'])->latest()->take(3)->get(),
                     ];
                 } catch (\Throwable $e) {
                     \Illuminate\Support\Facades\Log::warning('Dashboard jurusan stats error: ' . $e->getMessage());
@@ -180,42 +268,116 @@ class DashboardController extends Controller
                 }
             }
 
-            // Ringkasan Eksekutif Analisis Jabatan & Formasi Beban Kerja (Anjab & ABK)
+            // Ringkasan Eksekutif Analisis Jabatan & Formasi Beban Kerja (Anjab & ABK) - Bebas N+1
             try {
-                $data['abkSummary'] = Cache::remember('dashboard_abk_summary_v2', 600, function() {
-                    $anjabs = AnalisisJabatan::with(['jabatan', 'unitKerja', 'uraianTugas'])->get()->sortByDesc('hierarchy_order')->values();
-                    $totalKebutuhan = (int) $anjabs->sum('formasi_pembulatan');
-                    $totalBezetting = (int) $anjabs->sum('bezetting');
-                    $rasioKeterisian = $totalKebutuhan > 0 ? round(($totalBezetting / $totalKebutuhan) * 100, 1) : 0;
+                $data['abkSummary'] = Cache::remember('dashboard_abk_summary_v2', 600, function () {
+                    $anjabs = AnalisisJabatan::with(['jabatan', 'unitKerja', 'uraianTugas'])
+                        ->get()
+                        ->sortByDesc('hierarchy_order')
+                        ->values();
 
-                    $jabatanKurang = $anjabs->filter(fn($a) => $a->is_abk_calculated && $a->selisih_formasi < 0);
-                    $totalDefisit = (int) $jabatanKurang->sum(fn($a) => abs($a->selisih_formasi));
-                    $totalIdeal = $anjabs->filter(fn($a) => $a->is_abk_calculated && $a->selisih_formasi == 0)->count();
-                    $totalLebih = (int) $anjabs->filter(fn($a) => $a->is_abk_calculated && $a->selisih_formasi > 0)->sum('selisih_formasi');
+                    $unitAnjabByJabatan = [];
+                    foreach ($anjabs as $anjabItem) {
+                        if ($anjabItem->jabatan_id && $anjabItem->unit_kerja_id) {
+                            $unitAnjabByJabatan[(int) $anjabItem->jabatan_id][] = (int) $anjabItem->id;
+                        }
+                    }
 
-                    $prioritasDefisit = $jabatanKurang->sortBy(fn($a) => $a->selisih_formasi)->take(6)->values();
+                    $aktifCounts = Pegawai::where('status_pegawai', 'Aktif')
+                        ->whereNotNull('jabatan_id')
+                        ->selectRaw('jabatan_id, unit_kerja_id, COUNT(*) as total')
+                        ->groupBy('jabatan_id', 'unit_kerja_id')
+                        ->get();
 
-                    $allAnjabsFormatted = $anjabs->map(function($a) {
+                    $countByJabatan = [];
+                    $countByJabatanUnit = [];
+                    foreach ($aktifCounts as $row) {
+                        $jId = (int) $row->jabatan_id;
+                        $countByJabatan[$jId] = ($countByJabatan[$jId] ?? 0) + (int) $row->total;
+                        if ($row->unit_kerja_id !== null) {
+                            $countByJabatanUnit[$jId . '_' . (int) $row->unit_kerja_id] = (int) $row->total;
+                        }
+                    }
+
+                    $totalKebutuhan = 0;
+                    $totalBezetting = 0;
+                    $totalDefisit = 0;
+                    $totalIdeal = 0;
+                    $totalLebih = 0;
+                    $allAnjabsFormatted = [];
+
+                    foreach ($anjabs as $a) {
+                        $jId = (int) ($a->jabatan_id ?? 0);
+                        $uId = $a->unit_kerja_id ? (int) $a->unit_kerja_id : null;
+
+                        if ($jId === 0) {
+                            $bezetting = 0;
+                        } else {
+                            $siblings = $unitAnjabByJabatan[$jId] ?? [];
+                            $hasSibling = false;
+                            foreach ($siblings as $sid) {
+                                if ($sid !== (int) $a->id) {
+                                    $hasSibling = true;
+                                    break;
+                                }
+                            }
+                            if ($uId && $hasSibling) {
+                                $bezetting = (int) ($countByJabatanUnit[$jId . '_' . $uId] ?? 0);
+                            } else {
+                                $bezetting = (int) ($countByJabatan[$jId] ?? 0);
+                            }
+                        }
+
                         $isCalculated = $a->is_abk_calculated;
-                        return [
+                        $kebutuhan    = (int) $a->formasi_pembulatan;
+                        $selisih      = $isCalculated ? ($bezetting - $kebutuhan) : 0;
+
+                        if (!$isCalculated) {
+                            $statusLabel = 'Belum Dihitung ABK';
+                            $statusColor = 'slate';
+                        } elseif ($selisih < 0) {
+                            $statusLabel = 'Kurang Pegawai (' . abs($selisih) . ')';
+                            $statusColor = 'rose';
+                        } elseif ($selisih > 0) {
+                            $statusLabel = 'Kelebihan Pegawai (+' . $selisih . ')';
+                            $statusColor = 'amber';
+                        } else {
+                            $statusLabel = 'Ideal / Cukup';
+                            $statusColor = 'emerald';
+                        }
+
+                        $totalKebutuhan += $kebutuhan;
+                        $totalBezetting += $bezetting;
+
+                        if ($isCalculated && $selisih < 0) {
+                            $totalDefisit += abs($selisih);
+                        } elseif ($isCalculated && $selisih === 0) {
+                            $totalIdeal++;
+                        } elseif ($isCalculated && $selisih > 0) {
+                            $totalLebih += $selisih;
+                        }
+
+                        $allAnjabsFormatted[] = [
                             'id'           => $a->id,
                             'jabatan'      => $a->jabatan?->nama_jabatan ?? '-',
                             'unit'         => $a->unitKerja?->nama_unit ?? 'Fakultas Keperawatan',
                             'kelas'        => $a->kelas_jabatan ?? $a->jabatan?->kelas_jabatan ?? '-',
-                            'kebutuhan'    => (int) $a->formasi_pembulatan,
-                            'bezetting'    => (int) $a->bezetting,
-                            'selisih'      => (int) $a->selisih_formasi,
-                            'status_label' => $a->status_formasi,
-                            'status_color' => $a->status_color,
+                            'kebutuhan'    => $kebutuhan,
+                            'bezetting'    => $bezetting,
+                            'selisih'      => $selisih,
+                            'status_label' => $statusLabel,
+                            'status_color' => $statusColor,
                             'kode_anjab'   => $a->kode_anjab ?? ('ANJAB-' . $a->id),
                             'total_jam'    => $a->total_jam_beban,
-                            'is_defisit'   => $isCalculated && $a->selisih_formasi < 0,
-                            'is_ideal'     => $isCalculated && $a->selisih_formasi == 0,
-                            'is_lebih'     => $isCalculated && $a->selisih_formasi > 0,
+                            'is_defisit'   => $isCalculated && $selisih < 0,
+                            'is_ideal'     => $isCalculated && $selisih === 0,
+                            'is_lebih'     => $isCalculated && $selisih > 0,
                             'url_abk'      => route('abk.edit', $a->id),
                             'url_anjab'    => route('anjab.show', $a->id),
                         ];
-                    })->values()->all();
+                    }
+
+                    $rasioKeterisian = $totalKebutuhan > 0 ? round(($totalBezetting / $totalKebutuhan) * 100, 1) : 0;
 
                     return [
                         'totalKebutuhan'     => $totalKebutuhan,
@@ -226,7 +388,7 @@ class DashboardController extends Controller
                         'totalLebih'         => $totalLebih,
                         'totalDokumen'       => $anjabs->count(),
                         'totalMasterJabatan' => Jabatan::count(),
-                        'prioritasDefisit'   => $prioritasDefisit,
+                        'prioritasDefisit'   => collect(),
                         'items'              => $allAnjabsFormatted,
                     ];
                 });
@@ -244,34 +406,6 @@ class DashboardController extends Controller
                     'prioritasDefisit'   => collect(),
                     'items'              => [],
                 ];
-            }
-
-            // Tambahan Metrik Manajerial (Action Items & Kinerja Terkini)
-            $now = Carbon::now('Asia/Jakarta');
-            $bawahanIds = (!$isAdmin && $isAtasan) ? $user->getBawahanIds() : null;
-
-            // Hitung cuti pending yang memerlukan tindakan verifikasi / keputusan user ini
-            try {
-                $hierarchyService = app(\App\Services\ApprovalHierarchyService::class);
-                $data['pendingCutiCount'] = $hierarchyService->countPendingCutiForUser($user);
-            } catch (\Throwable $e) {
-                \Illuminate\Support\Facades\Log::warning('Dashboard pending cuti count error: ' . $e->getMessage());
-                $data['pendingCutiCount'] = 0;
-            }
-
-            try {
-                $logbookQuery = Logbook::where('status', Logbook::STATUS_DIAJUKAN);
-                if ($bawahanIds !== null) {
-                    $logbookQuery->whereIn('pegawai_id', $bawahanIds);
-                }
-                $data['pendingLogbookCount'] = $logbookQuery->count();
-                $data['todayPresentCount'] = Attendance::whereDate('attendance_date', $now->toDateString())->count();
-                $data['adminLogbookStats'] = app(LogbookService::class)->getAdminStatistics($now->month, $now->year, null, $bawahanIds);
-            } catch (\Throwable $e) {
-                \Illuminate\Support\Facades\Log::warning('Dashboard logbook/attendance stats error: ' . $e->getMessage());
-                $data['pendingLogbookCount'] = 0;
-                $data['todayPresentCount']   = 0;
-                $data['adminLogbookStats']   = [];
             }
 
             // 🎯 Ringkasan Eksekutif Manajemen Talenta ASN (PermenPAN-RB No. 3/2020)
@@ -303,10 +437,10 @@ class DashboardController extends Controller
                             \Illuminate\Support\Facades\Log::warning('Dispatch BatchCalculateTalentJob error: ' . $e->getMessage());
                         }
                     }
-                    $cachedTalent = Cache::remember($talentCacheKey, 600, fn() => $talentScoringService->getNineBoxDistribution($currentYear));
+                    $cachedTalent = Cache::remember($talentCacheKey, 600, fn () => $talentScoringService->getNineBoxDistribution($currentYear));
                 }
                 $data['talentSummary'] = $cachedTalent;
-                $data['totalSuccessionPlans'] = Cache::remember('total_succession_plans', 600, fn() => SuccessionPlan::count());
+                $data['totalSuccessionPlans'] = Cache::remember('total_succession_plans', 600, fn () => SuccessionPlan::count());
             } catch (\Throwable $e) {
                 \Illuminate\Support\Facades\Log::warning('Dashboard talent summary error: ' . $e->getMessage());
                 Cache::forget($talentCacheKey);
@@ -317,6 +451,30 @@ class DashboardController extends Controller
                     'boxes'            => [],
                 ];
                 $data['totalSuccessionPlans'] = 0;
+            }
+
+            // 🏅 Jumlah Nominasi Satyalancana Tahun Berjalan (PNS Aktif)
+            try {
+                $data['totalNominasiSatya'] = Cache::remember('dashboard_nominasi_satya_count', 600, function () {
+                    $satyaService = app(SatyalancanaService::class);
+                    $count = 0;
+                    foreach (Pegawai::aktif()->pns()->get() as $peg) {
+                        if ($satyaService->cekKelayakanSatyalancana($peg)) {
+                            $count++;
+                        }
+                    }
+                    return $count;
+                });
+            } catch (\Throwable $e) {
+                \Illuminate\Support\Facades\Log::warning('Dashboard nominasi satya error: ' . $e->getMessage());
+                $data['totalNominasiSatya'] = 0;
+            }
+
+            // 📊 Monitoring Kelengkapan Data Pegawai Fakultas
+            try {
+                $data['facultyCompleteness'] = PegawaiCompletenessService::getFacultyCompleteness();
+            } catch (\Throwable $e) {
+                \Illuminate\Support\Facades\Log::warning('Dashboard faculty completeness error: ' . $e->getMessage());
             }
 
             // 🌟 WORKFLOW ACTION CENTER: INBOX PENGESAHAN DOKUMEN & TATA NASKAH BERJENJANG 🌟
@@ -335,10 +493,12 @@ class DashboardController extends Controller
                 'pokja_pending_karir'   => 0,
                 'pokja_pending_surat'   => 0,
                 'pokja_pending_satya'   => 0,
+                'pokja_pending_cuti'    => 0,
                 'kabag_pending_total'   => 0,
                 'kabag_pending_karir'   => 0,
                 'kabag_pending_surat'   => 0,
                 'kabag_pending_satya'   => 0,
+                'kabag_pending_cuti'    => 0,
                 'wd2_pending_total'     => 0,
                 'wd2_pending_karir'     => 0,
                 'wd2_pending_surat'     => 0,
@@ -346,46 +506,56 @@ class DashboardController extends Controller
                 'dekan_pending_total'   => 0,
                 'dekan_pending_surat'   => 0,
                 'dekan_pending_karir'   => 0,
+                'cuti_stage4_pending'   => 0,
+                'pending_jabatan'       => 0,
             ];
 
             try {
-                $data['workflowStats'] = Cache::remember('dashboard_workflow_stats', 60, function() use ($defaultWorkflowStats) {
+                $data['workflowStats'] = Cache::remember('dashboard_workflow_stats', 60, function () use ($defaultWorkflowStats) {
                     // 1. Pengajuan Karir Agregasi
-                    $karirStats = \App\Models\PengajuanKarir::selectRaw("
+                    $karirStats = PengajuanKarir::selectRaw("
                         COUNT(CASE WHEN verifikasi_admin_at IS NULL AND status = 'diajukan' THEN 1 END) as admin_screening,
                         COUNT(CASE WHEN (nomor_surat IS NULL OR nomor_surat = '') AND status IN ('diverifikasi_wd2', 'disetujui_wd2', 'disetujui_dekan', 'selesai') THEN 1 END) as admin_nomor,
-                        COUNT(CASE WHEN verifikasi_admin_at IS NOT NULL AND paraf_kapokja_at IS NULL AND status NOT IN ('ditolak', 'selesai') THEN 1 END) as pokja_pending,
-                        COUNT(CASE WHEN paraf_kapokja_at IS NOT NULL AND paraf_kabag_at IS NULL AND status NOT IN ('ditolak', 'selesai') THEN 1 END) as kabag_pending,
-                        COUNT(CASE WHEN paraf_kabag_at IS NOT NULL AND paraf_wd2_at IS NULL AND status NOT IN ('ditolak', 'disetujui_wd2', 'selesai') THEN 1 END) as wd2_pending,
-                        COUNT(CASE WHEN paraf_wd2_at IS NOT NULL AND ttd_dekan_at IS NULL AND status NOT IN ('ditolak', 'selesai') THEN 1 END) as dekan_pending
+                        COUNT(CASE WHEN verifikasi_admin_at IS NOT NULL AND paraf_kapokja_at IS NULL AND status NOT IN ('ditolak', 'selesai', 'dibatalkan') THEN 1 END) as pokja_pending,
+                        COUNT(CASE WHEN paraf_kapokja_at IS NOT NULL AND paraf_kabag_at IS NULL AND status NOT IN ('ditolak', 'selesai', 'dibatalkan') THEN 1 END) as kabag_pending,
+                        COUNT(CASE WHEN paraf_kabag_at IS NOT NULL AND paraf_wd2_at IS NULL AND status NOT IN ('ditolak', 'disetujui_wd2', 'selesai', 'dibatalkan') THEN 1 END) as wd2_pending,
+                        COUNT(CASE WHEN paraf_wd2_at IS NOT NULL AND ttd_dekan_at IS NULL AND status NOT IN ('ditolak', 'selesai', 'dibatalkan') THEN 1 END) as dekan_pending
                     ")->first();
 
                     // 2. Layanan Surat Agregasi
-                    $suratStats = \App\Models\LayananSurat::selectRaw("
+                    $suratStats = LayananSurat::selectRaw("
                         COUNT(CASE WHEN verifikasi_admin_at IS NULL AND status = 'diajukan' THEN 1 END) as admin_screening,
                         COUNT(CASE WHEN (nomor_surat IS NULL OR nomor_surat = '') AND status IN ('diparaf_kabag', 'disetujui', 'selesai') THEN 1 END) as admin_nomor,
-                        COUNT(CASE WHEN verifikasi_admin_at IS NOT NULL AND paraf_kapokja_at IS NULL AND status NOT IN ('ditolak', 'selesai') THEN 1 END) as pokja_pending,
-                        COUNT(CASE WHEN paraf_kapokja_at IS NOT NULL AND paraf_kabag_at IS NULL AND status NOT IN ('ditolak', 'selesai') THEN 1 END) as kabag_pending,
-                        COUNT(CASE WHEN paraf_kabag_at IS NOT NULL AND status NOT IN ('ditolak', 'selesai') AND (penandatangan_jabatan LIKE '%WAKIL DEKAN%' OR penandatangan_jabatan LIKE '%WD%') THEN 1 END) as wd2_pending,
-                        COUNT(CASE WHEN paraf_kabag_at IS NOT NULL AND status NOT IN ('ditolak', 'selesai') AND (penandatangan_jabatan LIKE '%DEKAN%' AND penandatangan_jabatan NOT LIKE '%WAKIL%') THEN 1 END) as dekan_pending
+                        COUNT(CASE WHEN verifikasi_admin_at IS NOT NULL AND paraf_kapokja_at IS NULL AND status NOT IN ('ditolak', 'selesai', 'dibatalkan') THEN 1 END) as pokja_pending,
+                        COUNT(CASE WHEN paraf_kapokja_at IS NOT NULL AND paraf_kabag_at IS NULL AND status NOT IN ('ditolak', 'selesai', 'dibatalkan') THEN 1 END) as kabag_pending,
+                        COUNT(CASE WHEN paraf_kabag_at IS NOT NULL AND status NOT IN ('ditolak', 'selesai', 'dibatalkan') AND (penandatangan_jabatan LIKE '%WAKIL DEKAN%' OR penandatangan_jabatan LIKE '%WD%') THEN 1 END) as wd2_pending,
+                        COUNT(CASE WHEN paraf_kabag_at IS NOT NULL AND status NOT IN ('ditolak', 'selesai', 'dibatalkan') AND (penandatangan_jabatan LIKE '%DEKAN%' AND penandatangan_jabatan NOT LIKE '%WAKIL%') THEN 1 END) as dekan_pending
                     ")->first();
 
                     // 3. Usulan Satyalancana Agregasi
-                    $satyaStats = \App\Models\UsulanSatyalancana::selectRaw("
+                    $satyaStats = UsulanSatyalancana::selectRaw("
                         COUNT(CASE WHEN verifikasi_admin_at IS NULL AND status IN ('diajukan', 'draft') THEN 1 END) as admin_screening,
                         COUNT(CASE WHEN (nomor_surat_usulan IS NULL OR nomor_surat_usulan = '') AND status IN ('diparaf_kabag', 'disetujui_wd2', 'selesai') THEN 1 END) as admin_nomor,
-                        COUNT(CASE WHEN verifikasi_admin_at IS NOT NULL AND paraf_kapokja_at IS NULL AND status NOT IN ('ditolak', 'selesai') THEN 1 END) as pokja_pending,
-                        COUNT(CASE WHEN paraf_kapokja_at IS NOT NULL AND paraf_kabag_at IS NULL AND status NOT IN ('ditolak', 'selesai') THEN 1 END) as kabag_pending,
-                        COUNT(CASE WHEN paraf_kabag_at IS NOT NULL AND ttd_wd2_at IS NULL AND status NOT IN ('ditolak', 'selesai') THEN 1 END) as wd2_pending
+                        COUNT(CASE WHEN verifikasi_admin_at IS NOT NULL AND paraf_kapokja_at IS NULL AND status NOT IN ('ditolak', 'selesai', 'dibatalkan') THEN 1 END) as pokja_pending,
+                        COUNT(CASE WHEN paraf_kapokja_at IS NOT NULL AND paraf_kabag_at IS NULL AND status NOT IN ('ditolak', 'selesai', 'dibatalkan') THEN 1 END) as kabag_pending,
+                        COUNT(CASE WHEN paraf_kabag_at IS NOT NULL AND ttd_wd2_at IS NULL AND status NOT IN ('ditolak', 'selesai', 'dibatalkan') THEN 1 END) as wd2_pending
                     ")->first();
 
                     // 4. Pengajuan Cuti Agregasi (4 Tahap Berjenjang)
-                    $cutiStats = \App\Models\PengajuanCuti::selectRaw("
+                    $cutiStats = PengajuanCuti::selectRaw("
                         COUNT(CASE WHEN verifikasi_admin_at IS NULL AND status IN ('Menunggu Persetujuan', 'Menunggu Pertimbangan Atasan', 'Menunggu Persetujuan Atasan') THEN 1 END) as admin_screening,
                         COUNT(CASE WHEN (nomor_surat IS NULL OR nomor_surat = '') AND status = ? THEN 1 END) as admin_nomor,
-                        COUNT(CASE WHEN verifikasi_admin_at IS NOT NULL AND paraf_kapokja_at IS NULL AND status NOT IN ('Disetujui', 'Ditolak', 'Dibatalkan') THEN 1 END) as pokja_pending,
-                        COUNT(CASE WHEN paraf_kapokja_at IS NOT NULL AND (pertimbangan_atasan IS NULL OR pertimbangan_atasan = '' OR pertimbangan_atasan = 'Menunggu Persetujuan') AND status NOT IN ('Disetujui', 'Ditolak', 'Dibatalkan') THEN 1 END) as kabag_pending
-                    ", [\App\Models\PengajuanCuti::STATUS_DISETUJUI])->first();
+                        COUNT(CASE WHEN verifikasi_admin_at IS NOT NULL AND paraf_kapokja_at IS NULL AND status NOT IN ('Disetujui', 'Ditolak', 'Dibatalkan', 'disetujui', 'ditolak', 'dibatalkan') THEN 1 END) as pokja_pending,
+                        COUNT(CASE WHEN paraf_kapokja_at IS NOT NULL AND (pertimbangan_atasan IS NULL OR pertimbangan_atasan = '' OR pertimbangan_atasan = 'Menunggu Persetujuan') AND status NOT IN ('Disetujui', 'Ditolak', 'Dibatalkan', 'disetujui', 'ditolak', 'dibatalkan') THEN 1 END) as kabag_pending,
+                        COUNT(CASE WHEN (status = ? OR (pertimbangan_atasan = 'Disetujui' AND approved_at IS NULL)) AND status NOT IN ('Disetujui', 'Ditolak', 'Dibatalkan', 'disetujui', 'ditolak', 'dibatalkan') THEN 1 END) as cuti_stage4_pending
+                    ", [PengajuanCuti::STATUS_DISETUJUI, PengajuanCuti::STATUS_DISETUJUI_ATASAN])->first();
+
+                    $pendingJabatan = 0;
+                    try {
+                        $pendingJabatan = PengajuanJabatan::menunggu()->count();
+                    } catch (\Throwable $e) {
+                        $pendingJabatan = 0;
+                    }
 
                     $adminScreeningKarir = (int) ($karirStats->admin_screening ?? 0);
                     $adminScreeningSurat = (int) ($suratStats->admin_screening ?? 0);
@@ -420,6 +590,8 @@ class DashboardController extends Controller
                     $dekanPendingKarir = (int) ($karirStats->dekan_pending ?? 0);
                     $dekanPendingTotal = $dekanPendingSurat + $dekanPendingKarir;
 
+                    $cutiStage4Pending = (int) ($cutiStats->cuti_stage4_pending ?? 0);
+
                     return [
                         'admin_screening_total' => $adminScreeningTotal,
                         'admin_screening_karir' => $adminScreeningKarir,
@@ -448,9 +620,11 @@ class DashboardController extends Controller
                         'dekan_pending_total'   => $dekanPendingTotal,
                         'dekan_pending_surat'   => $dekanPendingSurat,
                         'dekan_pending_karir'   => $dekanPendingKarir,
+                        'cuti_stage4_pending'   => $cutiStage4Pending,
+                        'pending_jabatan'       => $pendingJabatan,
                     ];
                 });
-                $data['workflowStageLists'] = Cache::remember('dashboard_workflow_stage_lists', 60, function() {
+                $data['workflowStageLists'] = Cache::remember('dashboard_workflow_stage_lists', 60, function () {
                     return $this->getWorkflowStageLists();
                 });
             } catch (\Throwable $e) {

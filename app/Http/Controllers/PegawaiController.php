@@ -292,11 +292,8 @@ class PegawaiController extends Controller
                 });
             });
             
-            // Clean up cache secara spesifik agar tidak menghapus session / cache sistem lainnya
-            Cache::forget('dashboard_faculty_completeness');
-            Cache::forget('dashboard_abk_summary');
-            Cache::forget('dashboard_workflow_stats');
-            Cache::forget('total_succession_plans');
+            // Bersihkan seluruh cache lintas menu agar angka Dashboard & radar langsung ter-update
+            $this->pegawaiService->clearCrossMenuCaches();
 
             return redirect()->route('pegawai.index')->with('success', 'Data pegawai berhasil diimpor secara masal!');
         } catch (\Exception $e) {

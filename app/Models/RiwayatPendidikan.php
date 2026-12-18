@@ -27,6 +27,7 @@ class RiwayatPendidikan extends Model
     {
         static::created(function (RiwayatPendidikan $riwayat) {
             \App\Services\TalentScoringService::syncByPegawaiId((int) ($riwayat->pegawai_id ?? 0));
+            \App\Services\PegawaiCompletenessService::clearCache();
         });
 
         static::updated(function (RiwayatPendidikan $riwayat) {
@@ -35,10 +36,12 @@ class RiwayatPendidikan extends Model
                 'jenjang',
                 'tahun_lulus',
             ]);
+            \App\Services\PegawaiCompletenessService::clearCache();
         });
 
         static::deleted(function (RiwayatPendidikan $riwayat) {
             \App\Services\TalentScoringService::syncByPegawaiId((int) ($riwayat->pegawai_id ?? 0));
+            \App\Services\PegawaiCompletenessService::clearCache();
         });
     }
 
