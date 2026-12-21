@@ -204,6 +204,9 @@ trait NormalizesPegawaiProfilInput
             $clearArrayIfPresent('piagam_satyalancana');
             $clearArrayIfPresent('riwayat_skp');
             $clearArrayIfPresent('riwayat_publikasi');
+            if ($this->exists('riwayat_publikasi_submitted')) {
+                $merge['riwayat_publikasi_submitted'] = 0;
+            }
             $clearArrayIfPresent('tugas_belajar');
         } elseif ($targetIsPppk) {
             // PPPK (Dosen PPPK & Tendik PPPK)
@@ -221,7 +224,6 @@ trait NormalizesPegawaiProfilInput
 
             if (!$targetIsDosen) {
                 $clearScalar(['nidn_nuptk']);
-                $clearArrayIfPresent('riwayat_publikasi');
                 if ($statusChanged && !$this->filled('nomor_pak') && (float) $this->input('angka_kredit', 0) <= 0) {
                     $merge['angka_kredit'] = 0;
                     $merge['nomor_pak'] = null;
@@ -245,7 +247,6 @@ trait NormalizesPegawaiProfilInput
 
             if (!$targetIsDosen) {
                 $clearScalar(['nidn_nuptk']);
-                $clearArrayIfPresent('riwayat_publikasi');
                 if ($statusChanged && !$this->filled('nomor_pak') && (float) $this->input('angka_kredit', 0) <= 0) {
                     $merge['angka_kredit'] = 0;
                     $merge['nomor_pak'] = null;

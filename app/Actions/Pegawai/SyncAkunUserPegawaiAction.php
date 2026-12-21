@@ -88,7 +88,7 @@ class SyncAkunUserPegawaiAction
         $user = User::where('pegawai_id', $pegawai->id)->first();
 
         if (!$user) {
-            if ($pegawai->isNonAsn() && !empty($data['create_user_account'])) {
+            if (!$pegawai->isNonAsn() || !empty($data['create_user_account'])) {
                 $this->createUserAccount($pegawai, $data);
             }
             return;

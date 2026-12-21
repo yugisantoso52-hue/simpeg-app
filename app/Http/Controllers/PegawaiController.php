@@ -670,7 +670,7 @@ class PegawaiController extends Controller
             'riwayatPangkat'    => fn($q) => $q->orderBy('tmt', 'desc'),
             'riwayatJabatan'    => fn($q) => $q->orderBy('tmt_jabatan', 'desc'),
             'riwayatDiklat'     => fn($q) => $q->orderBy('tanggal_mulai', 'desc'),
-            'riwayatPenghargaan'=> fn($q) => $q->orderBy('tahun', 'desc'),
+            'riwayatPenghargaan'=> fn($q) => $q->reorder('tanggal_terima', 'desc'),
             'riwayatSkp'        => fn($q) => $q->orderBy('tahun', 'desc')->take(5),
             'riwayatOrganisasi' => fn($q) => $q->orderBy('tahun_mulai', 'desc'),
         ]);

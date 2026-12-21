@@ -24,81 +24,62 @@
             </thead>
             <tbody class="divide-y divide-gray-100 bg-white" id="diklat-tbody">
                 @php
-                    $diklats = isset($pegawai) ? $pegawai->riwayatDiklat : collect();
+                    $oldDiklats = old('riwayat_diklat', (isset($pegawai) && $pegawai->riwayatDiklat instanceof \Illuminate\Support\Collection) ? $pegawai->riwayatDiklat->all() : []);
+                    $diklatList = is_array($oldDiklats) && count($oldDiklats) > 0 ? array_values($oldDiklats) : [null];
                 @endphp
-                @forelse($diklats as $index => $rd)
+                @foreach($diklatList as $index => $rd)
+                    @php
+                        $idVal = is_array($rd) ? ($rd['id'] ?? '') : ($rd->id ?? '');
+                        $namaVal = is_array($rd) ? ($rd['nama_diklat'] ?? '') : ($rd->nama_diklat ?? '');
+                        $penyelenggaraVal = is_array($rd) ? ($rd['penyelenggara'] ?? '') : ($rd->penyelenggara ?? '');
+                        $jenisVal = is_array($rd) ? ($rd['jenis_diklat'] ?? '') : ($rd->jenis_diklat ?? '');
+                        $mulaiVal = is_array($rd) ? ($rd['tanggal_mulai'] ?? '') : (isset($rd->tanggal_mulai) && $rd->tanggal_mulai ? \Carbon\Carbon::parse($rd->tanggal_mulai)->format('Y-m-d') : '');
+                        $selesaiVal = is_array($rd) ? ($rd['tanggal_selesai'] ?? '') : (isset($rd->tanggal_selesai) && $rd->tanggal_selesai ? \Carbon\Carbon::parse($rd->tanggal_selesai)->format('Y-m-d') : '');
+                        $jpVal = is_array($rd) ? ($rd['jumlah_jam'] ?? '') : ($rd->jumlah_jam ?? '');
+                        $statusVal = is_array($rd) ? ($rd['status'] ?? 'Aktif') : ($rd->status ?? 'Aktif');
+                        $fileVal = is_object($rd) ? ($rd->file_sertifikat ?? null) : null;
+                    @endphp
                     <tr class="diklat-row" data-index="{{ $index }}">
-                        <input type="hidden" name="riwayat_diklat[{{ $index }}][id]" value="{{ $rd->id }}">
+                        @if($idVal)
+                            <input type="hidden" name="riwayat_diklat[{{ $index }}][id]" value="{{ $idVal }}">
+                        @endif
                         <td class="px-3 py-2">
-                            <input type="text" name="riwayat_diklat[{{ $index }}][nama_diklat]" value="{{ $rd->nama_diklat }}" class="w-full border rounded px-2 py-1 text-xs" placeholder="Nama Diklat/Pelatihan">
+                            <input type="text" name="riwayat_diklat[{{ $index }}][nama_diklat]" value="{{ $namaVal }}" class="w-full border rounded px-2 py-1 text-xs" placeholder="Nama Diklat/Pelatihan">
                         </td>
                         <td class="px-3 py-2">
-                            <input type="text" name="riwayat_diklat[{{ $index }}][penyelenggara]" value="{{ $rd->penyelenggara }}" class="w-full border rounded px-2 py-1 text-xs">
+                            <input type="text" name="riwayat_diklat[{{ $index }}][penyelenggara]" value="{{ $penyelenggaraVal }}" class="w-full border rounded px-2 py-1 text-xs" placeholder="Penyelenggara">
                         </td>
                         <td class="px-3 py-2">
-                            <input type="text" name="riwayat_diklat[{{ $index }}][jenis_diklat]" value="{{ $rd->jenis_diklat }}" class="w-full border rounded px-2 py-1 text-xs">
+                            <input type="text" name="riwayat_diklat[{{ $index }}][jenis_diklat]" value="{{ $jenisVal }}" class="w-full border rounded px-2 py-1 text-xs" placeholder="Jenis">
                         </td>
                         <td class="px-3 py-2">
-                            <input type="date" name="riwayat_diklat[{{ $index }}][tanggal_mulai]" value="{{ $rd->tanggal_mulai ? \Carbon\Carbon::parse($rd->tanggal_mulai)->format('Y-m-d') : '' }}" class="w-full border rounded px-2 py-1 text-xs text-center">
+                            <input type="date" name="riwayat_diklat[{{ $index }}][tanggal_mulai]" value="{{ $mulaiVal }}" class="w-full border rounded px-2 py-1 text-xs text-center">
                         </td>
                         <td class="px-3 py-2">
-                            <input type="date" name="riwayat_diklat[{{ $index }}][tanggal_selesai]" value="{{ $rd->tanggal_selesai ? \Carbon\Carbon::parse($rd->tanggal_selesai)->format('Y-m-d') : '' }}" class="w-full border rounded px-2 py-1 text-xs text-center">
+                            <input type="date" name="riwayat_diklat[{{ $index }}][tanggal_selesai]" value="{{ $selesaiVal }}" class="w-full border rounded px-2 py-1 text-xs text-center">
                         </td>
                         <td class="px-3 py-2">
-                            <input type="number" name="riwayat_diklat[{{ $index }}][jumlah_jam]" value="{{ $rd->jumlah_jam }}" class="w-full border rounded px-2 py-1 text-xs text-center">
+                            <input type="number" name="riwayat_diklat[{{ $index }}][jumlah_jam]" value="{{ $jpVal }}" class="w-full border rounded px-2 py-1 text-xs text-center">
                         </td>
                         <td class="px-3 py-2">
                             <select name="riwayat_diklat[{{ $index }}][status]" class="w-full border rounded px-2 py-1 text-xs">
-                                <option value="Aktif" @selected($rd->status == 'Aktif')>Aktif</option>
-                                <option value="Tidak Aktif" @selected($rd->status == 'Tidak Aktif')>Tidak Aktif</option>
+                                <option value="Aktif" @selected($statusVal == 'Aktif')>Aktif</option>
+                                <option value="Tidak Aktif" @selected($statusVal == 'Tidak Aktif')>Tidak Aktif</option>
                             </select>
                         </td>
                         <td class="px-3 py-2 text-xs">
-                            @if($rd->file_sertifikat && $rd->file_sertifikat !== '-')
+                            @if($fileVal && $fileVal !== '-')
                                 <div class="mb-1 text-slate-500 truncate max-w-xs">
-                                    <a href="{{ route('document.preview', ['path' => $rd->file_sertifikat]) }}" target="_blank" class="text-blue-600 underline">Lihat Sertifikat</a>
+                                    <a href="{{ route('document.preview', ['path' => $fileVal]) }}" target="_blank" class="text-blue-600 underline">Lihat Sertifikat</a>
                                 </div>
                             @endif
-                            <input type="file" name="riwayat_diklat[{{ $index }}][file_sertifikat]" class="w-full text-xs">
+                            <input type="file" name="riwayat_diklat[{{ $index }}][file_sertifikat]" accept=".pdf,.jpg,.jpeg,.png" class="w-full text-xs">
                         </td>
                         <td class="px-3 py-2 text-center">
                             <button type="button" class="text-red-600 hover:text-red-800 text-xs remove-diklat-btn">Hapus</button>
                         </td>
                     </tr>
-                @empty
-                    <tr class="diklat-row" data-index="0">
-                        <td class="px-3 py-2">
-                            <input type="text" name="riwayat_diklat[0][nama_diklat]" class="w-full border rounded px-2 py-1 text-xs" placeholder="Nama Diklat/Pelatihan">
-                        </td>
-                        <td class="px-3 py-2">
-                            <input type="text" name="riwayat_diklat[0][penyelenggara]" class="w-full border rounded px-2 py-1 text-xs" placeholder="Penyelenggara">
-                        </td>
-                        <td class="px-3 py-2">
-                            <input type="text" name="riwayat_diklat[0][jenis_diklat]" class="w-full border rounded px-2 py-1 text-xs" placeholder="Jenis">
-                        </td>
-                        <td class="px-3 py-2">
-                            <input type="date" name="riwayat_diklat[0][tanggal_mulai]" class="w-full border rounded px-2 py-1 text-xs text-center">
-                        </td>
-                        <td class="px-3 py-2">
-                            <input type="date" name="riwayat_diklat[0][tanggal_selesai]" class="w-full border rounded px-2 py-1 text-xs text-center">
-                        </td>
-                        <td class="px-3 py-2">
-                            <input type="number" name="riwayat_diklat[0][jumlah_jam]" class="w-full border rounded px-2 py-1 text-xs text-center">
-                        </td>
-                        <td class="px-3 py-2">
-                            <select name="riwayat_diklat[0][status]" class="w-full border rounded px-2 py-1 text-xs">
-                                <option value="Aktif">Aktif</option>
-                                <option value="Tidak Aktif">Tidak Aktif</option>
-                            </select>
-                        </td>
-                        <td class="px-3 py-2">
-                            <input type="file" name="riwayat_diklat[0][file_sertifikat]" class="w-full text-xs">
-                        </td>
-                        <td class="px-3 py-2 text-center">
-                            <button type="button" class="text-red-600 hover:text-red-800 text-xs remove-diklat-btn">Hapus</button>
-                        </td>
-                    </tr>
-                @endforelse
+                @endforeach
             </tbody>
         </table>
     </div>

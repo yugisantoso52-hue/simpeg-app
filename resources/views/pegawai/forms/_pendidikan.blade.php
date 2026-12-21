@@ -22,73 +22,56 @@
             </thead>
             <tbody class="divide-y divide-gray-100 bg-white" id="pendidikan-tbody">
                 @php
-                    $pendidikans = isset($pegawai) ? $pegawai->riwayatPendidikan : collect();
+                    $oldPendidikans = old('riwayat_pendidikan', (isset($pegawai) && $pegawai->riwayatPendidikan instanceof \Illuminate\Support\Collection) ? $pegawai->riwayatPendidikan->all() : []);
+                    $pendidikanList = is_array($oldPendidikans) && count($oldPendidikans) > 0 ? array_values($oldPendidikans) : [null];
                 @endphp
-                @forelse($pendidikans as $index => $rp)
+                @foreach($pendidikanList as $index => $rp)
+                    @php
+                        $idVal = is_array($rp) ? ($rp['id'] ?? '') : ($rp->id ?? '');
+                        $jenjangVal = is_array($rp) ? ($rp['jenjang'] ?? '') : ($rp->jenjang ?? '');
+                        $institusiVal = is_array($rp) ? ($rp['institusi'] ?? '') : ($rp->institusi ?? '');
+                        $fakultasVal = is_array($rp) ? ($rp['fakultas'] ?? '') : ($rp->fakultas ?? '');
+                        $jurusanVal = is_array($rp) ? ($rp['jurusan'] ?? '') : ($rp->jurusan ?? '');
+                        $tahunVal = is_array($rp) ? ($rp['tahun_lulus'] ?? '') : ($rp->tahun_lulus ?? '');
+                        $fileVal = is_object($rp) ? ($rp->ijazah ?? null) : null;
+                    @endphp
                     <tr class="pendidikan-row" data-index="{{ $index }}">
-                        <input type="hidden" name="riwayat_pendidikan[{{ $index }}][id]" value="{{ $rp->id }}">
+                        @if($idVal)
+                            <input type="hidden" name="riwayat_pendidikan[{{ $index }}][id]" value="{{ $idVal }}">
+                        @endif
                         <td class="px-3 py-2">
                             <select name="riwayat_pendidikan[{{ $index }}][jenjang]" class="w-full border rounded px-2 py-1 text-xs">
                                 <option value="">-- Pilih --</option>
                                 @foreach(['SD', 'SMP', 'SMA', 'D1', 'D2', 'D3', 'D4', 'S1', 'S2', 'S3', 'Profesi'] as $j)
-                                    <option value="{{ $j }}" @selected($rp->jenjang == $j)>{{ $j }}</option>
+                                    <option value="{{ $j }}" @selected($jenjangVal == $j)>{{ $j }}</option>
                                 @endforeach
                             </select>
                         </td>
                         <td class="px-3 py-2">
-                            <input type="text" name="riwayat_pendidikan[{{ $index }}][institusi]" value="{{ $rp->institusi }}" class="w-full border rounded px-2 py-1 text-xs">
+                            <input type="text" name="riwayat_pendidikan[{{ $index }}][institusi]" value="{{ $institusiVal }}" class="w-full border rounded px-2 py-1 text-xs" placeholder="Nama Sekolah/Univ">
                         </td>
                         <td class="px-3 py-2">
-                            <input type="text" name="riwayat_pendidikan[{{ $index }}][fakultas]" value="{{ $rp->fakultas }}" class="w-full border rounded px-2 py-1 text-xs">
+                            <input type="text" name="riwayat_pendidikan[{{ $index }}][fakultas]" value="{{ $fakultasVal }}" class="w-full border rounded px-2 py-1 text-xs">
                         </td>
                         <td class="px-3 py-2">
-                            <input type="text" name="riwayat_pendidikan[{{ $index }}][jurusan]" value="{{ $rp->jurusan }}" class="w-full border rounded px-2 py-1 text-xs">
+                            <input type="text" name="riwayat_pendidikan[{{ $index }}][jurusan]" value="{{ $jurusanVal }}" class="w-full border rounded px-2 py-1 text-xs">
                         </td>
                         <td class="px-3 py-2">
-                            <input type="number" name="riwayat_pendidikan[{{ $index }}][tahun_lulus]" value="{{ $rp->tahun_lulus }}" class="w-full border rounded px-2 py-1 text-xs text-center">
+                            <input type="number" name="riwayat_pendidikan[{{ $index }}][tahun_lulus]" value="{{ $tahunVal }}" class="w-full border rounded px-2 py-1 text-xs text-center">
                         </td>
                         <td class="px-3 py-2 text-xs">
-                            @if($rp->ijazah && $rp->ijazah !== '-')
+                            @if($fileVal && $fileVal !== '-')
                                 <div class="mb-1 text-slate-500 truncate max-w-xs">
-                                    <a href="{{ route('document.preview', ['path' => $rp->ijazah]) }}" target="_blank" class="text-blue-600 underline">Lihat Ijazah</a>
+                                    <a href="{{ route('document.preview', ['path' => $fileVal]) }}" target="_blank" class="text-blue-600 underline">Lihat Ijazah</a>
                                 </div>
                             @endif
-                            <input type="file" name="riwayat_pendidikan[{{ $index }}][ijazah]" class="w-full text-xs">
+                            <input type="file" name="riwayat_pendidikan[{{ $index }}][ijazah]" accept=".pdf,.jpg,.jpeg,.png" class="w-full text-xs">
                         </td>
                         <td class="px-3 py-2 text-center">
                             <button type="button" class="text-red-600 hover:text-red-800 text-xs remove-pendidikan-btn">Hapus</button>
                         </td>
                     </tr>
-                @empty
-                    <tr class="pendidikan-row" data-index="0">
-                        <td class="px-3 py-2">
-                            <select name="riwayat_pendidikan[0][jenjang]" class="w-full border rounded px-2 py-1 text-xs">
-                                <option value="">-- Pilih --</option>
-                                @foreach(['SD', 'SMP', 'SMA', 'D1', 'D2', 'D3', 'D4', 'S1', 'S2', 'S3', 'Profesi'] as $j)
-                                    <option value="{{ $j }}">{{ $j }}</option>
-                                @endforeach
-                            </select>
-                        </td>
-                        <td class="px-3 py-2">
-                            <input type="text" name="riwayat_pendidikan[0][institusi]" class="w-full border rounded px-2 py-1 text-xs" placeholder="Nama Sekolah/Univ">
-                        </td>
-                        <td class="px-3 py-2">
-                            <input type="text" name="riwayat_pendidikan[0][fakultas]" class="w-full border rounded px-2 py-1 text-xs">
-                        </td>
-                        <td class="px-3 py-2">
-                            <input type="text" name="riwayat_pendidikan[0][jurusan]" class="w-full border rounded px-2 py-1 text-xs">
-                        </td>
-                        <td class="px-3 py-2">
-                            <input type="number" name="riwayat_pendidikan[0][tahun_lulus]" class="w-full border rounded px-2 py-1 text-xs text-center">
-                        </td>
-                        <td class="px-3 py-2">
-                            <input type="file" name="riwayat_pendidikan[0][ijazah]" class="w-full text-xs">
-                        </td>
-                        <td class="px-3 py-2 text-center">
-                            <button type="button" class="text-red-600 hover:text-red-800 text-xs remove-pendidikan-btn">Hapus</button>
-                        </td>
-                    </tr>
-                @endforelse
+                @endforeach
             </tbody>
         </table>
     </div>

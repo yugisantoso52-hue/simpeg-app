@@ -10,6 +10,16 @@ use Illuminate\Support\Facades\Log;
 
 class HandleDokumenPegawaiAction
 {
+    public const SK_FIELDS = [
+        'file_sk_pertama'          => ['type' => 'sk_pertama', 'folder' => '02_RIWAYAT_SK', 'doc_title' => 'SK CPNS'],
+        'file_sk_pangkat_terakhir' => ['type' => 'sk_pangkat', 'folder' => '02_RIWAYAT_SK', 'doc_title' => 'SK PANGKAT'],
+        'file_sk_kgb_terakhir'     => ['type' => 'sk_kgb',     'folder' => '02_RIWAYAT_SK', 'doc_title' => 'SK KGB'],
+        'file_karpeg'              => ['type' => 'karpeg',     'folder' => '01_DOKUMEN_UTAMA', 'doc_title' => 'KARPEG'],
+        'file_pak'                 => ['type' => 'pak',        'folder' => '04_KINERJA_PENILAIAN', 'doc_title' => 'PAK'],
+        'file_str'                 => ['type' => 'str_sip',    'folder' => '01_DOKUMEN_UTAMA', 'doc_title' => 'STR', 'extra' => 'STR'],
+        'file_sip'                 => ['type' => 'str_sip',    'folder' => '01_DOKUMEN_UTAMA', 'doc_title' => 'SIP', 'extra' => 'SIP'],
+    ];
+
     protected ?GoogleDriveGasService $gasDriveService;
 
     public function __construct(?GoogleDriveGasService $gasDriveService = null)
@@ -38,17 +48,7 @@ class HandleDokumenPegawaiAction
         }
 
         // 2. Berkas SK Utama
-        $skFields = [
-            'file_sk_pertama'          => ['type' => 'sk_pertama', 'folder' => '02_RIWAYAT_SK', 'doc_title' => 'SK CPNS'],
-            'file_sk_pangkat_terakhir' => ['type' => 'sk_pangkat', 'folder' => '02_RIWAYAT_SK', 'doc_title' => 'SK PANGKAT'],
-            'file_sk_kgb_terakhir'     => ['type' => 'sk_kgb',     'folder' => '02_RIWAYAT_SK', 'doc_title' => 'SK KGB'],
-            'file_karpeg'              => ['type' => 'karpeg',     'folder' => '01_DOKUMEN_UTAMA', 'doc_title' => 'KARPEG'],
-            'file_pak'                 => ['type' => 'pak',        'folder' => '04_KINERJA_PENILAIAN', 'doc_title' => 'PAK'],
-            'file_str'                 => ['type' => 'str_sip',    'folder' => '01_DOKUMEN_UTAMA', 'doc_title' => 'STR', 'extra' => 'STR'],
-            'file_sip'                 => ['type' => 'str_sip',    'folder' => '01_DOKUMEN_UTAMA', 'doc_title' => 'SIP', 'extra' => 'SIP'],
-        ];
-
-        foreach ($skFields as $field => $config) {
+        foreach (self::SK_FIELDS as $field => $config) {
             if (!empty($files[$field])) {
                 if ($isUpdate && !empty($pegawai->{$field})) {
                     $this->deleteFile($pegawai->{$field});
@@ -64,6 +64,22 @@ class HandleDokumenPegawaiAction
         }
 
         return $processed;
+    }
+
+    /**
+     * Sinkronisasi seluruh berkas utama yang diunggah saat proses Create dengan folder Drive yang konsisten
+     */
+    public function syncUploadedFilesToDrive(Pegawai $pegawai, array $files): void
+    {
+        if (!empty($files['foto']) && $files['foto'] instanceof UploadedFile) {
+            $this->syncFileToDrive($pegawai, $files['foto'], 'FOTO PROFIL', '01_DOKUMEN_UTAMA');
+        }
+
+        foreach (self::SK_FIELDS as $field => $config) {
+            if (!empty($files[$field]) && $files[$field] instanceof UploadedFile) {
+                $this->syncFileToDrive($pegawai, $files[$field], $config['doc_title'], $config['folder']);
+            }
+        }
     }
 
     /**

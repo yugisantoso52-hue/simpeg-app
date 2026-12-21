@@ -24,58 +24,45 @@
             </thead>
             <tbody class="divide-y divide-gray-100 bg-white" id="organisasi-tbody">
                 @php
-                    $organisasis = isset($pegawai) ? $pegawai->riwayatOrganisasi : collect();
+                    $oldOrganisasis = old('riwayat_organisasi', (isset($pegawai) && $pegawai->riwayatOrganisasi instanceof \Illuminate\Support\Collection) ? $pegawai->riwayatOrganisasi->all() : []);
+                    $organisasiList = is_array($oldOrganisasis) && count($oldOrganisasis) > 0 ? array_values($oldOrganisasis) : [null];
                 @endphp
-                @forelse($organisasis as $index => $org)
+                @foreach($organisasiList as $index => $org)
+                    @php
+                        $idVal = is_array($org) ? ($org['id'] ?? '') : ($org->id ?? '');
+                        $namaVal = is_array($org) ? ($org['nama_organisasi'] ?? '') : ($org->nama_organisasi ?? '');
+                        $jabVal = is_array($org) ? ($org['jabatan_organisasi'] ?? '') : ($org->jabatan_organisasi ?? '');
+                        $mulaiVal = is_array($org) ? ($org['tahun_mulai'] ?? '') : ($org->tahun_mulai ?? '');
+                        $selesaiVal = is_array($org) ? ($org['tahun_selesai'] ?? '') : ($org->tahun_selesai ?? '');
+                        $aktifVal = is_array($org) ? (bool) ($org['masih_aktif'] ?? true) : ($org ? (bool) $org->masih_aktif : true);
+                    @endphp
                     <tr class="organisasi-row" data-index="{{ $index }}">
-                        <input type="hidden" name="riwayat_organisasi[{{ $index }}][id]" value="{{ $org->id }}">
+                        @if($idVal)
+                            <input type="hidden" name="riwayat_organisasi[{{ $index }}][id]" value="{{ $idVal }}">
+                        @endif
                         <td class="px-3 py-2">
-                            <input type="text" name="riwayat_organisasi[{{ $index }}][nama_organisasi]" value="{{ $org->nama_organisasi }}" class="w-full border rounded px-2 py-1 text-xs" placeholder="Contoh: PPNI Provinsi Riau">
+                            <input type="text" name="riwayat_organisasi[{{ $index }}][nama_organisasi]" value="{{ $namaVal }}" class="w-full border rounded px-2 py-1 text-xs" placeholder="Contoh: PPNI Provinsi Riau">
                         </td>
                         <td class="px-3 py-2">
-                            <input type="text" name="riwayat_organisasi[{{ $index }}][jabatan_organisasi]" value="{{ $org->jabatan_organisasi }}" class="w-full border rounded px-2 py-1 text-xs" placeholder="Contoh: Anggota / Pengurus">
+                            <input type="text" name="riwayat_organisasi[{{ $index }}][jabatan_organisasi]" value="{{ $jabVal }}" class="w-full border rounded px-2 py-1 text-xs" placeholder="Contoh: Anggota / Pengurus">
                         </td>
                         <td class="px-3 py-2">
-                            <input type="number" name="riwayat_organisasi[{{ $index }}][tahun_mulai]" value="{{ $org->tahun_mulai }}" class="w-full border rounded px-2 py-1 text-xs text-center" placeholder="YYYY">
+                            <input type="number" name="riwayat_organisasi[{{ $index }}][tahun_mulai]" value="{{ $mulaiVal }}" class="w-full border rounded px-2 py-1 text-xs text-center" placeholder="YYYY">
                         </td>
                         <td class="px-3 py-2">
-                            <input type="number" name="riwayat_organisasi[{{ $index }}][tahun_selesai]" value="{{ $org->tahun_selesai }}" class="w-full border rounded px-2 py-1 text-xs text-center" placeholder="YYYY">
+                            <input type="number" name="riwayat_organisasi[{{ $index }}][tahun_selesai]" value="{{ $selesaiVal }}" class="w-full border rounded px-2 py-1 text-xs text-center" placeholder="Kosong jika aktif">
                         </td>
                         <td class="px-3 py-2">
                             <select name="riwayat_organisasi[{{ $index }}][masih_aktif]" class="w-full border rounded px-2 py-1 text-xs">
-                                <option value="1" @selected($org->masih_aktif)>Aktif</option>
-                                <option value="0" @selected(!$org->masih_aktif)>Selesai</option>
+                                <option value="1" @selected($aktifVal)>Aktif</option>
+                                <option value="0" @selected(!$aktifVal)>Selesai</option>
                             </select>
                         </td>
                         <td class="px-3 py-2 text-center">
                             <button type="button" class="text-red-600 hover:text-red-800 text-xs remove-organisasi-btn">Hapus</button>
                         </td>
                     </tr>
-                @empty
-                    <tr class="organisasi-row" data-index="0">
-                        <td class="px-3 py-2">
-                            <input type="text" name="riwayat_organisasi[0][nama_organisasi]" class="w-full border rounded px-2 py-1 text-xs" placeholder="Contoh: PPNI Provinsi Riau">
-                        </td>
-                        <td class="px-3 py-2">
-                            <input type="text" name="riwayat_organisasi[0][jabatan_organisasi]" class="w-full border rounded px-2 py-1 text-xs" placeholder="Contoh: Anggota / Pengurus">
-                        </td>
-                        <td class="px-3 py-2">
-                            <input type="number" name="riwayat_organisasi[0][tahun_mulai]" class="w-full border rounded px-2 py-1 text-xs text-center" placeholder="YYYY">
-                        </td>
-                        <td class="px-3 py-2">
-                            <input type="number" name="riwayat_organisasi[0][tahun_selesai]" class="w-full border rounded px-2 py-1 text-xs text-center" placeholder="Kosong jika aktif">
-                        </td>
-                        <td class="px-3 py-2">
-                            <select name="riwayat_organisasi[0][masih_aktif]" class="w-full border rounded px-2 py-1 text-xs">
-                                <option value="1">Aktif</option>
-                                <option value="0">Selesai</option>
-                            </select>
-                        </td>
-                        <td class="px-3 py-2 text-center">
-                            <button type="button" class="text-red-600 hover:text-red-800 text-xs remove-organisasi-btn">Hapus</button>
-                        </td>
-                    </tr>
-                @endforelse
+                @endforeach
             </tbody>
         </table>
     </div>

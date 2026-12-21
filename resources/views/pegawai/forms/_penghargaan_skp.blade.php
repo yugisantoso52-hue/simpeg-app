@@ -305,28 +305,43 @@
                     </tr>
                 </thead>
                 <tbody class="divide-y divide-gray-100 bg-white" id="penghargaan-tbody">
-                    @forelse($penghargaanLainnya as $index => $p)
+                    @php
+                        $oldPenghargaan = old('riwayat_penghargaan', $penghargaanLainnya->all());
+                        $penghargaanList = is_array($oldPenghargaan) && count($oldPenghargaan) > 0 ? array_values($oldPenghargaan) : [null];
+                    @endphp
+                    @foreach($penghargaanList as $index => $p)
+                        @php
+                            $idVal = is_array($p) ? ($p['id'] ?? '') : ($p->id ?? '');
+                            $namaVal = is_array($p) ? ($p['nama_penghargaan'] ?? '') : ($p->nama_penghargaan ?? '');
+                            $jenisVal = is_array($p) ? ($p['jenis_penghargaan'] ?? '') : ($p->jenis_penghargaan ?? '');
+                            $instansiVal = is_array($p) ? ($p['instansi_pemberi'] ?? '') : ($p->instansi_pemberi ?? '');
+                            $noSkVal = is_array($p) ? ($p['nomor_sk'] ?? '') : ($p->nomor_sk ?? '');
+                            $tglVal = is_array($p) ? ($p['tanggal_terima'] ?? '') : (isset($p->tanggal_terima) && $p->tanggal_terima ? \Carbon\Carbon::parse($p->tanggal_terima)->format('Y-m-d') : '');
+                            $fileVal = is_object($p) ? ($p->file_sk ?? null) : null;
+                        @endphp
                         <tr class="penghargaan-row" data-index="{{ $index }}">
-                            <input type="hidden" name="riwayat_penghargaan[{{ $index }}][id]" value="{{ $p->id }}">
+                            @if($idVal)
+                                <input type="hidden" name="riwayat_penghargaan[{{ $index }}][id]" value="{{ $idVal }}">
+                            @endif
                             <td class="px-3 py-2">
-                                <input type="text" name="riwayat_penghargaan[{{ $index }}][nama_penghargaan]" value="{{ $p->nama_penghargaan }}" class="w-full border rounded px-2 py-1 text-xs" placeholder="Nama Penghargaan...">
+                                <input type="text" name="riwayat_penghargaan[{{ $index }}][nama_penghargaan]" value="{{ $namaVal }}" class="w-full border rounded px-2 py-1 text-xs" placeholder="Nama Penghargaan...">
                             </td>
                             <td class="px-3 py-2">
-                                <input type="text" name="riwayat_penghargaan[{{ $index }}][jenis_penghargaan]" value="{{ $p->jenis_penghargaan }}" class="w-full border rounded px-2 py-1 text-xs" placeholder="Prestasi / Inovasi">
+                                <input type="text" name="riwayat_penghargaan[{{ $index }}][jenis_penghargaan]" value="{{ $jenisVal }}" class="w-full border rounded px-2 py-1 text-xs" placeholder="Prestasi / Inovasi">
                             </td>
                             <td class="px-3 py-2">
-                                <input type="text" name="riwayat_penghargaan[{{ $index }}][instansi_pemberi]" value="{{ $p->instansi_pemberi }}" class="w-full border rounded px-2 py-1 text-xs" placeholder="Universitas Riau / Kemendikbud">
+                                <input type="text" name="riwayat_penghargaan[{{ $index }}][instansi_pemberi]" value="{{ $instansiVal }}" class="w-full border rounded px-2 py-1 text-xs" placeholder="Universitas Riau / Kemendikbud">
                             </td>
                             <td class="px-3 py-2">
-                                <input type="text" name="riwayat_penghargaan[{{ $index }}][nomor_sk]" value="{{ $p->nomor_sk }}" class="w-full border rounded px-2 py-1 text-xs" placeholder="Nomor SK/Piagam">
+                                <input type="text" name="riwayat_penghargaan[{{ $index }}][nomor_sk]" value="{{ $noSkVal }}" class="w-full border rounded px-2 py-1 text-xs" placeholder="Nomor SK/Piagam">
                             </td>
                             <td class="px-3 py-2">
-                                <input type="date" name="riwayat_penghargaan[{{ $index }}][tanggal_terima]" value="{{ $p->tanggal_terima ? \Carbon\Carbon::parse($p->tanggal_terima)->format('Y-m-d') : '' }}" class="w-full border rounded px-2 py-1 text-xs text-center">
+                                <input type="date" name="riwayat_penghargaan[{{ $index }}][tanggal_terima]" value="{{ $tglVal }}" class="w-full border rounded px-2 py-1 text-xs text-center">
                             </td>
                             <td class="px-3 py-2 text-xs">
-                                @if($p->file_sk && $p->file_sk !== '-')
+                                @if($fileVal && $fileVal !== '-')
                                     <div class="mb-1 text-slate-500 truncate max-w-xs">
-                                        <a href="{{ route('document.preview', ['path' => $p->file_sk]) }}" target="_blank" class="text-blue-600 underline">Lihat SK</a>
+                                        <a href="{{ route('document.preview', ['path' => $fileVal]) }}" target="_blank" class="text-blue-600 underline">Lihat SK</a>
                                     </div>
                                 @endif
                                 <input type="file" name="riwayat_penghargaan[{{ $index }}][file_sk]" accept=".pdf,.jpg,.jpeg,.png" class="w-full text-xs">
@@ -335,31 +350,7 @@
                                 <button type="button" class="text-red-600 hover:text-red-800 text-xs remove-penghargaan-btn">Hapus</button>
                             </td>
                         </tr>
-                    @empty
-                        <tr class="penghargaan-row" data-index="0">
-                            <td class="px-3 py-2">
-                                <input type="text" name="riwayat_penghargaan[0][nama_penghargaan]" class="w-full border rounded px-2 py-1 text-xs" placeholder="Nama Penghargaan...">
-                            </td>
-                            <td class="px-3 py-2">
-                                <input type="text" name="riwayat_penghargaan[0][jenis_penghargaan]" class="w-full border rounded px-2 py-1 text-xs" placeholder="Prestasi / Inovasi">
-                            </td>
-                            <td class="px-3 py-2">
-                                <input type="text" name="riwayat_penghargaan[0][instansi_pemberi]" class="w-full border rounded px-2 py-1 text-xs" placeholder="Universitas Riau / Kemendikbud">
-                            </td>
-                            <td class="px-3 py-2">
-                                <input type="text" name="riwayat_penghargaan[0][nomor_sk]" class="w-full border rounded px-2 py-1 text-xs" placeholder="Nomor SK/Piagam">
-                            </td>
-                            <td class="px-3 py-2">
-                                <input type="date" name="riwayat_penghargaan[0][tanggal_terima]" class="w-full border rounded px-2 py-1 text-xs text-center">
-                            </td>
-                            <td class="px-3 py-2">
-                                <input type="file" name="riwayat_penghargaan[0][file_sk]" accept=".pdf,.jpg,.jpeg,.png" class="w-full text-xs">
-                            </td>
-                            <td class="px-3 py-2 text-center">
-                                <button type="button" class="text-red-600 hover:text-red-800 text-xs remove-penghargaan-btn">Hapus</button>
-                            </td>
-                        </tr>
-                    @endforelse
+                    @endforeach
                 </tbody>
             </table>
         </div>

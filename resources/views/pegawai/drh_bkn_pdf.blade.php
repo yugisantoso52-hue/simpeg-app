@@ -471,7 +471,7 @@
                             <tr>
                                 <td class="text-center">{{ $loop->iteration }}</td>
                                 <td>{{ $award->nama_penghargaan ?? '-' }}</td>
-                                <td class="text-center font-bold">{{ $award->tahun ?? '-' }}</td>
+                                <td class="text-center font-bold">{{ $award->tanggal_terima ? \Carbon\Carbon::parse($award->tanggal_terima)->format('Y') : ($award->tahun ?? '-') }}</td>
                                 <td>{{ $award->instansi_pemberi ?? 'Presiden RI / Rektor' }}</td>
                             </tr>
                         @empty

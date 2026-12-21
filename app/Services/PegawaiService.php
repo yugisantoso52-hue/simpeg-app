@@ -152,12 +152,8 @@ class PegawaiService
             // 2. Simpan profil data diri pegawai
             $pegawai = $this->upsertAction->execute($data);
 
-            // 3. Auto-sync file dokumen ke Drive setelah pegawai ID terbentuk
-            foreach ($files as $field => $file) {
-                if ($file instanceof UploadedFile) {
-                    $this->dokumenAction->syncFileToDrive($pegawai, $file, strtoupper($field));
-                }
-            }
+            // 3. Auto-sync file dokumen utama ke Drive setelah pegawai ID terbentuk (folder konsisten)
+            $this->dokumenAction->syncUploadedFilesToDrive($pegawai, $files);
 
             // 4. Buat akun login user pegawai baru (opsional untuk Non-ASN via checkbox create_user_account)
             $this->userAction->execute($pegawai, null, true, $data);
@@ -168,8 +164,9 @@ class PegawaiService
             // 5b. Simpan penugasan / keanggotaan non-struktural (KJFD, Unit Fungsional, Laboratorium)
             $this->syncPenugasan($pegawai, $data);
 
-            // 6. Sinkronisasi data induk dari riwayat aktif
+            // 6. Sinkronisasi data induk dari riwayat aktif & invalidasi cache lintas-menu
             $this->syncPegawaiFromHistories($pegawai);
+            $this->clearCrossMenuCaches($pegawai);
 
             return $pegawai;
         });
@@ -687,6 +684,20 @@ class PegawaiService
                 $pegawai->atasan_cuti_id,
                 $pegawai->id,
             ]);
+
+            try {
+                $hierarchyService = app(ApprovalHierarchyService::class);
+                $implicitAtasan = $hierarchyService->getAtasanLangsung($pegawai);
+                $implicitAtasanCuti = $hierarchyService->getAtasanLangsungCuti($pegawai);
+                if ($implicitAtasan?->id) {
+                    $allSupIds[] = $implicitAtasan->id;
+                }
+                if ($implicitAtasanCuti?->id) {
+                    $allSupIds[] = $implicitAtasanCuti->id;
+                }
+            } catch (\Throwable $e) {
+                // Abaikan bila struktur hierarki belum lengkap (mis. saat test minimal)
+            }
         }
 
         foreach (array_unique(array_filter($allSupIds)) as $supId) {

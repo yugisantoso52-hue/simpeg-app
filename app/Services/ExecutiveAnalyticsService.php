@@ -201,6 +201,7 @@ class ExecutiveAnalyticsService
         $hariIni = Carbon::today('Asia/Jakarta');
         $paraPegawai = Pegawai::with(['unitKerja', 'jabatan'])
             ->where('status_pegawai', 'Aktif')
+            ->hanyaAsn()
             ->get();
 
         $tahunIniList = collect();

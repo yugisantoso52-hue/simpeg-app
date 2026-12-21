@@ -59,10 +59,22 @@ class UpsertDataDiriPegawaiAction
         if ($isAsn) {
             $tglLahir = array_key_exists('tanggal_lahir', $data) ? $data['tanggal_lahir'] : $pegawai?->tanggal_lahir;
             $bup      = array_key_exists('batas_usia_pensiun', $data) ? $data['batas_usia_pensiun'] : $pegawai?->batas_usia_pensiun;
-            if (!array_key_exists('tanggal_pensiun', $data) || empty($data['tanggal_pensiun'])) {
-                if (!empty($tglLahir) && !empty($bup)) {
-                    $data['tanggal_pensiun'] = Carbon::parse($tglLahir)->addYears((int) $bup)->format('Y-m-d');
-                }
+
+            $oldTglPensiun = $pegawai?->tanggal_pensiun ? Carbon::parse($pegawai->tanggal_pensiun)->format('Y-m-d') : null;
+            $submittedTglPensiun = array_key_exists('tanggal_pensiun', $data) && !empty($data['tanggal_pensiun'])
+                ? Carbon::parse($data['tanggal_pensiun'])->format('Y-m-d')
+                : null;
+
+            $oldTglLahir = $pegawai?->tanggal_lahir ? Carbon::parse($pegawai->tanggal_lahir)->format('Y-m-d') : null;
+            $newTglLahir = !empty($tglLahir) ? Carbon::parse($tglLahir)->format('Y-m-d') : null;
+            $oldBup = $pegawai?->batas_usia_pensiun !== null ? (int) $pegawai->batas_usia_pensiun : null;
+            $newBup = !empty($bup) ? (int) $bup : null;
+
+            $bupOrDobChanged = $pegawai !== null && ($oldTglLahir !== $newTglLahir || $oldBup !== $newBup);
+            $isManualOverride = $submittedTglPensiun !== null && $submittedTglPensiun !== $oldTglPensiun;
+
+            if ((empty($submittedTglPensiun) || ($bupOrDobChanged && !$isManualOverride)) && !empty($newTglLahir) && !empty($newBup)) {
+                $data['tanggal_pensiun'] = Carbon::parse($newTglLahir)->addYears($newBup)->format('Y-m-d');
             }
         } else {
             $data['tanggal_pensiun'] = null;

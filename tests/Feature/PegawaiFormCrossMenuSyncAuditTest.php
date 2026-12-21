@@ -581,4 +581,317 @@ class PegawaiFormCrossMenuSyncAuditTest extends TestCase
         $this->assertFalse(Cache::has($talentKey));
         $this->assertFalse(Cache::has('dashboard_statistics'));
     }
+
+    public function test_tendik_opt_in_riwayat_publikasi_is_saved_and_preserved_on_create_and_edit(): void
+    {
+        $golPppkIX = Golongan::where('kategori', 'PPPK')->where('nama_golongan', 'IX')->firstOrFail();
+
+        // 1. Create Tendik PNS dengan riwayat_publikasi opt-in
+        $resPns = $this->actingAs($this->adminUser)->post(route('pegawai.store'), [
+            '_profile_form_submitted'     => '1',
+            'riwayat_publikasi_submitted' => '1',
+            'profil_kategori'             => 'tendik',
+            'sub_status'                  => 'PNS',
+            'nip'                         => '199001012019031011',
+            'nama'                        => 'Tendik PNS Publikasi',
+            'unit_kerja_id'               => $this->unitTendik->id,
+            'golongan_id'                 => $this->golIIId->id,
+            'status_pegawai'              => 'Aktif',
+            'riwayat_publikasi'           => [[
+                'judul_publikasi' => 'Panduan Lab Keperawatan',
+                'jenis_publikasi' => 'Buku',
+                'indeksasi'       => 'Nasional Terakreditasi',
+                'nama_jurnal'     => 'UNRI Press',
+                'tahun_terbit'    => 2025,
+            ]],
+        ]);
+        $resPns->assertRedirect();
+        $resPns->assertSessionHasNoErrors();
+
+        $tendikPns = Pegawai::where('nip', '199001012019031011')->firstOrFail();
+        $this->assertSame(1, $tendikPns->riwayatPublikasi()->count());
+        $pubId = $tendikPns->riwayatPublikasi()->firstOrFail()->id;
+
+        // 2. Edit Tendik PNS harus tetap mempertahankan publikasi
+        $resPnsEdit = $this->actingAs($this->adminUser)->put(route('pegawai.update', $tendikPns->id), [
+            '_profile_form_submitted'     => '1',
+            'riwayat_publikasi_submitted' => '1',
+            'profil_kategori'             => 'tendik',
+            'sub_status'                  => 'PNS',
+            'nip'                         => $tendikPns->nip,
+            'nama'                        => 'Tendik PNS Publikasi Updated',
+            'unit_kerja_id'               => $this->unitTendik->id,
+            'golongan_id'                 => $this->golIIId->id,
+            'status_pegawai'              => 'Aktif',
+            'riwayat_publikasi'           => [[
+                'id'              => $pubId,
+                'judul_publikasi' => 'Panduan Lab Keperawatan Edisi 2',
+                'jenis_publikasi' => 'Buku',
+                'indeksasi'       => 'Nasional Terakreditasi',
+                'nama_jurnal'     => 'UNRI Press',
+                'tahun_terbit'    => 2026,
+            ]],
+        ]);
+        $resPnsEdit->assertRedirect();
+        $resPnsEdit->assertSessionHasNoErrors();
+        $this->assertSame('Panduan Lab Keperawatan Edisi 2', $tendikPns->riwayatPublikasi()->firstOrFail()->judul_publikasi);
+
+        // 3. Create Tendik PPPK dengan riwayat_publikasi opt-in
+        $resPppk = $this->actingAs($this->adminUser)->post(route('pegawai.store'), [
+            '_profile_form_submitted'     => '1',
+            'riwayat_publikasi_submitted' => '1',
+            'profil_kategori'             => 'tendik',
+            'sub_status'                  => 'PPPK',
+            'nip'                         => '199102022024211012',
+            'nama'                        => 'Tendik PPPK Publikasi',
+            'unit_kerja_id'               => $this->unitTendik->id,
+            'golongan_id'                 => $golPppkIX->id,
+            'status_pegawai'              => 'Aktif',
+            'riwayat_publikasi'           => [[
+                'judul_publikasi' => 'Inovasi Arsip Digital',
+                'jenis_publikasi' => 'HKI',
+                'tahun_terbit'    => 2025,
+            ]],
+        ]);
+        $resPppk->assertRedirect();
+        $resPppk->assertSessionHasNoErrors();
+
+        $tendikPppk = Pegawai::where('nip', '199102022024211012')->firstOrFail();
+        $this->assertSame(1, $tendikPppk->riwayatPublikasi()->count());
+        $this->assertSame('Inovasi Arsip Digital', $tendikPppk->riwayatPublikasi()->firstOrFail()->judul_publikasi);
+
+        // 4. Non-ASN dengan riwayat_publikasi_submitted=1 tidak boleh menghapus riwayat publikasi yang sudah ada
+        RiwayatPublikasi::create([
+            'pegawai_id'      => $tendikPns->id,
+            'judul_publikasi' => 'Arsip Tetap Aman',
+            'jenis_publikasi' => 'Jurnal',
+            'tahun_terbit'    => 2024,
+        ]);
+        $resPhl = $this->actingAs($this->adminUser)->put(route('pegawai.update', $tendikPns->id), [
+            '_profile_form_submitted'     => '1',
+            'riwayat_publikasi_submitted' => '1',
+            'profil_kategori'             => 'non_asn',
+            'sub_status'                  => 'PHL',
+            'nip'                         => 'PHL-FKP-777',
+            'nama'                        => 'Eks Tendik Ke PHL',
+            'status_pegawai'              => 'Aktif',
+        ]);
+        $resPhl->assertRedirect();
+        $resPhl->assertSessionHasNoErrors();
+        $this->assertSame(2, $tendikPns->riwayatPublikasi()->count());
+    }
+
+    public function test_manual_status_tugas_belajar_is_preserved_without_tubel_table_rows(): void
+    {
+        // 1. Create ASN dengan status_pegawai = Tugas Belajar tanpa baris tabel tubel
+        $resCreate = $this->actingAs($this->adminUser)->post(route('pegawai.store'), [
+            '_profile_form_submitted' => '1',
+            'tugas_belajar_submitted' => '1',
+            'profil_kategori'         => 'dosen',
+            'sub_status'              => 'PNS',
+            'nip'                     => '198505052010011055',
+            'nama'                    => 'Dosen Manual Tubel',
+            'unit_kerja_id'           => $this->unitDosen->id,
+            'status_pegawai'          => Pegawai::STATUS_TUGAS_BELAJAR,
+        ]);
+        $resCreate->assertRedirect();
+        $resCreate->assertSessionHasNoErrors();
+
+        $pegawai = Pegawai::where('nip', '198505052010011055')->firstOrFail();
+        $this->assertSame(Pegawai::STATUS_TUGAS_BELAJAR, $pegawai->status_pegawai);
+
+        // 2. Edit ulang tanpa mengisi baris tabel tubel -> status tetap Tugas Belajar
+        $resEdit = $this->actingAs($this->adminUser)->put(route('pegawai.update', $pegawai->id), [
+            '_profile_form_submitted' => '1',
+            'tugas_belajar_submitted' => '1',
+            'profil_kategori'         => 'dosen',
+            'sub_status'              => 'PNS',
+            'nip'                     => $pegawai->nip,
+            'nama'                    => 'Dosen Manual Tubel Updated',
+            'unit_kerja_id'           => $this->unitDosen->id,
+            'status_pegawai'          => Pegawai::STATUS_TUGAS_BELAJAR,
+        ]);
+        $resEdit->assertRedirect();
+        $resEdit->assertSessionHasNoErrors();
+
+        $this->assertSame(Pegawai::STATUS_TUGAS_BELAJAR, $pegawai->fresh()->status_pegawai);
+    }
+
+    public function test_non_asn_promoted_to_asn_automatically_creates_login_account(): void
+    {
+        $golPppkIX = Golongan::where('kategori', 'PPPK')->where('nama_golongan', 'IX')->firstOrFail();
+
+        // 1. Buat PHL tanpa akun user
+        $resCreate = $this->actingAs($this->adminUser)->post(route('pegawai.store'), [
+            '_profile_form_submitted' => '1',
+            'profil_kategori'         => 'non_asn',
+            'sub_status'              => 'PHL',
+            'nip'                     => 'PHL-FKP-888',
+            'nama'                    => 'Pegawai Promosi PPPK',
+            'unit_kerja_id'           => $this->unitTendik->id,
+            'status_pegawai'          => 'Aktif',
+        ]);
+        $resCreate->assertRedirect();
+        $resCreate->assertSessionHasNoErrors();
+
+        $pegawai = Pegawai::where('nip', 'PHL-FKP-888')->firstOrFail();
+        $this->assertDatabaseMissing('users', ['pegawai_id' => $pegawai->id]);
+
+        // 2. Edit & promosikan menjadi Tendik PPPK tanpa mencentang create_user_account -> akun login otomatis terbuat
+        $resPromote = $this->actingAs($this->adminUser)->put(route('pegawai.update', $pegawai->id), [
+            '_profile_form_submitted' => '1',
+            'profil_kategori'         => 'tendik',
+            'sub_status'              => 'PPPK',
+            'nip'                     => '199303032025211088',
+            'nama'                    => 'Pegawai Promosi PPPK',
+            'unit_kerja_id'           => $this->unitTendik->id,
+            'golongan_id'             => $golPppkIX->id,
+            'status_pegawai'          => 'Aktif',
+        ]);
+        $resPromote->assertRedirect();
+        $resPromote->assertSessionHasNoErrors();
+
+        $this->assertDatabaseHas('users', [
+            'pegawai_id' => $pegawai->id,
+            'email'      => '199303032025211088@staff.unri.ac.id',
+        ]);
+    }
+
+    public function test_editing_bup_or_tanggal_lahir_recalculates_tanggal_pensiun_while_respecting_manual_override(): void
+    {
+        $pegawai = Pegawai::create([
+            'nip'                => '196508101995031001',
+            'nama'               => 'Dosen Uji BUP',
+            'jenis_pegawai'      => 'Dosen',
+            'status_asn'         => 'PNS',
+            'status_pegawai'     => 'Aktif',
+            'unit_kerja_id'      => $this->unitDosen->id,
+            'tanggal_lahir'      => '1965-08-10',
+            'batas_usia_pensiun' => 60,
+            'tanggal_pensiun'    => '2025-08-10',
+        ]);
+
+        // 1. Ubah BUP 60 -> 65 sementara form tetap mengirim tanggal_pensiun lama -> otomatis hitung ulang ke 2030-08-10
+        $resBup = $this->actingAs($this->adminUser)->put(route('pegawai.update', $pegawai->id), [
+            '_profile_form_submitted' => '1',
+            'profil_kategori'         => 'dosen',
+            'sub_status'              => 'PNS',
+            'nip'                     => $pegawai->nip,
+            'nama'                    => $pegawai->nama,
+            'tanggal_lahir'           => '1965-08-10',
+            'batas_usia_pensiun'      => 65,
+            'tanggal_pensiun'         => '2025-08-10',
+            'status_pegawai'          => 'Aktif',
+        ]);
+        $resBup->assertRedirect();
+        $resBup->assertSessionHasNoErrors();
+        $this->assertSame('2030-08-10', $pegawai->fresh()->tanggal_pensiun->format('Y-m-d'));
+
+        // 2. Ubah BUP 65 -> 70 disertai manual override tanggal_pensiun baru -> override manual dihormati
+        $resManual = $this->actingAs($this->adminUser)->put(route('pegawai.update', $pegawai->id), [
+            '_profile_form_submitted' => '1',
+            'profil_kategori'         => 'dosen',
+            'sub_status'              => 'PNS',
+            'nip'                     => $pegawai->nip,
+            'nama'                    => $pegawai->nama,
+            'tanggal_lahir'           => '1965-08-10',
+            'batas_usia_pensiun'      => 70,
+            'tanggal_pensiun'         => '2035-09-01',
+            'status_pegawai'          => 'Aktif',
+        ]);
+        $resManual->assertRedirect();
+        $resManual->assertSessionHasNoErrors();
+        $this->assertSame('2035-09-01', $pegawai->fresh()->tanggal_pensiun->format('Y-m-d'));
+    }
+
+    public function test_clearing_piagam_satyalancana_deletes_record_and_clears_column(): void
+    {
+        $pegawai = Pegawai::create([
+            'nip'                   => '197901012005011079',
+            'nama'                  => 'Dosen Clear Satya',
+            'jenis_pegawai'         => 'Dosen',
+            'status_asn'            => 'PNS',
+            'status_pegawai'        => 'Aktif',
+            'unit_kerja_id'         => $this->unitDosen->id,
+            'satyalancana_terakhir' => 'Satyalancana Karya Satya 10 Tahun',
+        ]);
+
+        $piagam = RiwayatPenghargaan::create([
+            'pegawai_id'        => $pegawai->id,
+            'nama_penghargaan'  => 'Satyalancana Karya Satya 10 Tahun',
+            'jenis_penghargaan' => 'Satyalancana',
+            'instansi_pemberi'  => 'Presiden Republik Indonesia',
+            'nomor_sk'          => 'KEPPRES-10/2016',
+        ]);
+
+        $res = $this->actingAs($this->adminUser)->put(route('pegawai.update', $pegawai->id), [
+            '_profile_form_submitted' => '1',
+            'profil_kategori'         => 'dosen',
+            'sub_status'              => 'PNS',
+            'nip'                     => $pegawai->nip,
+            'nama'                    => $pegawai->nama,
+            'status_pegawai'          => 'Aktif',
+            'piagam_satyalancana'     => [
+                'id'               => $piagam->id,
+                'nama_penghargaan' => '',
+                'nomor_sk'         => '',
+                'instansi_pemberi' => 'Presiden Republik Indonesia',
+            ],
+        ]);
+        $res->assertRedirect();
+        $res->assertSessionHasNoErrors();
+
+        $this->assertDatabaseMissing('riwayat_penghargaan', ['id' => $piagam->id]);
+        $this->assertNull($pegawai->fresh()->satyalancana_terakhir);
+    }
+
+    public function test_create_pegawai_invalidates_cross_menu_caches_and_excludes_non_asn_from_retirement_radar(): void
+    {
+        Http::fake();
+
+        $talentKey = 'talent_summary_' . date('Y');
+        $bawahanKey = 'bawahan_ids_pegawai_' . $this->atasan->id;
+
+        Cache::put(PegawaiCompletenessService::CACHE_KEY, ['stale' => true], 600);
+        Cache::put('dashboard_akademik_stats', ['stale' => true], 600);
+        Cache::put('dashboard_nominasi_satya_count', 999, 600);
+        Cache::put('dashboard_penugasan_summary', 999, 600);
+        Cache::put($talentKey, ['stale' => true], 600);
+        Cache::put($bawahanKey, [999], 600);
+
+        $resCreate = $this->actingAs($this->adminUser)->post(route('pegawai.store'), [
+            '_profile_form_submitted' => '1',
+            'profil_kategori'         => 'dosen',
+            'sub_status'              => 'PNS',
+            'nip'                     => '198202022008011022',
+            'nama'                    => 'Dosen Cache Create',
+            'unit_kerja_id'           => $this->unitDosen->id,
+            'atasan_id'               => $this->atasan->id,
+            'status_pegawai'          => 'Aktif',
+        ]);
+        $resCreate->assertRedirect();
+        $resCreate->assertSessionHasNoErrors();
+
+        $this->assertFalse(Cache::has(PegawaiCompletenessService::CACHE_KEY));
+        $this->assertFalse(Cache::has('dashboard_akademik_stats'));
+        $this->assertFalse(Cache::has('dashboard_nominasi_satya_count'));
+        $this->assertFalse(Cache::has('dashboard_penugasan_summary'));
+        $this->assertFalse(Cache::has($talentKey));
+        $this->assertFalse(Cache::has($bawahanKey));
+
+        // Pastikan pegawai Non-ASN berusia >= 58 tahun tidak masuk proyeksi pensiun BUP
+        $phlSenior = Pegawai::create([
+            'nip'            => 'PHL-FKP-SEN',
+            'nama'           => 'PHL Senior Uji BUP',
+            'jenis_pegawai'  => 'PHL',
+            'status_asn'     => 'Non-ASN',
+            'status_pegawai' => 'Aktif',
+            'unit_kerja_id'  => $this->unitTendik->id,
+            'tanggal_lahir'  => now()->subYears(57)->toDateString(),
+        ]);
+
+        $radar = app(\App\Services\ExecutiveAnalyticsService::class)->getRetirementProjections();
+        $allRadarIds = collect($radar['details'])->flatten(1)->pluck('id')->all();
+        $this->assertNotContains($phlSenior->id, $allRadarIds);
+    }
 }

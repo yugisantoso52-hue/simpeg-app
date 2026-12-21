@@ -530,6 +530,18 @@ class SyncRiwayatPegawaiAction
         $piagamData = $data['piagam_satyalancana'] ?? null;
         if (!is_array($piagamData)) return;
 
+        if ($isUpdate && !empty($piagamData['id']) && empty($piagamData['nama_penghargaan'])) {
+            $old = $pegawai->riwayatPenghargaan()->where('id', $piagamData['id'])->first();
+            if ($old) {
+                if (!empty($old->file_sk)) {
+                    PegawaiStorageService::delete($old->file_sk);
+                }
+                $old->delete();
+            }
+            $pegawai->update(['satyalancana_terakhir' => null]);
+            return;
+        }
+
         if (!empty($piagamData['nama_penghargaan']) || !empty($piagamData['id'])) {
             $filePiagam = null;
             if (isset($files['piagam_satyalancana']['file_sk'])) {
@@ -782,6 +794,11 @@ class SyncRiwayatPegawaiAction
             $incoming = [];
         }
 
+        $hadActiveTubelBefore = $isUpdate && $pegawai->tugasBelajar()
+            ->whereIn('jenis_pengembangan', ['Tugas Belajar', 'tubel', 'TUGAS BELAJAR'])
+            ->whereIn('status_studi', ['Sedang Studi', 'Perpanjangan', 'Aktif', 'aktif'])
+            ->exists();
+
         if ($isUpdate) {
             $existingIds = $pegawai->tugasBelajar()->pluck('id')->toArray();
             $incomingIds = collect($incoming)->pluck('id')->filter()->toArray();
@@ -876,7 +893,7 @@ class SyncRiwayatPegawaiAction
             if ($pegawai->status_pegawai !== Pegawai::STATUS_TUGAS_BELAJAR) {
                 $pegawai->update(['status_pegawai' => Pegawai::STATUS_TUGAS_BELAJAR]);
             }
-        } elseif ($pegawai->status_pegawai === Pegawai::STATUS_TUGAS_BELAJAR) {
+        } elseif ($hadActiveTubelBefore && $pegawai->status_pegawai === Pegawai::STATUS_TUGAS_BELAJAR) {
             $pegawai->update(['status_pegawai' => Pegawai::STATUS_AKTIF]);
         }
     }
