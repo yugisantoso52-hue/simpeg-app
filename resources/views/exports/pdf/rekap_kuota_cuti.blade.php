@@ -65,7 +65,7 @@
         <thead>
             <tr>
                 <th rowspan="2" style="width: 3%;">NO</th>
-                <th rowspan="2" style="width: 18%;">NAMA PEGAWAI, NIP &amp; STATUS</th>
+                <th rowspan="2" style="width: 18%;">NAMA PEGAWAI &amp; NIP</th>
                 <th rowspan="2" style="width: 15%;">JABATAN &amp; UNIT KERJA</th>
                 <th colspan="9" style="background-color: #e6edf5;">JENIS CUTI (PERATURAN BKN NO. 7 TAHUN 2022)</th>
                 <th rowspan="2" style="width: 18%;">TGL PENGAJUAN &amp; PELAKSANAAN</th>
@@ -98,8 +98,7 @@
                         <tr>
                             <td class="text-center">{{ $loop->iteration }}</td>
                             <td>
-                                <strong>{{ $p->nama_lengkap ?? $p->nama }}</strong>
-                                <span style="font-size: 7pt; font-weight: bold; color: {{ $isPppkPdf ? '#92400e' : '#1e40af' }};">[{{ $rekap['status_asn_cuti'] }}]</span><br>
+                                <strong>{{ $p->nama_lengkap ?? $p->nama }}</strong><br>
                                 <span style="font-size: 7.5pt; color: #444;">NIP. {{ $p->nip ?? '-' }}</span>
                             </td>
                             <td style="font-size: 7.5pt;">
@@ -128,12 +127,14 @@
                                     @endif
                                     @foreach($rekap['daftar_transaksi'] as $tx)
                                         <div style="margin-bottom: 2px; border-bottom: {{ !$loop->last ? '0.5pt dotted #ccc' : 'none' }}; padding-bottom: 1px;">
-                                            <strong>#{{ $tx['urutan'] }} [{{ $tx['jenis_singkat'] }}]</strong>
+                                            <strong>@if(count($rekap['daftar_transaksi']) > 1){{ $tx['urutan'] }}. @endif{{ $tx['jenis_cuti_label'] ?? $tx['jenis_cuti'] }}</strong>
+                                            <span style="color: #555;">({{ $tx['metode_ttd'] === 'manual' ? 'Manual' : 'TTE' }})</span><br>
                                             Ajuan: {{ $tx['tgl_pengajuan_singkat'] }}<br>
                                             Pelaks: {{ $tx['tgl_pelaksanaan_label'] }} ({{ $tx['jumlah_hari'] }} hk)
-                                            — {{ $tx['metode_ttd'] === 'manual' ? 'Manual' : 'TTE' }}
                                         </div>
                                     @endforeach
+                                @elseif(!empty($rekap['catatan_penyesuaian']) && ($rekap['n_terpakai'] ?? 0) > 0)
+                                    <span style="font-size: 6.5pt; color: #92400e;">Penyesuaian: {{ $rekap['catatan_penyesuaian'] }}</span>
                                 @else
                                     {{ $rekap['tgl_pengajuan'] }}
                                 @endif

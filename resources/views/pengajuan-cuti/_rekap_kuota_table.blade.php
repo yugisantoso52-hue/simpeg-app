@@ -52,7 +52,7 @@
             <thead class="text-[11px] uppercase bg-slate-100 text-slate-800 font-bold border-b border-gray-300">
                 <tr>
                     <th rowspan="2" class="py-3 px-2 text-center w-10 border-r border-gray-200 bg-slate-100">No</th>
-                    <th rowspan="2" class="py-3 px-3 border-r border-gray-200 min-w-[210px] bg-slate-100">Pegawai, NIP &amp; Status ASN</th>
+                    <th rowspan="2" class="py-3 px-3 border-r border-gray-200 min-w-[210px] bg-slate-100">Pegawai &amp; NIP</th>
                     <th rowspan="2" class="py-3 px-3 border-r border-gray-200 min-w-[180px] bg-slate-100">Unit Kerja &amp; Jabatan</th>
                     <th colspan="9" class="py-2 px-3 text-center bg-slate-200/90 border-b border-r border-gray-300 text-slate-900 tracking-wider">
                         JENIS CUTI (UU No. 20/2023 • PerBKN 7/2021 [PNS] &amp; PerBKN 7/2022 [PPPK])
@@ -109,18 +109,14 @@
                         <td class="py-2.5 px-2 text-center font-mono text-gray-400 border-r border-gray-100">
                             {{ $rowNumber }}
                         </td>
-                        {{-- Nama, NIP & Badge Status ASN --}}
+                        {{-- Nama & NIP --}}
                         <td class="py-2.5 px-3 border-r border-gray-100">
-                            <div class="flex items-center justify-between gap-1.5">
+                            <div>
                                 <a href="{{ route('pengajuan-cuti.buku-cuti', ['pegawai_id' => $p->id, 'tahun' => $tahun]) }}"
                                    class="font-bold text-gray-900 hover:text-emerald-700 hover:underline leading-tight"
-                                   title="Buka Buku Kendali Cuti Pegawai">
+                                   title="Buka Buku Kendali Cuti Pegawai — {{ $rekap['regulasi_acuan'] }}">
                                     {{ $p->nama_lengkap ?? $p->nama }}
                                 </a>
-                                <span class="shrink-0 px-1.5 py-0.5 rounded text-[9px] font-extrabold uppercase {{ $isPppkRow ? 'bg-amber-100 text-amber-900 border border-amber-300' : 'bg-blue-100 text-blue-800 border border-blue-200' }}"
-                                      title="{{ $rekap['regulasi_acuan'] }}">
-                                    {{ $rekap['status_asn_cuti'] }}
-                                </span>
                             </div>
                             <div class="text-[10px] text-gray-500 font-mono mt-0.5">NIP. {{ $p->nip ?? '-' }}</div>
                             @if($p->nidn_nuptk)
@@ -284,7 +280,7 @@
                                                 <a href="{{ route('pengajuan-cuti.show', $tx['id']) }}" class="block group">
                                                     <div class="flex items-center justify-between gap-1">
                                                         <span class="font-bold text-slate-800 group-hover:text-indigo-700">
-                                                            #{{ $tx['urutan'] }} [{{ $tx['jenis_singkat'] }}]
+                                                            @if($txTotal > 1){{ $tx['urutan'] }}. @endif{{ $tx['jenis_cuti_label'] ?? $tx['jenis_cuti'] }}
                                                         </span>
                                                         <span class="px-1 rounded text-[8.5px] font-bold border {{ $tx['metode_ttd'] === 'manual' ? 'bg-amber-50 text-amber-900 border-amber-300' : 'bg-emerald-50 text-emerald-800 border-emerald-200' }}">
                                                             {{ $tx['metode_ttd'] === 'manual' ? 'Manual' : 'TTE' }}
@@ -305,6 +301,11 @@
                                                 <span x-text="expandTx ? 'Sembunyikan' : '+{{ $txTotal - 2 }} pengajuan lainnya'">+{{ $txTotal - 2 }} pengajuan lainnya</span>
                                             </button>
                                         @endif
+                                    @elseif(!empty($rekap['catatan_penyesuaian']) && ($rekap['n_terpakai'] ?? 0) > 0)
+                                        <div class="p-1.5 rounded bg-amber-50/80 border border-amber-200 text-amber-900 leading-snug">
+                                            <div class="font-bold text-[9.5px] text-amber-800">Penyesuaian Kuota</div>
+                                            <div class="text-[9.5px] text-amber-900/90 mt-0.5">{{ $rekap['catatan_penyesuaian'] }}</div>
+                                        </div>
                                     @else
                                         <span class="text-slate-300">-</span>
                                     @endif

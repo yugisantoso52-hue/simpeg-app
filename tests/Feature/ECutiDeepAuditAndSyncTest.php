@@ -564,23 +564,49 @@ class ECutiDeepAuditAndSyncTest extends TestCase
             ->assertSee("3x di {$tahun} • 6 hk")
             ->assertSee("01/02/{$tahun}")
             ->assertSee("10/02/{$tahun}")
-            ->assertSee('Cuti #1 dari 3');
+            ->assertSee('Cuti ke-1 dari 3')
+            ->assertDontSee('Cuti #1 dari 3');
 
         $this->actingAs($this->adminUser)
             ->get(route('pengajuan-cuti.buku-cuti', ['tahun' => $tahun, 'pegawai_id' => $peg->id]))
             ->assertOk()
-            ->assertSee('Cuti #1 dari 3')
+            ->assertSee('Cuti ke-1 dari 3')
+            ->assertDontSee('Cuti #1 dari 3')
             ->assertSee("05/06/{$tahun}")
             ->assertSee("18/10/{$tahun}");
 
-        // 5. Rekap Kuota menampilkan stacked list multi-cuti + toggle +1 pengajuan lainnya
-        $this->actingAs($this->adminUser)
-            ->get(route('pengajuan-cuti.rekap-kuota', ['tahun' => $tahun]))
-            ->assertOk()
+        // 5. Rekap Kuota: header bersih tanpa Status ASN, tanpa tanda # / [CT], tampil label bersih + fallback penyesuaian kuota
+        $pegAdj = Pegawai::create([
+            'nip'            => '197605212014092088',
+            'nama'           => 'Pegawai Penyesuaian Uji',
+            'jenis_pegawai'  => 'Tendik',
+            'status_asn'     => 'PNS',
+            'unit_kerja_id'  => $this->unitTendik->id,
+            'status_pegawai' => 'Aktif',
+        ]);
+        KuotaCutiPegawai::create([
+            'pegawai_id'          => $pegAdj->id,
+            'tahun'               => $tahun,
+            'kuota_awal'          => 12,
+            'kuota_terpakai'      => 12,
+            'sisa_kuota'          => 0,
+            'catatan_penyesuaian' => 'Rekap penyesuaian kuota Cuti Tahunan uji (12 hari terpakai)',
+        ]);
+
+        $rekapRes = $this->actingAs($this->adminUser)
+            ->get(route('pengajuan-cuti.rekap-kuota', ['tahun' => $tahun]));
+        $rekapRes->assertOk()
+            ->assertSee('Pegawai &amp; NIP', false)
+            ->assertDontSee('Pegawai, NIP &amp; Status ASN', false)
             ->assertSee("3x Cuti di {$tahun}")
+            ->assertSee('1. Cuti Tahunan')
+            ->assertDontSee('#1 [CT]')
+            ->assertDontSee('#2 [CT]')
             ->assertSee("1 Feb {$tahun}")
             ->assertSee("10–12 Feb {$tahun}")
-            ->assertSee('+1 pengajuan lainnya');
+            ->assertSee('+1 pengajuan lainnya')
+            ->assertSee('Penyesuaian Kuota')
+            ->assertSee('Rekap penyesuaian kuota Cuti Tahunan uji (12 hari terpakai)');
 
         // 6. Monitoring Pimpinan menampilkan strip TTE vs Manual & widget pegawai multi-cuti
         $this->actingAs($this->adminUser)

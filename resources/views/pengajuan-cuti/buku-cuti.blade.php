@@ -290,7 +290,7 @@
                                             <div class="text-[10px] text-gray-500 font-mono">{{ $row->nomor_surat ?: '[Belum Terbit]' }}</div>
                                             @if($trxPeg && $trxPeg['total'] > 1 && $seqPeg)
                                                 <span class="mt-0.5 inline-block px-1.5 py-0.5 rounded bg-slate-100 text-slate-700 border border-slate-200 text-[9px] font-bold">
-                                                    Cuti #{{ $seqPeg }} dari {{ $trxPeg['total'] }}
+                                                    Cuti ke-{{ $seqPeg }} dari {{ $trxPeg['total'] }}
                                                 </span>
                                             @endif
                                         </td>
@@ -484,7 +484,7 @@
                                             <div class="text-[10px] text-gray-500 font-mono">{{ $row->nomor_surat ?: '[Belum Terbit]' }}</div>
                                             @if($totalPer > 1)
                                                 <span class="mt-0.5 inline-block px-1.5 py-0.5 rounded bg-indigo-50 text-indigo-700 border border-indigo-200 text-[9px] font-bold">
-                                                    Cuti #{{ $seqPerorangan }} dari {{ $totalPer }}
+                                                    Cuti ke-{{ $seqPerorangan }} dari {{ $totalPer }}
                                                 </span>
                                             @endif
                                         </td>

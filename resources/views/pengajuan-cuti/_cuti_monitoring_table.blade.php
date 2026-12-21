@@ -61,8 +61,8 @@
                                 <a href="{{ $row->pegawai_id ? route('pegawai.show', $row->pegawai_id) : '#' }}" class="hover:text-emerald-600">
                                     {{ $row->pegawai?->nama_lengkap ?? $row->pegawai?->nama ?? '-' }}
                                 </a>
-                                @if($row->pegawai)
-                                    <span class="px-1.5 py-0.5 rounded text-[9px] font-extrabold uppercase {{ $row->pegawai->isPppk() ? 'bg-amber-100 text-amber-900 border border-amber-300' : 'bg-blue-100 text-blue-800 border border-blue-200' }}">
+                                @if($row->pegawai && $accent === 'slate')
+                                    <span class="px-1.5 py-0.5 rounded text-[9px] font-extrabold uppercase bg-slate-100 text-slate-700 border border-slate-300">
                                         {{ $row->pegawai->status_asn_cuti }}
                                     </span>
                                 @endif

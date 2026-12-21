@@ -642,10 +642,15 @@ class Pegawai extends Model
                 $pelaksLabel = '-';
             }
 
+            $jenisCutiLabel = $pCuti->jenis_cuti === 'Cuti Karena Alasan Penting'
+                ? 'Cuti Alasan Penting'
+                : (string) $pCuti->jenis_cuti;
+
             $daftarTransaksi[] = [
                 'id'                    => $pCuti->id,
                 'urutan'                => $idx + 1,
                 'jenis_cuti'            => $pCuti->jenis_cuti,
+                'jenis_cuti_label'      => $jenisCutiLabel,
                 'jenis_singkat'         => $jenisSingkatMap($pCuti->jenis_cuti),
                 'tgl_pengajuan'         => $pCuti->created_at ? $pCuti->created_at->format('d/m/Y') : '-',
                 'tgl_pengajuan_singkat' => $formatIndoSingkat($pCuti->created_at),
@@ -694,6 +699,7 @@ class Pegawai extends Model
             'cuti_cap'               => $cutiCap > 0 ? $cutiCap : null,
             'cuti_cltn'              => $cutiCltn > 0 ? $cutiCltn : null,
             'tgl_pengajuan'          => $tglPengajuanStr,
+            'catatan_penyesuaian'    => $kuotaRecN?->catatan_penyesuaian,
             'daftar_transaksi'       => $daftarTransaksi,
             'jumlah_transaksi_tahun' => count($daftarTransaksi),
             'total_transaksi'        => $pengajuansTahunN->count(),
