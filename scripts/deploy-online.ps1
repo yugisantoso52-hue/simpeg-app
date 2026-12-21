@@ -1,5 +1,7 @@
 [CmdletBinding()]
-param()
+param(
+    [int]$TimeoutSec = 25
+)
 
 $secret = "sikap_deploy_sec_2026_unri"
 $url = "https://sikap.fkp.unri.ac.id/deploy-webhook"
@@ -15,7 +17,7 @@ try {
         commits = 10
     }
 
-    $resp = Invoke-RestMethod -Uri $url -Method POST -Body $body -Headers $headers -TimeoutSec 180
+    $resp = Invoke-RestMethod -Uri $url -Method POST -Body $body -Headers $headers -TimeoutSec $TimeoutSec
 
     if ($resp -and $resp.status -eq "success") {
         Write-Host ("[SERVER RESPONSE] " + $resp.message) -ForegroundColor Green

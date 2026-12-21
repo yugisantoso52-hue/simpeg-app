@@ -1,61 +1,92 @@
 @echo off
-title SIKAP FKp UNRI - Auto Update 100%% (PC -> Server Online)
+setlocal EnableExtensions
+title SIKAP FKp UNRI - Update ke Server Online (Hybrid Webhook + Bastion ZIP)
 color 0A
 
 echo ==============================================================================
-echo   SIKAP FKp UNRI - AUTO-UPDATE 100%% SERBA OTOMATIS
+echo   SIKAP FKp UNRI - UPDATE KE SERVER ONLINE (MODE HYBRID)
 echo ==============================================================================
-echo  Tujuan: Mengirim perbaikan kode dari PC Lokal langsung ke Server Production
-echo  Domain: https://sikap.fkp.unri.ac.id
+echo  Tujuan: Kirim perbaikan dari PC Lokal ke https://sikap.fkp.unri.ac.id
+echo  Alur  : Build ^& Commit - Push GitHub - Auto Webhook - Fallback ZIP Bastion
 echo ==============================================================================
 echo.
 
-set REPO=C:\laragon\www\simpeg
-set GIT=C:\laragon\bin\git\bin\git.exe
-set GCM=C:\Users\OPAC\AppData\Local\GitHubDesktop\app-3.6.4\resources\app\git\mingw64\bin\git-credential-manager.exe
+set "REPO=C:\laragon\www\simpeg"
+set "GIT=C:\laragon\bin\git\bin\git.exe"
 
 if not exist "%GIT%" (
-    set GIT=git
+    set "GIT=git"
 )
 
 if not exist "%REPO%\.git" (
     color 0C
     echo [ERROR] Folder proyek Git tidak ditemukan di %REPO%
     pause
-    exit /b
+    exit /b 1
 )
 
 cd /d "%REPO%"
 
 "%GIT%" config credential.helper manager >nul 2>&1
 
-echo [1/3] Mengecek file perbaikan di PC lokal...
-"%GIT%" status -s > "%TEMP%\git_status.txt"
+echo [1/4] Mengecek perubahan file di PC lokal...
+"%GIT%" status --porcelain > "%TEMP%\sikap_git_status.txt"
 
-set HAS_CHANGES=
-for /f "tokens=*" %%i in (%TEMP%\git_status.txt) do set HAS_CHANGES=1
+set "HAS_CHANGES="
+for /f "tokens=*" %%i in ('type "%TEMP%\sikap_git_status.txt"') do set "HAS_CHANGES=1"
 
+set "DID_BUILD="
 if not defined HAS_CHANGES (
-    echo [INFO] Tidak ada file baru yang diubah. Memproses pengiriman...
-    goto AFTER_CHANGES
+    echo [INFO] Tidak ada perubahan lokal baru yang belum di-commit.
+    goto :AFTER_CHANGES
 )
 
-echo [INFO] Ditemukan perubahan kode baru di PC lokal.
+echo [INFO] Ditemukan perubahan kode baru di PC lokal:
+type "%TEMP%\sikap_git_status.txt"
 echo.
-set COMMIT_MSG=
-set /p COMMIT_MSG="Ketik catatan perbaikan (Atau tekan ENTER untuk otomatis): "
 
-if not defined COMMIT_MSG set COMMIT_MSG=Pembaruan sistem SIKAP FKp UNRI
+set "NEED_BUILD="
+"%GIT%" status --porcelain -- resources tailwind.config.js vite.config.js package.json > "%TEMP%\sikap_fe_status.txt"
+for /f "tokens=*" %%i in ('type "%TEMP%\sikap_fe_status.txt"') do set "NEED_BUILD=1"
+
+if defined NEED_BUILD (
+    echo [BUILD] Perubahan tampilan/frontend terdeteksi. Menjalankan npm.cmd run build...
+    call npm.cmd run build
+    if errorlevel 1 (
+        color 0C
+        echo [ERROR] Vite build gagal! Perbaiki error CSS/JS terlebih dahulu.
+        pause
+        exit /b 1
+    )
+    set "DID_BUILD=1"
+)
+
+set "COMMIT_MSG="
+set /p COMMIT_MSG="Ketik catatan perbaikan (Enter untuk default): "
+if not defined COMMIT_MSG set "COMMIT_MSG=Pembaruan sistem SIKAP FKp UNRI"
 
 echo.
-echo [PACKAGING] Menyimpan kode baru...
-"%GIT%" add .
+echo [PACKAGING] Menyimpan perubahan ke Git...
+"%GIT%" add -A
+if errorlevel 1 (
+    color 0C
+    echo [ERROR] git add -A gagal.
+    pause
+    exit /b 1
+)
+
 "%GIT%" commit -m "%COMMIT_MSG%"
+if errorlevel 1 (
+    color 0C
+    echo [ERROR] git commit gagal.
+    pause
+    exit /b 1
+)
 
 :AFTER_CHANGES
 
 echo.
-echo [2/3] Mengunggah kode ke GitHub Repository...
+echo [2/4] Mengunggah kode ke GitHub Repository dan mirror...
 powershell -NoProfile -ExecutionPolicy Bypass -Command ^
   "$GIT = '%GIT%'; $REPO = '%REPO%'; $DOCS = 'C:\Users\OPAC\Documents\GitHub\simpeg-app'; " ^
   "$src = 'using System; using System.Runtime.InteropServices; using System.Text; public class CredR { [StructLayout(LayoutKind.Sequential, CharSet=CharSet.Unicode)] public struct CRED { public int F; public int T; public string N; public string C; public System.Runtime.InteropServices.ComTypes.FILETIME L; public int S; public IntPtr B; public int P; public int AC; public IntPtr A; public string TA; public string U; } [DllImport(\"advapi32.dll\", EntryPoint=\"CredReadW\", CharSet=CharSet.Unicode)] public static extern bool CredRead(string t, int type, int f, out IntPtr p); [DllImport(\"advapi32.dll\")] public static extern void CredFree(IntPtr p); public static string Get(string t) { IntPtr p; if (CredRead(t,1,0,out p)) { var c = Marshal.PtrToStructure<CRED>(p); byte[] b = new byte[c.S]; Marshal.Copy(c.B,b,0,c.S); CredFree(p); return Encoding.UTF8.GetString(b); } return null; } }'; " ^
@@ -63,39 +94,103 @@ powershell -NoProfile -ExecutionPolicy Bypass -Command ^
   "$tok = [CredR]::Get('GitHub - https://api.github.com/yugisantoso52-hue'); " ^
   "if ($tok) { $env:GIT_TERMINAL_PROMPT='0'; & $GIT -C $REPO -c credential.helper= push \"https://yugisantoso52-hue:$tok@github.com/yugisantoso52-hue/simpeg-app.git\" main; if (Test-Path $DOCS) { & $GIT -C $DOCS fetch origin main 2>&1 | Out-Null; & $GIT -C $DOCS reset --hard origin/main 2>&1 | Out-Null; } } else { & $GIT -C $REPO push origin main }"
 
-if %errorlevel% neq 0 (
+if errorlevel 1 (
     echo.
     color 0C
     echo ==============================================================================
     echo [GAGAL] Terjadi kendala saat push ke GitHub. Pastikan koneksi internet aktif.
     echo ==============================================================================
     pause
-    exit /b
+    exit /b 1
 )
 
 echo.
-echo [3/3] Menghubungi Server Online (https://sikap.fkp.unri.ac.id)...
-echo [INFO] Mengaktifkan sinkronisasi kode dan migrasi otomatis di server UNRI...
-
-powershell.exe -NoProfile -ExecutionPolicy Bypass -File "%~dp0deploy-online.ps1"
-
-if %errorlevel% neq 0 (
+echo [3/4] Mencoba Auto-Webhook ke Server Online (timeout cepat 25 detik)...
+powershell.exe -NoProfile -ExecutionPolicy Bypass -File "%~dp0deploy-online.ps1" -TimeoutSec 25
+if not errorlevel 1 (
+    call "%~dp0tandai-online.bat"
     echo.
-    color 0C
     echo ==============================================================================
-    echo [GAGAL] Terjadi kendala saat menghubungi Server Online UNRI.
+    echo  SELESAI! PEMBARUAN 100%% SUKSES TERKIRIM DAN AKTIF DI SERVER ONLINE!
     echo ==============================================================================
+    echo  Web Resmi: https://sikap.fkp.unri.ac.id
+    echo ==============================================================================
+    echo.
     pause
-    exit /b
+    exit /b 0
+)
+
+echo.
+echo [INFO] Auto-Webhook belum tersedia atau pod memblokir akses keluar ke GitHub.
+echo [4/4] Beralih otomatis ke MODE FALLBACK: Paket ZIP Bastion...
+
+set "HEAD_SHORT="
+for /f "delims=" %%i in ('"%GIT%" rev-parse --short HEAD') do set "HEAD_SHORT=%%i"
+
+set "LAST_ONLINE="
+if exist "%REPO%\backup\.last_online_commit" (
+    set /p LAST_ONLINE=<"%REPO%\backup\.last_online_commit"
+)
+
+if defined LAST_ONLINE (
+    if /I "%HEAD_SHORT%"=="%LAST_ONLINE%" (
+        echo.
+        echo ==============================================================================
+        echo  [INFO] Commit lokal ^(%HEAD_SHORT%^) sudah SAMA dengan versi online terakhir!
+        echo  Tidak ada file baru yang perlu dikemas ke ZIP.
+        echo ==============================================================================
+        echo.
+        pause
+        exit /b 0
+    )
+)
+
+set "ZIP_SKIP=-SkipBuild"
+if not exist "%REPO%\public\build\manifest.json" set "ZIP_SKIP="
+
+powershell.exe -NoProfile -ExecutionPolicy Bypass -File "%~dp0build-release-zip.ps1" %ZIP_SKIP%
+if errorlevel 1 (
+    color 0C
+    echo [ERROR] Gagal membuat paket ZIP release.
+    pause
+    exit /b 1
+)
+
+if exist "%REPO%\backup\DEPLOY_POD_CMD.txt" (
+    clip < "%REPO%\backup\DEPLOY_POD_CMD.txt"
+    echo [CLIPBOARD] Perintah ekstrak Pod sudah OTOMATIS disalin ke Clipboard Windows!
+)
+
+set "LATEST_ZIP="
+for /f "delims=" %%f in ('dir /b /o-d "%REPO%\backup\sikap_update_*.zip" 2^>nul') do (
+    if not defined LATEST_ZIP set "LATEST_ZIP=%REPO%\backup\%%f"
+)
+
+if defined LATEST_ZIP (
+    echo [EXPLORER] Membuka folder backup dan menyorot file ZIP terbaru...
+    explorer.exe /select,"%LATEST_ZIP%"
 )
 
 echo.
 echo ==============================================================================
-echo  SELESAI! PEMBARUAN 100%% SUKSES TERKIRIM DAN AKTIF DI SERVER ONLINE!
+echo   LANGKAH UPLOAD CEPAT (TINGGAL DRAG-DROP ^& CTRL+V):
 echo ==============================================================================
-echo  Web Resmi: https://sikap.fkp.unri.ac.id
-echo  Data Pegawai di Server Online DIJAMIN 100%% AMAN DAN TERPROTEKSI.
+echo   1. Upload file ZIP yang disorot lewat Bastion SFTP: https://bastion.unri.ac.id/
+echo   2. Di Terminal Pod Headlamp, tekan Ctrl+V lalu Enter (sudah di Clipboard!)
+echo      Cadangan teks perintah juga tersimpan di: backup\DEPLOY_POD_CMD.txt
+echo   3. Setelah muncul EXTRACT OK di Terminal Pod, konfirmasi di bawah ini.
 echo ==============================================================================
+echo.
+
+set "MARK_DONE="
+set /p MARK_DONE="Sudah selesai ekstrak di Pod (EXTRACT OK)? [Y/N]: "
+if /I "%MARK_DONE%"=="Y" (
+    call "%~dp0tandai-online.bat"
+    echo [OK] Status versi online sudah diperbarui ke commit %HEAD_SHORT%.
+) else (
+    echo [INFO] Status commit online belum diubah. Setelah selesai ekstrak nanti, jalankan: scripts\tandai-online
+)
+
 echo.
 pause
-
+exit /b 0
