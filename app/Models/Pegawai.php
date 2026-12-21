@@ -1000,6 +1000,7 @@ class Pegawai extends Model
 
     /**
      * Accessor: Menghitung Masa Kerja Otomatis Format (X Thn Y Bln)
+     * Fallback: TMT SK Pertama -> Ekstraksi NIP BKN (khusus ASN) -> MKG tersimpan.
      */
     protected function masaKerjaFormatted(): Attribute
     {
@@ -1007,14 +1008,164 @@ class Pegawai extends Model
             get: function () {
                 $tmt = $this->tanggal_masuk ?? $this->tmt_sk_pertama;
 
+                if (!$tmt && !$this->isNonAsn()) {
+                    $tmt = \App\Support\DukOrdering::extractTmtFromNip($this->nip, $this->isPppk());
+                }
+
                 if (!$tmt) {
+                    $mkgThn = max(0, (int) ($this->mkg_tahun ?? 0));
+                    $mkgBln = max(0, (int) ($this->mkg_bulan ?? 0));
+                    return ($mkgThn > 0 || $mkgBln > 0)
+                        ? "{$mkgThn} Thn {$mkgBln} Bln"
+                        : '0 Thn 0 Bln';
+                }
+
+                $start = Carbon::parse($tmt)->startOfDay();
+                $today = Carbon::today();
+                if ($start->gt($today)) {
                     return '0 Thn 0 Bln';
                 }
 
-                $start = Carbon::parse($tmt);
-                $diff = $start->diff(Carbon::now());
+                $diff = $start->diff($today);
 
                 return "{$diff->y} Thn {$diff->m} Bln";
+            }
+        );
+    }
+
+    /**
+     * Accessor: Pendidikan Tertinggi + Tahun Lulus sesuai standar DUK (PP No. 15/1979)
+     */
+    protected function pendidikanDukTampil(): Attribute
+    {
+        return Attribute::make(
+            get: function () {
+                $bestLabel = trim((string) ($this->pendidikan_terakhir ?? ''));
+                if ($bestLabel === '-') {
+                    $bestLabel = '';
+                }
+                $bestLevel = \App\Support\DukOrdering::pendidikanLevel($bestLabel);
+                $bestTahun = null;
+
+                if ($this->relationLoaded('riwayatPendidikan') && $this->riwayatPendidikan->isNotEmpty()) {
+                    foreach ($this->riwayatPendidikan as $rp) {
+                        $jenjang = trim((string) ($rp->jenjang ?? ''));
+                        $lvl = \App\Support\DukOrdering::pendidikanLevel($jenjang);
+                        $thn = (!empty($rp->tahun_lulus) && (int) $rp->tahun_lulus > 1900) ? (int) $rp->tahun_lulus : null;
+
+                        if ($lvl > $bestLevel) {
+                            $bestLevel = $lvl;
+                            $bestLabel = $jenjang !== '' ? $jenjang : $bestLabel;
+                            $bestTahun = $thn;
+                        } elseif ($lvl === $bestLevel && $lvl > 0) {
+                            if ($bestLabel === '' && $jenjang !== '') {
+                                $bestLabel = $jenjang;
+                            }
+                            if ($thn !== null && ($bestTahun === null || $thn < $bestTahun)) {
+                                $bestTahun = $thn;
+                            }
+                        }
+                    }
+                }
+
+                if ($bestLabel === '') {
+                    return '-';
+                }
+
+                return $bestTahun !== null ? "{$bestLabel} ({$bestTahun})" : $bestLabel;
+            }
+        );
+    }
+
+    /**
+     * Accessor: TMT Jabatan Aktif dari relasi riwayatJabatan (zero lazy-loading)
+     */
+    protected function tmtJabatanTampil(): Attribute
+    {
+        return Attribute::make(
+            get: function () {
+                if (!$this->relationLoaded('riwayatJabatan') || $this->riwayatJabatan->isEmpty()) {
+                    return '-';
+                }
+
+                $active = $this->riwayatJabatan
+                    ->filter(fn ($rj) => strtolower((string) ($rj->status ?? '')) === 'aktif' && !empty($rj->tmt_jabatan))
+                    ->sortBy(fn ($rj) => $rj->tmt_jabatan instanceof \DateTimeInterface
+                        ? $rj->tmt_jabatan->format('Y-m-d')
+                        : (string) $rj->tmt_jabatan)
+                    ->first();
+
+                if (!$active || !$active->tmt_jabatan) {
+                    return '-';
+                }
+
+                try {
+                    return Carbon::parse($active->tmt_jabatan)->format('d/m/Y');
+                } catch (\Throwable) {
+                    return '-';
+                }
+            }
+        );
+    }
+
+    /**
+     * Accessor: Ringkasan Latihan Jabatan / Diklat untuk DUK (zero lazy-loading)
+     */
+    protected function diklatTampil(): Attribute
+    {
+        return Attribute::make(
+            get: function () {
+                if (!$this->relationLoaded('riwayatDiklat') || $this->riwayatDiklat->isEmpty()) {
+                    return '-';
+                }
+
+                $diklats = $this->riwayatDiklat;
+                $count = $diklats->count();
+                $totalJp = (int) $diklats->sum(fn ($d) => max(0, (int) ($d->jumlah_jam ?? 0)));
+
+                $latest = $diklats
+                    ->sortByDesc(fn ($d) => ($d->tanggal_mulai ?? $d->tanggal_selesai)?->format('Y-m-d') ?? '0000-00-00')
+                    ->first();
+
+                $nama = trim((string) ($latest->nama_diklat ?? 'Diklat'));
+                if ($nama === '') {
+                    $nama = 'Diklat';
+                }
+
+                if ($count === 1) {
+                    return $totalJp > 0 ? "{$nama} ({$totalJp} JP)" : $nama;
+                }
+
+                $extra = $count - 1;
+                return $totalJp > 0
+                    ? "{$nama} (+{$extra} diklat, {$totalJp} JP)"
+                    : "{$nama} (+{$extra} diklat)";
+            }
+        );
+    }
+
+    /**
+     * Accessor: Tanggal Lahir & Usia untuk DUK dengan fallback 8 digit awal NIP BKN
+     */
+    protected function usiaDukTampil(): Attribute
+    {
+        return Attribute::make(
+            get: function () {
+                $dob = null;
+                if ($this->tanggal_lahir) {
+                    $dob = Carbon::parse($this->tanggal_lahir);
+                } else {
+                    $extracted = \App\Support\DukOrdering::extractDobFromNip($this->nip);
+                    if ($extracted !== null) {
+                        $dob = Carbon::parse($extracted);
+                    }
+                }
+
+                if (!$dob || $dob->isFuture()) {
+                    return '-';
+                }
+
+                return $dob->format('d/m/Y') . ' (' . $dob->age . ' Thn)';
             }
         );
     }
@@ -1148,7 +1299,7 @@ class Pegawai extends Model
     }
 
     /**
-     * Accessor: TMT Pangkat Kedepan (+4 Tahun) — khusus PNS
+     * Accessor: TMT Pangkat Kedepan (+4 Tahun dari tmt_pangkat_terakhir) — khusus PNS
      */
     protected function kpBerikutnyaKalkulasi(): Attribute
     {
@@ -1157,16 +1308,16 @@ class Pegawai extends Model
                 if (!$this->isPns()) {
                     return null;
                 }
-                if ($this->kp_berikutnya) {
-                    return $this->kp_berikutnya;
+                if ($this->tmt_pangkat_terakhir) {
+                    return $this->tmt_pangkat_terakhir->copy()->addYears(4);
                 }
-                return $this->tmt_pangkat_terakhir ? $this->tmt_pangkat_terakhir->copy()->addYears(4) : null;
+                return $this->kp_berikutnya;
             }
         );
     }
 
     /**
-     * Accessor: TMT KGB Kedepan (+2 Tahun) — khusus ASN (PNS & PPPK)
+     * Accessor: TMT KGB Kedepan (+2 Tahun dari tmt_kgb_terakhir) — khusus ASN (PNS & PPPK)
      */
     protected function kgbBerikutnyaKalkulasi(): Attribute
     {
@@ -1175,16 +1326,19 @@ class Pegawai extends Model
                 if (!$this->isAsn()) {
                     return null;
                 }
-                if ($this->kgb_berikutnya) {
-                    return $this->kgb_berikutnya;
+                if ($this->tmt_kgb_terakhir) {
+                    return $this->tmt_kgb_terakhir->copy()->addYears(2);
                 }
-                return $this->tmt_kgb_terakhir ? $this->tmt_kgb_terakhir->copy()->addYears(2) : null;
+                if ($this->tmt_sk_pertama) {
+                    return $this->tmt_sk_pertama->copy()->addYears(2);
+                }
+                return $this->kgb_berikutnya;
             }
         );
     }
 
     /**
-     * Accessor: Satyalancana (Otomatis berdasarkan Masa Kerja jika data di DB kosong) — khusus PNS
+     * Accessor: Satyalancana Karya Satya (standar label seragam & fallback NIP) — khusus PNS
      */
     protected function satyalancanaTampil(): Attribute
     {
@@ -1194,14 +1348,37 @@ class Pegawai extends Model
                     return '-';
                 }
 
-                if (!empty($this->satyalancana_terakhir)) {
-                    return $this->satyalancana_terakhir;
+                $raw = trim((string) ($this->satyalancana_terakhir ?? ''));
+                if ($raw !== '' && $raw !== '-') {
+                    $upper = strtoupper($raw);
+                    if (str_contains($upper, 'EMAS') || preg_match('/^(SATYALANCANA\s+)?(XXX|30)(\s*(THN|TAHUN))?$/i', $raw)) {
+                        return 'Satyalancana XXX Thn';
+                    }
+                    if (str_contains($upper, 'PERAK') || preg_match('/^(SATYALANCANA\s+)?(XX|20)(\s*(THN|TAHUN))?$/i', $raw)) {
+                        return 'Satyalancana XX Thn';
+                    }
+                    if (str_contains($upper, 'PERUNGGU') || preg_match('/^(SATYALANCANA\s+)?(X|10)(\s*(THN|TAHUN))?$/i', $raw)) {
+                        return 'Satyalancana X Thn';
+                    }
+
+                    return $raw;
                 }
 
                 $tmt = $this->tanggal_masuk ?? $this->tmt_sk_pertama;
-                if (!$tmt) return '-';
+                if (!$tmt) {
+                    $tmt = \App\Support\DukOrdering::extractTmtFromNip($this->nip, false);
+                }
+                if (!$tmt) {
+                    return '-';
+                }
 
-                $tahunMasaKerja = Carbon::parse($tmt)->diffInYears(now());
+                $start = Carbon::parse($tmt)->startOfDay();
+                $today = Carbon::today();
+                if ($start->gt($today)) {
+                    return '-';
+                }
+
+                $tahunMasaKerja = $start->diffInYears($today);
 
                 if ($tahunMasaKerja >= 30) {
                     return 'Satyalancana XXX Thn';

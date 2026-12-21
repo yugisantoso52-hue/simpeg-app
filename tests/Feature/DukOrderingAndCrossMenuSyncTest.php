@@ -319,4 +319,195 @@ class DukOrderingAndCrossMenuSyncTest extends TestCase
         $jsonNames = collect($jsonRes->json('pegawai_list'))->pluck('nama')->all();
         $this->assertSame([$dSenior->nama, $dJunior->nama], $jsonNames);
     }
+
+    public function test_duk_regulation_accessors_override_stale_db_and_fallback_to_nip(): void
+    {
+        // PNS dengan nilai kp_berikutnya / kgb_berikutnya DB basi & satyalancana lama ('Perak')
+        $pns = Pegawai::create([
+            'nip' => '197507122005011001', 'nama' => 'PNS Stale DB Test',
+            'jenis_pegawai' => 'PNS', 'status_asn' => 'PNS', 'status_pegawai' => 'Aktif',
+            'golongan_id' => $this->golIVa->id, 'jabatan_id' => $this->jabKabag->id,
+            'unit_kerja_id' => $this->unitTendik->id,
+            'tanggal_lahir' => null,
+            'tanggal_masuk' => null,
+            'tmt_sk_pertama' => null,
+            'tmt_pangkat_terakhir' => '2024-01-01',
+            'kp_berikutnya' => '2031-01-01', // basi (+7 thn)
+            'tmt_kgb_terakhir' => '2025-04-01',
+            'kgb_berikutnya' => '2031-11-17', // basi
+            'satyalancana_terakhir' => 'Perak',
+            'pendidikan_terakhir' => 'S2',
+        ]);
+        RiwayatJabatan::create([
+            'pegawai_id' => $pns->id,
+            'jabatan_id' => $this->jabKabag->id,
+            'unit_kerja_id' => $this->unitTendik->id,
+            'tmt_jabatan' => '2022-03-15',
+            'status' => 'aktif',
+        ]);
+        RiwayatDiklat::create([
+            'pegawai_id' => $pns->id,
+            'nama_diklat' => 'PKP Kepemimpinan',
+            'jumlah_jam' => 80,
+            'tanggal_mulai' => '2023-06-01',
+        ]);
+        RiwayatPendidikan::create([
+            'pegawai_id' => $pns->id,
+            'jenjang' => 'S2',
+            'institusi' => 'UNRI',
+            'tahun_lulus' => 2014,
+        ]);
+
+        // PPPK dengan kp_berikutnya basi (wajib null!) dan kgb_berikutnya basi (wajib +2 thn dari tmt_kgb_terakhir)
+        $pppk = Pegawai::create([
+            'nip' => '199001012025211002', 'nama' => 'PPPK Stale DB Test',
+            'jenis_pegawai' => 'PPPK', 'status_asn' => 'PPPK', 'status_pegawai' => 'Aktif',
+            'golongan_id' => $this->golPppkIX->id, 'jabatan_id' => $this->jabPranata->id,
+            'unit_kerja_id' => $this->unitTendik->id,
+            'tmt_sk_pertama' => '2025-10-01',
+            'kp_berikutnya' => '2029-10-01',
+            'tmt_kgb_terakhir' => '2025-10-01',
+            'kgb_berikutnya' => '2031-10-01',
+            'satyalancana_terakhir' => 'Emas',
+            'tanggal_kontrak_mulai' => '2025-10-01',
+            'tanggal_kontrak_selesai' => '2030-09-30',
+        ]);
+
+        // Masa depan & fallback MKG
+        $pnsFuture = Pegawai::create([
+            'nip' => 'NON-18-FUTURE', 'nama' => 'Future Start',
+            'jenis_pegawai' => 'PNS', 'status_asn' => 'PNS', 'status_pegawai' => 'Aktif',
+            'tanggal_masuk' => now()->addMonths(6)->toDateString(),
+        ]);
+        $pnsMkgOnly = Pegawai::create([
+            'nip' => 'NON-18-MKG', 'nama' => 'MKG Fallback',
+            'jenis_pegawai' => 'PNS', 'status_asn' => 'PNS', 'status_pegawai' => 'Aktif',
+            'mkg_tahun' => 7, 'mkg_bulan' => 3,
+        ]);
+
+        // Muat dengan relasi DUK resmi
+        $loaded = Pegawai::with(DukOrdering::RELATIONS)->whereIn('id', [$pns->id, $pppk->id, $pnsFuture->id, $pnsMkgOnly->id])->get()->keyBy('id');
+        $lpns = $loaded[$pns->id];
+        $lpppk = $loaded[$pppk->id];
+
+        $this->assertSame('01/01/2028', $lpns->kp_berikutnya_kalkulasi?->format('d/m/Y'));
+        $this->assertSame('01/04/2027', $lpns->kgb_berikutnya_kalkulasi?->format('d/m/Y'));
+        $this->assertSame('Satyalancana XX Thn', $lpns->satyalancana_tampil);
+        $this->assertNotSame('0 Thn 0 Bln', $lpns->masa_kerja_formatted);
+        $this->assertSame('15/03/2022', $lpns->tmt_jabatan_tampil);
+        $this->assertStringContainsString('PKP Kepemimpinan (80 JP)', $lpns->diklat_tampil);
+        $this->assertSame('S2 (2014)', $lpns->pendidikan_duk_tampil);
+        $this->assertStringContainsString('12/07/1975', $lpns->usia_duk_tampil);
+
+        $this->assertNull($lpppk->kp_berikutnya_kalkulasi);
+        $this->assertSame('01/10/2027', $lpppk->kgb_berikutnya_kalkulasi?->format('d/m/Y'));
+        $this->assertSame('-', $lpppk->satyalancana_tampil);
+
+        $this->assertSame('0 Thn 0 Bln', $loaded[$pnsFuture->id]->masa_kerja_formatted);
+        $this->assertSame('7 Thn 3 Bln', $loaded[$pnsMkgOnly->id]->masa_kerja_formatted);
+    }
+
+    public function test_duk_excel_multi_sheet_column_widths_nip_format_and_all_scopes_http_200(): void
+    {
+        Pegawai::create([
+            'nip' => '197501012000011001', 'nidn_nuptk' => '0001017501', 'nama' => 'Dr. Dosen PNS Export',
+            'jenis_pegawai' => 'Dosen', 'status_asn' => 'PNS', 'status_pegawai' => 'Aktif',
+            'golongan_id' => $this->golIVb->id, 'jabatan_id' => $this->jabLektor->id,
+            'unit_kerja_id' => $this->unitDosen->id, 'tmt_pangkat_terakhir' => '2023-04-01',
+            'tmt_kgb_terakhir' => '2024-04-01',
+        ]);
+        Pegawai::create([
+            'nip' => '198801012024211002', 'nidn_nuptk' => '0001018802', 'nama' => 'Ns. Dosen PPPK Export',
+            'jenis_pegawai' => 'Dosen', 'status_asn' => 'PPPK', 'status_pegawai' => 'Aktif',
+            'golongan_id' => $this->golPppkX->id, 'jabatan_id' => $this->jabDosen->id,
+            'unit_kerja_id' => $this->unitDosen->id, 'tmt_sk_pertama' => '2024-05-01',
+            'tanggal_kontrak_mulai' => '2024-05-01', 'tanggal_kontrak_selesai' => '2029-04-30',
+        ]);
+        Pegawai::create([
+            'nip' => '198005052010011003', 'nama' => 'Tendik PNS Export',
+            'jenis_pegawai' => 'PNS', 'status_asn' => 'PNS', 'status_pegawai' => 'Aktif',
+            'golongan_id' => $this->golIIId->id, 'jabatan_id' => $this->jabAdmin->id,
+            'unit_kerja_id' => $this->unitTendik->id, 'tmt_pangkat_terakhir' => '2022-10-01',
+        ]);
+        Pegawai::create([
+            'nip' => '199205052025211004', 'nama' => 'Tendik PPPK Export',
+            'jenis_pegawai' => 'PPPK', 'status_asn' => 'PPPK', 'status_pegawai' => 'Aktif',
+            'golongan_id' => $this->golPppkIX->id, 'jabatan_id' => $this->jabPranata->id,
+            'unit_kerja_id' => $this->unitTendik->id, 'tmt_sk_pertama' => '2025-10-01',
+        ]);
+        Pegawai::create([
+            'nip' => 'PHLFKP001', 'nama' => 'Staf PHL Export',
+            'jenis_pegawai' => 'PHL', 'status_asn' => 'Non-ASN', 'status_pegawai' => 'Aktif',
+            'unit_kerja_id' => $this->unitTendik->id, 'tanggal_kontrak_mulai' => '2026-01-01',
+            'tanggal_kontrak_selesai' => '2026-12-31',
+        ]);
+        Pegawai::create([
+            'nip' => 'ULPFKP001', 'nama' => 'Staf ULP Export',
+            'jenis_pegawai' => 'ULP', 'status_asn' => 'Non-ASN', 'status_pegawai' => 'Aktif',
+            'unit_kerja_id' => $this->unitTendik->id, 'tanggal_kontrak_mulai' => '2026-01-01',
+            'tanggal_kontrak_selesai' => '2026-12-31',
+        ]);
+
+        // 1. Inspeksi file .xlsx multi-sheet ('all') menggunakan PhpSpreadsheet
+        $allBinary = \Maatwebsite\Excel\Facades\Excel::raw(new DukExport(null, null, 'all'), \Maatwebsite\Excel\Excel::XLSX);
+        $tmpAll = tempnam(sys_get_temp_dir(), 'duk_all_') . '.xlsx';
+        file_put_contents($tmpAll, $allBinary);
+        $spreadsheet = \PhpOffice\PhpSpreadsheet\IOFactory::load($tmpAll);
+
+        $this->assertSame(['DUK Dosen', 'DUK Tendik', 'PHL & Kontrak', 'Rekapitulasi'], $spreadsheet->getSheetNames());
+
+        $dosenSheet = $spreadsheet->getSheetByName('DUK Dosen');
+        $this->assertLessThanOrEqual(10, $dosenSheet->getColumnDimension('A')->getWidth());
+        $nipCell = $dosenSheet->getCell('C8');
+        $this->assertSame(\PhpOffice\PhpSpreadsheet\Cell\DataType::TYPE_STRING, $nipCell->getDataType());
+        $this->assertSame('197501012000011001', (string) $nipCell->getValue());
+        $this->assertStringNotContainsString("'", (string) $nipCell->getValue());
+        $this->assertSame('0001017501', (string) $dosenSheet->getCell('D8')->getValue());
+
+        $phlSheet = $spreadsheet->getSheetByName('PHL & Kontrak');
+        $this->assertLessThanOrEqual(10, $phlSheet->getColumnDimension('A')->getWidth());
+        $kategoriValues = [];
+        for ($r = 8; $r <= 9; $r++) {
+            $kategoriValues[] = (string) $phlSheet->getCell("D{$r}")->getValue();
+        }
+        $this->assertContains('PHL', $kategoriValues);
+        $this->assertContains('ULP', $kategoriValues);
+
+        @unlink($tmpAll);
+
+        // 2. Inspeksi single-sheet 'tendik_pppk' tidak boleh memuat KP / Satyalancana
+        $pppkBinary = \Maatwebsite\Excel\Facades\Excel::raw(new DukExport(null, null, 'tendik_pppk'), \Maatwebsite\Excel\Excel::XLSX);
+        $tmpPppk = tempnam(sys_get_temp_dir(), 'duk_pppk_') . '.xlsx';
+        file_put_contents($tmpPppk, $pppkBinary);
+        $pppkBook = \PhpOffice\PhpSpreadsheet\IOFactory::load($tmpPppk);
+        $this->assertSame(['DUK Tendik PPPK'], $pppkBook->getSheetNames());
+        $headers = implode(' ', array_map('strval', $pppkBook->getActiveSheet()->rangeToArray('A7:N7')[0]));
+        $this->assertStringContainsString('GOLONGAN PPPK', $headers);
+        $this->assertStringContainsString('MASA PERJANJIAN', $headers);
+        $this->assertStringNotContainsString('SATYALANCANA', $headers);
+        $this->assertStringNotContainsString('KP DEPAN', $headers);
+        @unlink($tmpPppk);
+
+        // 3. Semua 8 scope PDF & Excel harus HTTP 200 dengan nama file terpisah
+        $expectedPrefixes = [
+            'all' => 'DUK_Pegawai_Lengkap_',
+            'dosen' => 'DUK_Dosen_',
+            'dosen_pns' => 'DUK_Dosen_PNS_',
+            'dosen_pppk' => 'DUK_Dosen_PPPK_',
+            'tendik' => 'DUK_Tendik_',
+            'tendik_pns' => 'DUK_Tendik_PNS_',
+            'tendik_pppk' => 'DUK_Tendik_PPPK_',
+            'phl' => 'Daftar_PHL_Kontrak_',
+        ];
+
+        foreach ($expectedPrefixes as $scope => $prefix) {
+            $pdfRes = $this->actingAs($this->adminUser)->get(route('reports.duk.pdf', ['scope' => $scope]));
+            $pdfRes->assertOk();
+            $this->assertStringContainsString($prefix, (string) $pdfRes->headers->get('Content-Disposition'));
+
+            $xlsRes = $this->actingAs($this->adminUser)->get(route('reports.duk.excel', ['scope' => $scope]));
+            $xlsRes->assertOk();
+            $this->assertStringContainsString($prefix, (string) $xlsRes->headers->get('Content-Disposition'));
+        }
+    }
 }

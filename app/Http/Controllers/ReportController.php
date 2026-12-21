@@ -23,12 +23,15 @@ class ReportController extends Controller
 
         $search = $request->get('search');
         $unitKerjaId = $request->filled('unit_kerja_id') ? (int) $request->input('unit_kerja_id') : null;
+        $scope = DukExport::normalizeScope($request->input('scope', $request->input('filter', 'all')));
+
         $dukData = app(\App\Services\PegawaiService::class)->getDukData($search, auth()->user(), false, $unitKerjaId);
+        $dukData['scope'] = $scope;
 
         $pdf = Pdf::loadView('exports.pdf.duk', $dukData)
             ->setPaper('a4', 'landscape');
 
-        return $pdf->stream('DUK_Pegawai_' . date('Y-m-d') . '.pdf');
+        return $pdf->stream(DukExport::scopeFilename($scope, 'pdf'));
     }
 
     /**
@@ -42,7 +45,12 @@ class ReportController extends Controller
 
         $search = $request->get('search');
         $unitKerjaId = $request->filled('unit_kerja_id') ? (int) $request->input('unit_kerja_id') : null;
-        return Excel::download(new DukExport($search, $unitKerjaId), 'DUK_Pegawai_' . date('Y-m-d') . '.xlsx');
+        $scope = DukExport::normalizeScope($request->input('scope', $request->input('filter', 'all')));
+
+        return Excel::download(
+            new DukExport($search, $unitKerjaId, $scope),
+            DukExport::scopeFilename($scope, 'xlsx')
+        );
     }
 
     /**

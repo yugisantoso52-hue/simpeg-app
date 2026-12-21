@@ -2,25 +2,34 @@
 
 namespace App\Exports;
 
+use App\Exports\Sheets\DukCategorySheet;
+use App\Exports\Sheets\DukRekapSheet;
 use App\Models\Pegawai;
-use Maatwebsite\Excel\Concerns\FromCollection;
-use Maatwebsite\Excel\Concerns\WithMapping;
-use Maatwebsite\Excel\Concerns\WithHeadings;
-use Maatwebsite\Excel\Concerns\ShouldAutoSize;
-use Maatwebsite\Excel\Concerns\WithStyles;
-use PhpOffice\PhpSpreadsheet\Worksheet\Worksheet;
+use Maatwebsite\Excel\Concerns\WithMultipleSheets;
 
-class DukExport implements FromCollection, WithMapping, WithHeadings, ShouldAutoSize, WithStyles
+class DukExport implements WithMultipleSheets
 {
+    public const ALLOWED_SCOPES = [
+        'all',
+        'dosen',
+        'dosen_pns',
+        'dosen_pppk',
+        'tendik',
+        'tendik_pns',
+        'tendik_pppk',
+        'phl',
+    ];
+
     protected $dosenPnsList;
     protected $dosenPppkList;
     protected $tendikPnsList;
     protected $tendikPppkList;
     protected $phlList;
-    protected $headerRows = [];
+    protected string $scope;
 
-    public function __construct(?string $search = null, ?int $unitKerjaId = null)
+    public function __construct(?string $search = null, ?int $unitKerjaId = null, string $scope = 'all')
     {
+        $this->scope = self::normalizeScope($scope);
         $dukData = app(\App\Services\PegawaiService::class)->getDukData($search, null, false, $unitKerjaId);
 
         $this->dosenPnsList   = $dukData['dosenPnsList'];
@@ -30,99 +39,207 @@ class DukExport implements FromCollection, WithMapping, WithHeadings, ShouldAuto
         $this->phlList        = $dukData['phlList'];
     }
 
+    public static function normalizeScope(?string $scope): string
+    {
+        $normalized = strtolower(trim((string) $scope));
+        if ($normalized === '' || !in_array($normalized, self::ALLOWED_SCOPES, true)) {
+            return 'all';
+        }
+        return $normalized;
+    }
+
+    public static function scopeLabel(string $scope): string
+    {
+        return match (self::normalizeScope($scope)) {
+            'dosen'       => 'Dosen (PNS & PPPK)',
+            'dosen_pns'   => 'Dosen PNS',
+            'dosen_pppk'  => 'Dosen PPPK',
+            'tendik'      => 'Tendik (PNS & PPPK)',
+            'tendik_pns'  => 'Tendik PNS',
+            'tendik_pppk' => 'Tendik PPPK',
+            'phl'         => 'PHL & Tenaga Kontrak (ULP)',
+            default       => 'Seluruh Kategori Pegawai',
+        };
+    }
+
+    public static function scopeFilename(string $scope, string $ext): string
+    {
+        $date = date('Y-m-d');
+        $prefix = match (self::normalizeScope($scope)) {
+            'dosen'       => 'DUK_Dosen_',
+            'dosen_pns'   => 'DUK_Dosen_PNS_',
+            'dosen_pppk'  => 'DUK_Dosen_PPPK_',
+            'tendik'      => 'DUK_Tendik_',
+            'tendik_pns'  => 'DUK_Tendik_PNS_',
+            'tendik_pppk' => 'DUK_Tendik_PPPK_',
+            'phl'         => 'Daftar_PHL_Kontrak_',
+            default       => 'DUK_Pegawai_Lengkap_',
+        };
+
+        return $prefix . $date . '.' . ltrim($ext, '.');
+    }
+
+    public function sheets(): array
+    {
+        $dosenPnsSec = [
+            'title' => 'I. DAFTAR URUT KEPANGKATAN (DUK) DOSEN PNS',
+            'badge' => 'Tenaga Pendidik PNS',
+            'color' => '1E3A8A',
+            'bg'    => 'EFF6FF',
+            'type'  => 'dosen_pns',
+            'rows'  => $this->dosenPnsList,
+        ];
+        $dosenPppkSec = [
+            'title' => 'II. DAFTAR URUT KEPANGKATAN (DUK) DOSEN PPPK',
+            'badge' => 'Tenaga Pendidik PPPK',
+            'color' => '3730A3',
+            'bg'    => 'EEF2FF',
+            'type'  => 'dosen_pppk',
+            'rows'  => $this->dosenPppkList,
+        ];
+        $tendikPnsSec = [
+            'title' => 'III. DAFTAR URUT KEPANGKATAN (DUK) TENDIK PNS',
+            'badge' => 'Tenaga Kependidikan PNS',
+            'color' => '065F46',
+            'bg'    => 'ECFDF5',
+            'type'  => 'tendik_pns',
+            'rows'  => $this->tendikPnsList,
+        ];
+        $tendikPppkSec = [
+            'title' => 'IV. DAFTAR URUT KEPANGKATAN (DUK) TENDIK PPPK',
+            'badge' => 'Tenaga Kependidikan PPPK',
+            'color' => '115E59',
+            'bg'    => 'F0FDFA',
+            'type'  => 'tendik_pppk',
+            'rows'  => $this->tendikPppkList,
+        ];
+        $phlSec = [
+            'title' => 'V. DAFTAR PEGAWAI HARIAN LEPAS (PHL) & TENAGA KONTRAK (ULP)',
+            'badge' => 'Non-ASN & Kontrak Kerja',
+            'color' => '92400E',
+            'bg'    => 'FFFBEB',
+            'type'  => 'phl',
+            'rows'  => $this->phlList,
+        ];
+
+        return match ($this->scope) {
+            'dosen' => [
+                new DukCategorySheet('DUK Dosen', 'DAFTAR URUT KEPANGKATAN (DUK) DOSEN (PNS & PPPK)', 'dosen', [$dosenPnsSec, $dosenPppkSec]),
+            ],
+            'dosen_pns' => [
+                new DukCategorySheet('DUK Dosen PNS', 'DAFTAR URUT KEPANGKATAN (DUK) DOSEN PNS', 'dosen', [$dosenPnsSec]),
+            ],
+            'dosen_pppk' => [
+                new DukCategorySheet('DUK Dosen PPPK', 'DAFTAR URUT KEPANGKATAN (DUK) DOSEN PPPK', 'dosen', [$dosenPppkSec]),
+            ],
+            'tendik' => [
+                new DukCategorySheet('DUK Tendik', 'DAFTAR URUT KEPANGKATAN (DUK) TENAGA KEPENDIDIKAN (TENDIK)', 'tendik', [$tendikPnsSec, $tendikPppkSec]),
+            ],
+            'tendik_pns' => [
+                new DukCategorySheet('DUK Tendik PNS', 'DAFTAR URUT KEPANGKATAN (DUK) TENDIK PNS', 'tendik', [$tendikPnsSec]),
+            ],
+            'tendik_pppk' => [
+                new DukCategorySheet('DUK Tendik PPPK', 'DAFTAR URUT KEPANGKATAN (DUK) TENDIK PPPK', 'tendik', [$tendikPppkSec]),
+            ],
+            'phl' => [
+                new DukCategorySheet('PHL & Kontrak', 'DAFTAR PEGAWAI HARIAN LEPAS (PHL) & TENAGA KONTRAK (ULP)', 'phl', [$phlSec]),
+            ],
+            default => [
+                new DukCategorySheet('DUK Dosen', 'DAFTAR URUT KEPANGKATAN (DUK) DOSEN (PNS & PPPK)', 'dosen', [$dosenPnsSec, $dosenPppkSec]),
+                new DukCategorySheet('DUK Tendik', 'DAFTAR URUT KEPANGKATAN (DUK) TENAGA KEPENDIDIKAN (TENDIK)', 'tendik', [$tendikPnsSec, $tendikPppkSec]),
+                new DukCategorySheet('PHL & Kontrak', 'DAFTAR PEGAWAI HARIAN LEPAS (PHL) & TENAGA KONTRAK (ULP)', 'phl', [$phlSec]),
+                new DukRekapSheet($this->rekapCounts()),
+            ],
+        };
+    }
+
+    /**
+     * @return array<string, int>
+     */
+    protected function rekapCounts(): array
+    {
+        $ulpCount = collect($this->phlList)->filter(fn ($p) => $p->profil_kategori === 'ulp')->count();
+        $phlOnlyCount = count($this->phlList) - $ulpCount;
+
+        return [
+            'dosen_pns'   => count($this->dosenPnsList),
+            'dosen_pppk'  => count($this->dosenPppkList),
+            'tendik_pns'  => count($this->tendikPnsList),
+            'tendik_pppk' => count($this->tendikPppkList),
+            'phl'         => $phlOnlyCount,
+            'ulp'         => $ulpCount,
+        ];
+    }
+
+    /**
+     * Dipertahankan untuk kompatibilitas pengujian lama yang memeriksa collection() secara langsung.
+     */
     public function collection()
     {
         $rows = collect();
-        $currentRow = 2; // Data starts at row 2 (after heading)
 
-        // ==========================================
-        // 1. BAGIAN I: DOSEN PNS
-        // ==========================================
-        $this->headerRows[] = $currentRow;
-        $rows->push(['I. DAFTAR URUT KEPANGKATAN DOSEN PNS (' . count($this->dosenPnsList) . ' ORANG)', '', '', '', '', '', '', '', '', '', '', '', '', '', '', '', '']);
-        $currentRow++;
+        $includeDosenPns   = in_array($this->scope, ['all', 'dosen', 'dosen_pns'], true);
+        $includeDosenPppk  = in_array($this->scope, ['all', 'dosen', 'dosen_pppk'], true);
+        $includeTendikPns  = in_array($this->scope, ['all', 'tendik', 'tendik_pns'], true);
+        $includeTendikPppk = in_array($this->scope, ['all', 'tendik', 'tendik_pppk'], true);
+        $includePhl        = in_array($this->scope, ['all', 'phl'], true);
 
-        $no = 1;
-        foreach ($this->dosenPnsList as $row) {
-            $rows->push($this->formatRow($no++, $row, 'Dosen PNS'));
-            $currentRow++;
+        if ($includeDosenPns) {
+            $rows->push(['I. DAFTAR URUT KEPANGKATAN DOSEN PNS (' . count($this->dosenPnsList) . ' ORANG)', '', '', '', '', '', '', '', '', '', '', '', '', '', '', '', '']);
+            $no = 1;
+            foreach ($this->dosenPnsList as $row) {
+                $rows->push($this->formatRow($no++, $row, 'Dosen PNS'));
+            }
+            $rows->push(array_fill(0, 17, ''));
         }
-        $rows->push(array_fill(0, 17, ''));
-        $currentRow++;
 
-        // ==========================================
-        // 2. BAGIAN II: DOSEN PPPK
-        // ==========================================
-        $this->headerRows[] = $currentRow;
-        $rows->push(['II. DAFTAR URUT KEPANGKATAN DOSEN PPPK (' . count($this->dosenPppkList) . ' ORANG)', '', '', '', '', '', '', '', '', '', '', '', '', '', '', '', '']);
-        $currentRow++;
-
-        $no = 1;
-        foreach ($this->dosenPppkList as $row) {
-            $rows->push($this->formatRow($no++, $row, 'Dosen PPPK'));
-            $currentRow++;
+        if ($includeDosenPppk) {
+            $rows->push(['II. DAFTAR URUT KEPANGKATAN DOSEN PPPK (' . count($this->dosenPppkList) . ' ORANG)', '', '', '', '', '', '', '', '', '', '', '', '', '', '', '', '']);
+            $no = 1;
+            foreach ($this->dosenPppkList as $row) {
+                $rows->push($this->formatRow($no++, $row, 'Dosen PPPK'));
+            }
+            $rows->push(array_fill(0, 17, ''));
         }
-        $rows->push(array_fill(0, 17, ''));
-        $currentRow++;
 
-        // ==========================================
-        // 3. BAGIAN III: TENAGA KEPENDIDIKAN (TENDIK) PNS
-        // ==========================================
-        $this->headerRows[] = $currentRow;
-        $rows->push(['III. DAFTAR URUT KEPANGKATAN TENAGA KEPENDIDIKAN / TENDIK PNS (' . count($this->tendikPnsList) . ' ORANG)', '', '', '', '', '', '', '', '', '', '', '', '', '', '', '', '']);
-        $currentRow++;
-
-        $no = 1;
-        foreach ($this->tendikPnsList as $row) {
-            $rows->push($this->formatRow($no++, $row, 'Tendik PNS'));
-            $currentRow++;
+        if ($includeTendikPns) {
+            $rows->push(['III. DAFTAR URUT KEPANGKATAN TENAGA KEPENDIDIKAN / TENDIK PNS (' . count($this->tendikPnsList) . ' ORANG)', '', '', '', '', '', '', '', '', '', '', '', '', '', '', '', '']);
+            $no = 1;
+            foreach ($this->tendikPnsList as $row) {
+                $rows->push($this->formatRow($no++, $row, 'Tendik PNS'));
+            }
+            $rows->push(array_fill(0, 17, ''));
         }
-        $rows->push(array_fill(0, 17, ''));
-        $currentRow++;
 
-        // ==========================================
-        // 4. BAGIAN IV: TENAGA KEPENDIDIKAN (TENDIK) PPPK
-        // ==========================================
-        $this->headerRows[] = $currentRow;
-        $rows->push(['IV. DAFTAR URUT KEPANGKATAN TENAGA KEPENDIDIKAN / TENDIK PPPK (' . count($this->tendikPppkList) . ' ORANG)', '', '', '', '', '', '', '', '', '', '', '', '', '', '', '', '']);
-        $currentRow++;
-
-        $no = 1;
-        foreach ($this->tendikPppkList as $row) {
-            $rows->push($this->formatRow($no++, $row, 'Tendik PPPK'));
-            $currentRow++;
+        if ($includeTendikPppk) {
+            $rows->push(['IV. DAFTAR URUT KEPANGKATAN TENAGA KEPENDIDIKAN / TENDIK PPPK (' . count($this->tendikPppkList) . ' ORANG)', '', '', '', '', '', '', '', '', '', '', '', '', '', '', '', '']);
+            $no = 1;
+            foreach ($this->tendikPppkList as $row) {
+                $rows->push($this->formatRow($no++, $row, 'Tendik PPPK'));
+            }
+            $rows->push(array_fill(0, 17, ''));
         }
-        $rows->push(array_fill(0, 17, ''));
-        $currentRow++;
 
-        // ==========================================
-        // 5. BAGIAN V: PEGAWAI HARIAN LEPAS (PHL)
-        // ==========================================
-        $this->headerRows[] = $currentRow;
-        $rows->push(['V. DAFTAR URUT PEGAWAI HARIAN LEPAS (PHL) & TENAGA KONTRAK (' . count($this->phlList) . ' ORANG)', '', '', '', '', '', '', '', '', '', '', '', '', '', '', '', '']);
-        $currentRow++;
-
-        $no = 1;
-        foreach ($this->phlList as $row) {
-            $rows->push($this->formatRow($no++, $row, 'PHL'));
-            $currentRow++;
+        if ($includePhl) {
+            $rows->push(['V. DAFTAR URUT PEGAWAI HARIAN LEPAS (PHL) & TENAGA KONTRAK (' . count($this->phlList) . ' ORANG)', '', '', '', '', '', '', '', '', '', '', '', '', '', '', '', '']);
+            $no = 1;
+            foreach ($this->phlList as $row) {
+                $kategoriNonAsn = $row->profil_kategori === 'ulp' ? 'ULP' : 'PHL';
+                $rows->push($this->formatRow($no++, $row, $kategoriNonAsn));
+            }
+            $rows->push(array_fill(0, 17, ''));
         }
-        $rows->push(array_fill(0, 17, ''));
-        $currentRow++;
 
-        // ==========================================
-        // 6. REKAPITULASI TOTAL DUK PEGAWAI
-        // ==========================================
-        $this->headerRows[] = $currentRow;
+        $counts = $this->rekapCounts();
         $rows->push(['REKAPITULASI TOTAL DUK PEGAWAI', '', '', '', '', '', '', '', '', '', '', '', '', '', '', '', '']);
-        $rows->push(['', '1. Dosen PNS (Tenaga Pendidik PNS)', count($this->dosenPnsList) . ' Orang', '', '', '', '', '', '', '', '', '', '', '', '', '']);
-        $rows->push(['', '2. Dosen PPPK (Tenaga Pendidik PPPK)', count($this->dosenPppkList) . ' Orang', '', '', '', '', '', '', '', '', '', '', '', '', '']);
-        $rows->push(['', '3. Tendik PNS (Tenaga Kependidikan PNS)', count($this->tendikPnsList) . ' Orang', '', '', '', '', '', '', '', '', '', '', '', '', '']);
-        $rows->push(['', '4. Tendik PPPK (Tenaga Kependidikan PPPK)', count($this->tendikPppkList) . ' Orang', '', '', '', '', '', '', '', '', '', '', '', '', '']);
-        $rows->push(['', '5. PHL & Tenaga Kontrak', count($this->phlList) . ' Orang', '', '', '', '', '', '', '', '', '', '', '', '', '']);
-        
-        $totalKeseluruhan = count($this->dosenPnsList) + count($this->dosenPppkList) + count($this->tendikPnsList) + count($this->tendikPppkList) + count($this->phlList);
-        $rows->push(['', 'TOTAL KESELURUHAN PEGAWAI', $totalKeseluruhan . ' Orang', '', '', '', '', '', '', '', '', '', '', '', '', '']);
+        $rows->push(['', '1. Dosen PNS (Tenaga Pendidik PNS)', $counts['dosen_pns'] . ' Orang', '', '', '', '', '', '', '', '', '', '', '', '', '', '']);
+        $rows->push(['', '2. Dosen PPPK (Tenaga Pendidik PPPK)', $counts['dosen_pppk'] . ' Orang', '', '', '', '', '', '', '', '', '', '', '', '', '', '']);
+        $rows->push(['', '3. Tendik PNS (Tenaga Kependidikan PNS)', $counts['tendik_pns'] . ' Orang', '', '', '', '', '', '', '', '', '', '', '', '', '', '']);
+        $rows->push(['', '4. Tendik PPPK (Tenaga Kependidikan PPPK)', $counts['tendik_pppk'] . ' Orang', '', '', '', '', '', '', '', '', '', '', '', '', '', '']);
+        $rows->push(['', '5. PHL & Tenaga Kontrak (ULP)', ($counts['phl'] + $counts['ulp']) . ' Orang', '', '', '', '', '', '', '', '', '', '', '', '', '', '']);
+
+        $totalKeseluruhan = array_sum($counts);
+        $rows->push(['', 'TOTAL KESELURUHAN PEGAWAI', $totalKeseluruhan . ' Orang', '', '', '', '', '', '', '', '', '', '', '', '', '', '']);
 
         return $rows;
     }
@@ -144,11 +261,11 @@ class DukExport implements FromCollection, WithMapping, WithHeadings, ShouldAuto
         return [
             'no'                   => $row->official_duk_rank ?? $no,
             'nama'                 => $row->nama_lengkap ?? $row->nama,
-            'nip'                  => "'" . $row->nip . ($row->nidn_nuptk ? ' (NIDN: ' . $row->nidn_nuptk . ')' : ''),
+            'nip'                  => (string) ($row->nip ?? '-') . ($row->nidn_nuptk ? ' (NIDN: ' . $row->nidn_nuptk . ')' : ''),
             'gol_pangkat'          => $golPangkat,
-            'jabatan'              => $row->jabatan?->nama_jabatan ?? '-',
-            'unit_kerja'           => $row->unitKerja?->nama_unit ?? '-',
-            'pendidikan'           => $row->pendidikan_tampil,
+            'jabatan'              => $row->jabatan_tampil,
+            'unit_kerja'           => $row->unit_kerja_tampil,
+            'pendidikan'           => $row->pendidikan_duk_tampil,
             'kategori'             => $kategori,
             'tgl_masuk'            => $tglMasuk,
             'tmt_sk_pertama'       => $tmtSkPertama,
@@ -160,49 +277,5 @@ class DukExport implements FromCollection, WithMapping, WithHeadings, ShouldAuto
             'satyalancana'         => $row->satyalancana_tampil,
             'status'               => $row->status_pegawai ?? 'Aktif',
         ];
-    }
-
-    public function headings(): array
-    {
-        return [
-            'NO',
-            'NAMA PEGAWAI',
-            'NIP / NIDN',
-            'GOLONGAN / PANGKAT',
-            'JABATAN',
-            'UNIT KERJA',
-            'PENDIDIKAN TERAKHIR',
-            'KATEGORI PEGAWAI',
-            'TANGGAL MASUK',
-            'TMT SK PERTAMA',
-            'TMT PANGKAT TERAKHIR',
-            'TMT PANGKAT KEDEPAN',
-            'TMT KGB TERAKHIR',
-            'TMT KGB KEDEPAN',
-            'MASA KERJA',
-            'SATYALANCANA',
-            'STATUS PEGAWAI'
-        ];
-    }
-
-    public function map($row): array
-    {
-        return array_values($row);
-    }
-
-    public function styles(Worksheet $sheet)
-    {
-        $styles = [
-            1 => ['font' => ['bold' => true, 'color' => ['rgb' => 'FFFFFF']], 'fill' => ['fillType' => 'solid', 'startColor' => ['rgb' => '1E3A8A']]],
-        ];
-
-        foreach ($this->headerRows as $rowIndex) {
-            $styles[$rowIndex] = [
-                'font' => ['bold' => true, 'size' => 11],
-                'fill' => ['fillType' => 'solid', 'startColor' => ['rgb' => 'E2E8F0']],
-            ];
-        }
-
-        return $styles;
     }
 }

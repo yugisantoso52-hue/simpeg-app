@@ -7,49 +7,77 @@
         @page {
             margin: 8mm 6mm;
         }
-        body { font-family: sans-serif; font-size: 7.5px; color: #222; }
-        .header { text-align: center; margin-bottom: 12px; }
-        .header h2 { margin: 0; font-size: 12px; text-transform: uppercase; font-weight: bold; }
-        .header h3 { margin: 2px 0 0; font-size: 9px; font-weight: normal; color: #444; }
-        
+        body { font-family: sans-serif; font-size: 7px; color: #1e293b; }
+        .header { text-align: center; margin-bottom: 10px; }
+        .header h2 { margin: 0; font-size: 11px; text-transform: uppercase; font-weight: bold; color: #0f172a; }
+        .header h3 { margin: 2px 0 0; font-size: 8.5px; font-weight: normal; color: #334155; }
+
         .section-header {
-            margin-top: 14px;
-            margin-bottom: 4px;
+            margin-top: 10px;
+            margin-bottom: 3px;
             padding: 4px 6px;
-            font-size: 8.5px;
+            font-size: 8px;
             font-weight: bold;
             text-transform: uppercase;
             border-left: 3px solid #1e3a8a;
-            background-color: #f1f5f9;
+            background-color: #eff6ff;
+            color: #1e3a8a;
         }
-        
-        table { width: 100%; border-collapse: collapse; margin-top: 2px; margin-bottom: 8px; }
-        th, td { border: 1px solid #64748b; padding: 3px 2px; vertical-align: middle; word-wrap: break-word; }
-        th { background-color: #e2e8f0; text-align: center; font-weight: bold; font-size: 7px; color: #1e293b; }
+
+        table { width: 100%; border-collapse: collapse; margin-top: 2px; margin-bottom: 8px; table-layout: fixed; }
+        th, td { border: 0.75px solid #94a3b8; padding: 3px 2px; vertical-align: middle; word-wrap: break-word; overflow-wrap: break-word; }
+        th { background-color: #1e3a8a; text-align: center; font-weight: bold; font-size: 6.3px; color: #ffffff; }
+        tbody tr:nth-child(even) td { background-color: #f8fafc; }
         .text-center { text-align: center; }
-        .text-right { text-align: right; }
+        .text-left { text-align: left; }
         .text-bold { font-weight: bold; }
-        
-        .rekap-container { margin-top: 12px; width: 35%; }
-        .rekap-title { font-weight: bold; margin-bottom: 3px; font-size: 8px; text-transform: uppercase; }
+        .muted { color: #475569; font-size: 6px; }
+        .badge-ulp { color: #1d4ed8; font-weight: bold; }
+        .badge-phl { color: #b45309; font-weight: bold; }
+
+        .rekap-container { margin-top: 12px; width: 48%; }
+        .rekap-title { font-weight: bold; margin-bottom: 3px; font-size: 8px; text-transform: uppercase; color: #0f172a; }
         .page-break { page-break-before: always; }
     </style>
 </head>
-    <!-- KOP INSTANSI RESMI UNRI -->
+<body>
     @php
+        $scope = \App\Exports\DukExport::normalizeScope($scope ?? 'all');
+
         if (!isset($dosenPnsList)) {
             $list = isset($pegawais) ? collect($pegawais) : collect();
-            $dosenPnsList = $list->filter(fn($p) => ($p->kategori_kepegawaian ?? '') === 'Dosen' || str_contains($p->jenis_pegawai ?? '', 'Dosen'));
-            $dosenPppkList = collect();
-            $tendikPnsList = $list->filter(fn($p) => ($p->kategori_kepegawaian ?? '') === 'Tendik' || str_contains($p->jenis_pegawai ?? '', 'Tendik'));
-            $tendikPppkList = collect();
-            $phlList = $list->filter(fn($p) => ($p->kategori_kepegawaian ?? '') === 'PHL' || str_contains($p->jenis_pegawai ?? '', 'PHL'));
+            $dosenPnsList = $list->filter(fn($p) => !$p->isNonAsn() && $p->isDosen() && $p->isPns())->values();
+            $dosenPppkList = $list->filter(fn($p) => !$p->isNonAsn() && $p->isDosen() && $p->isPppk())->values();
+            $tendikPnsList = $list->filter(fn($p) => !$p->isNonAsn() && !$p->isDosen() && $p->isPns())->values();
+            $tendikPppkList = $list->filter(fn($p) => !$p->isNonAsn() && !$p->isDosen() && $p->isPppk())->values();
+            $phlList = $list->filter(fn($p) => $p->isNonAsn())->values();
         }
-        $dosenPnsList = $dosenPnsList ?? collect();
-        $dosenPppkList = $dosenPppkList ?? collect();
-        $tendikPnsList = $tendikPnsList ?? collect();
-        $tendikPppkList = $tendikPppkList ?? collect();
-        $phlList = $phlList ?? collect();
+        $dosenPnsList   = collect($dosenPnsList ?? []);
+        $dosenPppkList  = collect($dosenPppkList ?? []);
+        $tendikPnsList  = collect($tendikPnsList ?? []);
+        $tendikPppkList = collect($tendikPppkList ?? []);
+        $phlList        = collect($phlList ?? []);
+
+        $showDosenPns   = in_array($scope, ['all', 'dosen', 'dosen_pns'], true);
+        $showDosenPppk  = in_array($scope, ['all', 'dosen', 'dosen_pppk'], true);
+        $showTendikPns  = in_array($scope, ['all', 'tendik', 'tendik_pns'], true);
+        $showTendikPppk = in_array($scope, ['all', 'tendik', 'tendik_pppk'], true);
+        $showPhl        = in_array($scope, ['all', 'phl'], true);
+
+        $showDosenGroup  = $showDosenPns || $showDosenPppk;
+        $showTendikGroup = $showTendikPns || $showTendikPppk;
+
+        $docTitle = match ($scope) {
+            'dosen'       => 'DAFTAR URUT KEPANGKATAN (DUK) DOSEN (PNS & PPPK)',
+            'dosen_pns'   => 'DAFTAR URUT KEPANGKATAN (DUK) DOSEN PNS',
+            'dosen_pppk'  => 'DAFTAR URUT KEPANGKATAN (DUK) DOSEN PPPK',
+            'tendik'      => 'DAFTAR URUT KEPANGKATAN (DUK) TENAGA KEPENDIDIKAN (TENDIK)',
+            'tendik_pns'  => 'DAFTAR URUT KEPANGKATAN (DUK) TENDIK PNS',
+            'tendik_pppk' => 'DAFTAR URUT KEPANGKATAN (DUK) TENDIK PPPK',
+            'phl'         => 'DAFTAR PEGAWAI HARIAN LEPAS (PHL) & TENAGA KONTRAK (ULP)',
+            default       => 'DAFTAR URUT KEPANGKATAN (DUK) PEGAWAI',
+        };
+
         $candidatePaths = [
             public_path('images/logo-unri-bw.png'),
             public_path('images/logo-unri-bw.jpg'),
@@ -64,390 +92,416 @@
                 break;
             }
         }
+        $logoDataUri = null;
+        if ($foundLogo) {
+            $mimeType = str_ends_with(strtolower($foundLogo), '.jpg') || str_ends_with(strtolower($foundLogo), '.jpeg') ? 'image/jpeg' : 'image/png';
+            $logoDataUri = 'data:' . $mimeType . ';base64,' . base64_encode(file_get_contents($foundLogo));
+        }
+
+        $resolveTmtAngkat = function ($row) {
+            $d = $row->tmt_sk_pertama ?? $row->tanggal_masuk ?? $row->tanggal_kontrak_mulai;
+            if ($d) {
+                return $d->format('d/m/Y');
+            }
+            $ext = \App\Support\DukOrdering::extractTmtFromNip($row->nip, true);
+            return $ext ? date('d/m/Y', strtotime($ext)) : '-';
+        };
+
+        $formatKontrak = function ($row, bool $fallbackMasuk = false) {
+            $mulai = $row->tanggal_kontrak_mulai
+                ? $row->tanggal_kontrak_mulai->format('d/m/Y')
+                : (($fallbackMasuk && $row->tanggal_masuk) ? $row->tanggal_masuk->format('d/m/Y') : null);
+            $selesai = $row->tanggal_kontrak_selesai ? $row->tanggal_kontrak_selesai->format('d/m/Y') : null;
+            if ($mulai && $selesai) return "{$mulai} s/d {$selesai}";
+            if ($mulai) return "{$mulai} s/d Aktif";
+            if ($selesai) return "s/d {$selesai}";
+            return '-';
+        };
+
+        $renderKop = function () use ($logoDataUri, $docTitle) {
+            return '
+            <table style="width: 100%; border-collapse: collapse; border-bottom: 2px solid #000; margin-bottom: 8px; table-layout: auto;">
+                <tr>
+                    <td style="width: 22mm; vertical-align: middle; border: none; background: transparent;">'
+                        . ($logoDataUri ? '<img src="' . $logoDataUri . '" style="width: 20mm; height: 20mm; display: block;" alt="Logo UNRI">' : '') .
+                    '</td>
+                    <td style="text-align: center; vertical-align: middle; padding-left: 4px; padding-right: 22mm; font-family: \'Times New Roman\', Times, serif; border: none; background: transparent;">
+                        <div style="font-size: 11.5pt; text-transform: uppercase; line-height: 1.15;">KEMENTERIAN PENDIDIKAN TINGGI, SAINS, DAN TEKNOLOGI</div>
+                        <div style="font-size: 10.5pt; font-weight: bold; text-transform: uppercase; line-height: 1.15; margin-top: 1px;">UNIVERSITAS RIAU — FAKULTAS KEPERAWATAN</div>
+                        <div style="font-size: 7.5pt; line-height: 1.2; margin-top: 2px;">
+                            Kampus Bina Widya Gedung Health Studies Complex KM. 12,5 Simpang Baru 28293 &nbsp;|&nbsp; Laman : www.keperawatan.unri.ac.id &nbsp;|&nbsp; Email : keperawatan@unri.ac.id
+                        </div>
+                    </td>
+                </tr>
+            </table>
+            <div class="header">
+                <h2>' . e($docTitle) . '</h2>
+                <h3>FAKULTAS KEPERAWATAN UNIVERSITAS RIAU &nbsp;|&nbsp; Dicetak: ' . date('d/m/Y') . '</h3>
+                <div style="font-size: 6.2px; color: #475569; margin-top: 2px;">' . e(\App\Support\DukOrdering::legalBasisSummary()) . '</div>
+            </div>';
+        };
+
+        $renderedGroups = 0;
     @endphp
-    <table style="width: 100%; border-collapse: collapse; border-bottom: 2px solid #000; margin-bottom: 10px; padding-bottom: 3px;">
-        <tr>
-            <td style="width: 24mm; vertical-align: middle; border: none;">
-                @if($foundLogo)
-                    @php
-                        $mimeType = str_ends_with(strtolower($foundLogo), '.jpg') || str_ends_with(strtolower($foundLogo), '.jpeg') ? 'image/jpeg' : 'image/png';
-                    @endphp
-                    <img src="data:{{ $mimeType }};base64,{{ base64_encode(file_get_contents($foundLogo)) }}" style="width: 22mm; height: 22mm; display: block;" alt="Logo UNRI">
-                @endif
-            </td>
-            <td style="text-align: center; vertical-align: middle; padding-left: 5px; padding-right: 24mm; font-family: 'Times New Roman', Times, serif; border: none;">
-                <div style="font-size: 12pt; text-transform: uppercase; line-height: 1.15;">KEMENTERIAN PENDIDIKAN TINGGI, SAINS, DAN TEKNOLOGI</div>
-                <div style="font-size: 11pt; font-weight: bold; text-transform: uppercase; line-height: 1.15; margin-top: 1px;">UNIVERSITAS RIAU — FAKULTAS KEPERAWATAN</div>
-                <div style="font-size: 8pt; line-height: 1.2; margin-top: 2px;">
-                    Kampus Bina Widya Gedung Health Studies Complex KM. 12,5 Simpang Baru 28293 &nbsp;|&nbsp; Laman : www.keperawatan.unri.ac.id &nbsp;|&nbsp; Email : keperawatan@unri.ac.id
-                </div>
-            </td>
-        </tr>
-    </table>
-
-    <div class="header">
-        <h2 style="font-size: 11px;">DAFTAR URUT KEPANGKATAN (DUK) PEGAWAI</h2>
-        <h3 style="font-size: 8.5px;">FAKULTAS KEPERAWATAN UNIVERSITAS RIAU</h3>
-        <div style="font-size: 6.5px; color: #475569; margin-top: 2px;">{{ \App\Support\DukOrdering::legalBasisSummary() }}</div>
-    </div>
 
     {{-- ========================================================================= --}}
-    {{-- I. DAFTAR URUT KEPANGKATAN DOSEN PNS                                      --}}
+    {{-- KELOMPOK DOSEN (PNS & PPPK)                                               --}}
     {{-- ========================================================================= --}}
-    <div class="section-header">
-        I. DAFTAR URUT KEPANGKATAN (DUK) DOSEN PNS ({{ count($dosenPnsList) }} ORANG)
-    </div>
-    <table>
-        <thead>
-            <tr>
-                <th width="2%">NO</th>
-                <th width="14%">NAMA / NIP / NIDN</th>
-                <th width="9%">GOL / PANGKAT</th>
-                <th width="12%">JABATAN</th>
-                <th width="10%">UNIT KERJA</th>
-                <th width="7%">PENDIDIKAN</th>
-                <th width="6%">TGL MASUK</th>
-                <th width="10%">TMT PANGKAT<br>(Lama / Depan)</th>
-                <th width="10%">TMT KGB<br>(Lama / Depan)</th>
-                <th width="7%">MASA KERJA</th>
-                <th width="7%">SATYALANCANA</th>
-                <th width="6%">STATUS</th>
-            </tr>
-        </thead>
-        <tbody>
-            @forelse($dosenPnsList as $row)
-                @php
-                    $tglMasuk = $row->tanggal_masuk ? $row->tanggal_masuk->format('d/m/Y') : '-';
-                    $tmtPangkatLama  = $row->tmt_pangkat_terakhir ? $row->tmt_pangkat_terakhir->format('d/m/Y') : '-';
-                    $tmtPangkatDepan = $row->kp_berikutnya_kalkulasi ? $row->kp_berikutnya_kalkulasi->format('d/m/Y') : '-';
-                    $tmtKgbLama      = $row->tmt_kgb_terakhir ? $row->tmt_kgb_terakhir->format('d/m/Y') : '-';
-                    $tmtKgbDepan     = $row->kgb_berikutnya_kalkulasi ? $row->kgb_berikutnya_kalkulasi->format('d/m/Y') : '-';
-                @endphp
-                <tr>
-                    <td class="text-center">{{ $row->official_duk_rank ?? $loop->iteration }}</td>
-                    <td>
-                        <strong>{{ $row->nama_lengkap ?? $row->nama }}</strong><br>
-                        NIP. {{ $row->nip ?? '-' }}
-                        @if($row->nidn_nuptk)
-                            <br><small style="color: #0369a1;">NIDN: {{ $row->nidn_nuptk }}</small>
-                        @endif
-                    </td>
-                    <td class="text-center">
-                        <strong>{{ $row->golongan?->nama_golongan ?? '-' }}</strong><br>
-                        <small>{{ $row->golongan?->nama_pangkat ?? '' }}</small>
-                    </td>
-                    <td>{{ $row->jabatan?->nama_jabatan ?? '-' }}</td>
-                    <td>{{ $row->unitKerja?->nama_unit ?? '-' }}</td>
-                    <td class="text-center">{{ $row->pendidikan_tampil }}</td>
-                    <td class="text-center">{{ $tglMasuk }}</td>
-                    <td class="text-center">
-                        {{ $tmtPangkatLama }}<br>
-                        <strong>{{ $tmtPangkatDepan }}</strong>
-                    </td>
-                    <td class="text-center">
-                        {{ $tmtKgbLama }}<br>
-                        <strong>{{ $tmtKgbDepan }}</strong>
-                    </td>
-                    <td class="text-center">{{ $row->masa_kerja_formatted }}</td>
-                    <td class="text-center">{{ $row->satyalancana_tampil }}</td>
-                    <td class="text-center">{{ $row->status_pegawai ?? 'Aktif' }}</td>
-                </tr>
-            @empty
-                <tr>
-                    <td colspan="12" class="text-center">Tidak ada data Dosen PNS.</td>
-                </tr>
-            @endforelse
-        </tbody>
-    </table>
+    @if($showDosenGroup)
+        {!! $renderKop() !!}
+        @php $renderedGroups++; @endphp
+
+        @if($showDosenPns)
+            <div class="section-header">
+                I. DAFTAR URUT KEPANGKATAN (DUK) DOSEN PNS ({{ count($dosenPnsList) }} ORANG)
+            </div>
+            <table>
+                <thead>
+                    <tr>
+                        <th width="3%">NO</th>
+                        <th width="16%">NAMA / NIP / NIDN</th>
+                        <th width="8%">GOL / PANGKAT</th>
+                        <th width="12%">UNIT KERJA &amp; JABATAN</th>
+                        <th width="10%">LATIHAN JABATAN / DIKLAT</th>
+                        <th width="7%">PENDIDIKAN (THN)</th>
+                        <th width="8%">TGL LAHIR / USIA</th>
+                        <th width="9%">TMT PANGKAT<br>(Lama / KP Depan)</th>
+                        <th width="9%">TMT KGB<br>(Lama / Depan)</th>
+                        <th width="7%">MASA KERJA</th>
+                        <th width="11%">SATYALANCANA / STATUS</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    @forelse($dosenPnsList as $row)
+                        <tr>
+                            <td class="text-center">{{ $row->official_duk_rank ?? $loop->iteration }}</td>
+                            <td>
+                                <strong>{{ $row->nama_lengkap ?? $row->nama }}</strong><br>
+                                <span class="muted">NIP. {{ $row->nip ?? '-' }}</span>
+                                @if($row->nidn_nuptk)
+                                    <br><span class="muted" style="color: #0369a1;">NIDN: {{ $row->nidn_nuptk }}</span>
+                                @endif
+                            </td>
+                            <td class="text-center">
+                                <strong>{{ $row->golongan?->nama_golongan ?? '-' }}</strong><br>
+                                <span class="muted">{{ $row->golongan?->nama_pangkat ?? '' }}</span>
+                            </td>
+                            <td>
+                                <strong>{{ $row->unit_kerja_tampil }}</strong><br>
+                                <span class="muted">{{ $row->jabatan_tampil }}</span>
+                                @if($row->tmt_jabatan_tampil !== '-')
+                                    <br><span class="muted">TMT Jab: {{ $row->tmt_jabatan_tampil }}</span>
+                                @endif
+                            </td>
+                            <td>{{ $row->diklat_tampil }}</td>
+                            <td class="text-center">{{ $row->pendidikan_duk_tampil }}</td>
+                            <td class="text-center">{{ $row->usia_duk_tampil }}</td>
+                            <td class="text-center">
+                                {{ $row->tmt_pangkat_terakhir ? $row->tmt_pangkat_terakhir->format('d/m/Y') : '-' }}<br>
+                                <strong>{{ $row->kp_berikutnya_kalkulasi ? $row->kp_berikutnya_kalkulasi->format('d/m/Y') : '-' }}</strong>
+                            </td>
+                            <td class="text-center">
+                                {{ $row->tmt_kgb_terakhir ? $row->tmt_kgb_terakhir->format('d/m/Y') : '-' }}<br>
+                                <strong>{{ $row->kgb_berikutnya_kalkulasi ? $row->kgb_berikutnya_kalkulasi->format('d/m/Y') : '-' }}</strong>
+                            </td>
+                            <td class="text-center">{{ $row->masa_kerja_formatted }}</td>
+                            <td class="text-center">
+                                {{ $row->satyalancana_tampil }}<br>
+                                <span class="muted">({{ $row->status_pegawai ?? 'Aktif' }})</span>
+                            </td>
+                        </tr>
+                    @empty
+                        <tr><td colspan="11" class="text-center">Tidak ada data Dosen PNS.</td></tr>
+                    @endforelse
+                </tbody>
+            </table>
+        @endif
+
+        @if($showDosenPppk)
+            <div class="section-header" style="border-left-color: #3730a3; background-color: #eef2ff; color: #3730a3;">
+                II. DAFTAR URUT KEPANGKATAN (DUK) DOSEN PPPK ({{ count($dosenPppkList) }} ORANG) — PERPRES NO. 11/2024
+            </div>
+            <table>
+                <thead>
+                    <tr>
+                        <th width="3%">NO</th>
+                        <th width="16%">NAMA / NI PPPK / NIDN</th>
+                        <th width="7%">GOL. PPPK</th>
+                        <th width="12%">UNIT KERJA &amp; JABATAN</th>
+                        <th width="10%">LATIHAN JABATAN / DIKLAT</th>
+                        <th width="7%">PENDIDIKAN (THN)</th>
+                        <th width="8%">TGL LAHIR / USIA</th>
+                        <th width="7%">TMT ANGKAT</th>
+                        <th width="12%">MASA PERJANJIAN KERJA</th>
+                        <th width="9%">TMT KGB<br>(Lama / Depan)</th>
+                        <th width="9%">MASA KERJA / STATUS</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    @forelse($dosenPppkList as $row)
+                        <tr>
+                            <td class="text-center">{{ $row->official_duk_rank ?? $loop->iteration }}</td>
+                            <td>
+                                <strong>{{ $row->nama_lengkap ?? $row->nama }}</strong><br>
+                                <span class="muted">NI PPPK. {{ $row->nip ?? '-' }}</span>
+                                @if($row->nidn_nuptk)
+                                    <br><span class="muted" style="color: #3730a3;">NIDN: {{ $row->nidn_nuptk }}</span>
+                                @endif
+                            </td>
+                            <td class="text-center"><strong>{{ $row->golongan?->nama_golongan ? 'Gol. ' . $row->golongan->nama_golongan : '-' }}</strong></td>
+                            <td>
+                                <strong>{{ $row->unit_kerja_tampil }}</strong><br>
+                                <span class="muted">{{ $row->jabatan_tampil }}</span>
+                                @if($row->tmt_jabatan_tampil !== '-')
+                                    <br><span class="muted">TMT Jab: {{ $row->tmt_jabatan_tampil }}</span>
+                                @endif
+                            </td>
+                            <td>{{ $row->diklat_tampil }}</td>
+                            <td class="text-center">{{ $row->pendidikan_duk_tampil }}</td>
+                            <td class="text-center">{{ $row->usia_duk_tampil }}</td>
+                            <td class="text-center">{{ $resolveTmtAngkat($row) }}</td>
+                            <td class="text-center">{{ $formatKontrak($row) }}</td>
+                            <td class="text-center">
+                                {{ $row->tmt_kgb_terakhir ? $row->tmt_kgb_terakhir->format('d/m/Y') : '-' }}<br>
+                                <strong>{{ $row->kgb_berikutnya_kalkulasi ? $row->kgb_berikutnya_kalkulasi->format('d/m/Y') : '-' }}</strong>
+                            </td>
+                            <td class="text-center">
+                                {{ $row->masa_kerja_formatted }}<br>
+                                <span class="muted">({{ $row->status_pegawai ?? 'Aktif' }})</span>
+                            </td>
+                        </tr>
+                    @empty
+                        <tr><td colspan="11" class="text-center">Tidak ada data Dosen PPPK.</td></tr>
+                    @endforelse
+                </tbody>
+            </table>
+        @endif
+    @endif
 
     {{-- ========================================================================= --}}
-    {{-- II. DAFTAR URUT KEPANGKATAN DOSEN PPPK                                    --}}
+    {{-- KELOMPOK TENDIK (PNS & PPPK)                                              --}}
     {{-- ========================================================================= --}}
-    <div class="section-header" style="border-left-color: #0284c7;">
-        II. DAFTAR URUT KEPANGKATAN (DUK) DOSEN PPPK ({{ count($dosenPppkList) }} ORANG)
-    </div>
-    <table>
-        <thead>
-            <tr>
-                <th width="2%">NO</th>
-                <th width="14%">NAMA / NIP / NIDN</th>
-                <th width="9%">GOL / PANGKAT</th>
-                <th width="12%">JABATAN</th>
-                <th width="10%">UNIT KERJA</th>
-                <th width="7%">PENDIDIKAN</th>
-                <th width="6%">TGL MASUK</th>
-                <th width="10%">TMT PANGKAT<br>(Lama / Depan)</th>
-                <th width="10%">TMT KGB<br>(Lama / Depan)</th>
-                <th width="7%">MASA KERJA</th>
-                <th width="7%">SATYALANCANA</th>
-                <th width="6%">STATUS</th>
-            </tr>
-        </thead>
-        <tbody>
-            @forelse($dosenPppkList as $row)
-                @php
-                    $tglMasuk = $row->tanggal_masuk ? $row->tanggal_masuk->format('d/m/Y') : '-';
-                    $tmtPangkatLama  = $row->tmt_pangkat_terakhir ? $row->tmt_pangkat_terakhir->format('d/m/Y') : '-';
-                    $tmtPangkatDepan = $row->kp_berikutnya_kalkulasi ? $row->kp_berikutnya_kalkulasi->format('d/m/Y') : '-';
-                    $tmtKgbLama      = $row->tmt_kgb_terakhir ? $row->tmt_kgb_terakhir->format('d/m/Y') : '-';
-                    $tmtKgbDepan     = $row->kgb_berikutnya_kalkulasi ? $row->kgb_berikutnya_kalkulasi->format('d/m/Y') : '-';
-                @endphp
-                <tr>
-                    <td class="text-center">{{ $row->official_duk_rank ?? $loop->iteration }}</td>
-                    <td>
-                        <strong>{{ $row->nama_lengkap ?? $row->nama }}</strong><br>
-                        NIP. {{ $row->nip ?? '-' }}
-                        @if($row->nidn_nuptk)
-                            <br><small style="color: #0369a1;">NIDN: {{ $row->nidn_nuptk }}</small>
-                        @endif
-                    </td>
-                    <td class="text-center">
-                        <strong>{{ $row->golongan?->nama_golongan ?? '-' }}</strong><br>
-                        <small>{{ $row->golongan?->nama_pangkat ?? '' }}</small>
-                    </td>
-                    <td>{{ $row->jabatan?->nama_jabatan ?? '-' }}</td>
-                    <td>{{ $row->unitKerja?->nama_unit ?? '-' }}</td>
-                    <td class="text-center">{{ $row->pendidikan_tampil }}</td>
-                    <td class="text-center">{{ $tglMasuk }}</td>
-                    <td class="text-center">
-                        {{ $tmtPangkatLama }}<br>
-                        <strong>{{ $tmtPangkatDepan }}</strong>
-                    </td>
-                    <td class="text-center">
-                        {{ $tmtKgbLama }}<br>
-                        <strong>{{ $tmtKgbDepan }}</strong>
-                    </td>
-                    <td class="text-center">{{ $row->masa_kerja_formatted }}</td>
-                    <td class="text-center">{{ $row->satyalancana_tampil }}</td>
-                    <td class="text-center">{{ $row->status_pegawai ?? 'Aktif' }}</td>
-                </tr>
-            @empty
-                <tr>
-                    <td colspan="12" class="text-center">Tidak ada data Dosen PPPK.</td>
-                </tr>
-            @endforelse
-        </tbody>
-    </table>
+    @if($showTendikGroup)
+        @if($renderedGroups > 0)
+            <div class="page-break"></div>
+        @endif
+        {!! $renderKop() !!}
+        @php $renderedGroups++; @endphp
+
+        @if($showTendikPns)
+            <div class="section-header" style="border-left-color: #065f46; background-color: #ecfdf5; color: #065f46;">
+                III. DAFTAR URUT KEPANGKATAN (DUK) TENAGA KEPENDIDIKAN / TENDIK PNS ({{ count($tendikPnsList) }} ORANG)
+            </div>
+            <table>
+                <thead>
+                    <tr>
+                        <th width="3%">NO</th>
+                        <th width="16%">NAMA / NIP</th>
+                        <th width="8%">GOL / PANGKAT</th>
+                        <th width="12%">UNIT KERJA &amp; JABATAN</th>
+                        <th width="10%">LATIHAN JABATAN / DIKLAT</th>
+                        <th width="7%">PENDIDIKAN (THN)</th>
+                        <th width="8%">TGL LAHIR / USIA</th>
+                        <th width="9%">TMT PANGKAT<br>(Lama / KP Depan)</th>
+                        <th width="9%">TMT KGB<br>(Lama / Depan)</th>
+                        <th width="7%">MASA KERJA</th>
+                        <th width="11%">SATYALANCANA / STATUS</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    @forelse($tendikPnsList as $row)
+                        <tr>
+                            <td class="text-center">{{ $row->official_duk_rank ?? $loop->iteration }}</td>
+                            <td>
+                                <strong>{{ $row->nama_lengkap ?? $row->nama }}</strong><br>
+                                <span class="muted">NIP. {{ $row->nip ?? '-' }}</span>
+                            </td>
+                            <td class="text-center">
+                                <strong>{{ $row->golongan?->nama_golongan ?? '-' }}</strong><br>
+                                <span class="muted">{{ $row->golongan?->nama_pangkat ?? '' }}</span>
+                            </td>
+                            <td>
+                                <strong>{{ $row->unit_kerja_tampil }}</strong><br>
+                                <span class="muted">{{ $row->jabatan_tampil }}</span>
+                                @if($row->tmt_jabatan_tampil !== '-')
+                                    <br><span class="muted">TMT Jab: {{ $row->tmt_jabatan_tampil }}</span>
+                                @endif
+                            </td>
+                            <td>{{ $row->diklat_tampil }}</td>
+                            <td class="text-center">{{ $row->pendidikan_duk_tampil }}</td>
+                            <td class="text-center">{{ $row->usia_duk_tampil }}</td>
+                            <td class="text-center">
+                                {{ $row->tmt_pangkat_terakhir ? $row->tmt_pangkat_terakhir->format('d/m/Y') : '-' }}<br>
+                                <strong>{{ $row->kp_berikutnya_kalkulasi ? $row->kp_berikutnya_kalkulasi->format('d/m/Y') : '-' }}</strong>
+                            </td>
+                            <td class="text-center">
+                                {{ $row->tmt_kgb_terakhir ? $row->tmt_kgb_terakhir->format('d/m/Y') : '-' }}<br>
+                                <strong>{{ $row->kgb_berikutnya_kalkulasi ? $row->kgb_berikutnya_kalkulasi->format('d/m/Y') : '-' }}</strong>
+                            </td>
+                            <td class="text-center">{{ $row->masa_kerja_formatted }}</td>
+                            <td class="text-center">
+                                {{ $row->satyalancana_tampil }}<br>
+                                <span class="muted">({{ $row->status_pegawai ?? 'Aktif' }})</span>
+                            </td>
+                        </tr>
+                    @empty
+                        <tr><td colspan="11" class="text-center">Tidak ada data Tendik PNS.</td></tr>
+                    @endforelse
+                </tbody>
+            </table>
+        @endif
+
+        @if($showTendikPppk)
+            <div class="section-header" style="border-left-color: #115e59; background-color: #f0fdfa; color: #115e59;">
+                IV. DAFTAR URUT KEPANGKATAN (DUK) TENAGA KEPENDIDIKAN / TENDIK PPPK ({{ count($tendikPppkList) }} ORANG) — PERPRES NO. 11/2024
+            </div>
+            <table>
+                <thead>
+                    <tr>
+                        <th width="3%">NO</th>
+                        <th width="16%">NAMA / NI PPPK</th>
+                        <th width="7%">GOL. PPPK</th>
+                        <th width="12%">UNIT KERJA &amp; JABATAN</th>
+                        <th width="10%">LATIHAN JABATAN / DIKLAT</th>
+                        <th width="7%">PENDIDIKAN (THN)</th>
+                        <th width="8%">TGL LAHIR / USIA</th>
+                        <th width="7%">TMT ANGKAT</th>
+                        <th width="12%">MASA PERJANJIAN KERJA</th>
+                        <th width="9%">TMT KGB<br>(Lama / Depan)</th>
+                        <th width="9%">MASA KERJA / STATUS</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    @forelse($tendikPppkList as $row)
+                        <tr>
+                            <td class="text-center">{{ $row->official_duk_rank ?? $loop->iteration }}</td>
+                            <td>
+                                <strong>{{ $row->nama_lengkap ?? $row->nama }}</strong><br>
+                                <span class="muted">NI PPPK. {{ $row->nip ?? '-' }}</span>
+                            </td>
+                            <td class="text-center"><strong>{{ $row->golongan?->nama_golongan ? 'Gol. ' . $row->golongan->nama_golongan : '-' }}</strong></td>
+                            <td>
+                                <strong>{{ $row->unit_kerja_tampil }}</strong><br>
+                                <span class="muted">{{ $row->jabatan_tampil }}</span>
+                                @if($row->tmt_jabatan_tampil !== '-')
+                                    <br><span class="muted">TMT Jab: {{ $row->tmt_jabatan_tampil }}</span>
+                                @endif
+                            </td>
+                            <td>{{ $row->diklat_tampil }}</td>
+                            <td class="text-center">{{ $row->pendidikan_duk_tampil }}</td>
+                            <td class="text-center">{{ $row->usia_duk_tampil }}</td>
+                            <td class="text-center">{{ $resolveTmtAngkat($row) }}</td>
+                            <td class="text-center">{{ $formatKontrak($row) }}</td>
+                            <td class="text-center">
+                                {{ $row->tmt_kgb_terakhir ? $row->tmt_kgb_terakhir->format('d/m/Y') : '-' }}<br>
+                                <strong>{{ $row->kgb_berikutnya_kalkulasi ? $row->kgb_berikutnya_kalkulasi->format('d/m/Y') : '-' }}</strong>
+                            </td>
+                            <td class="text-center">
+                                {{ $row->masa_kerja_formatted }}<br>
+                                <span class="muted">({{ $row->status_pegawai ?? 'Aktif' }})</span>
+                            </td>
+                        </tr>
+                    @empty
+                        <tr><td colspan="11" class="text-center">Tidak ada data Tendik PPPK.</td></tr>
+                    @endforelse
+                </tbody>
+            </table>
+        @endif
+    @endif
 
     {{-- ========================================================================= --}}
-    {{-- III. DAFTAR URUT KEPANGKATAN TENAGA KEPENDIDIKAN (TENDIK) PNS             --}}
+    {{-- KELOMPOK PHL & TENAGA KONTRAK (ULP)                                       --}}
     {{-- ========================================================================= --}}
-    <div class="section-header" style="border-left-color: #059669;">
-        III. DAFTAR URUT KEPANGKATAN (DUK) TENAGA KEPENDIDIKAN / TENDIK PNS ({{ count($tendikPnsList) }} ORANG)
-    </div>
-    <table>
-        <thead>
-            <tr>
-                <th width="2%">NO</th>
-                <th width="14%">NAMA / NIP</th>
-                <th width="9%">GOL / PANGKAT</th>
-                <th width="12%">JABATAN</th>
-                <th width="10%">UNIT KERJA</th>
-                <th width="7%">PENDIDIKAN</th>
-                <th width="6%">TGL MASUK</th>
-                <th width="10%">TMT PANGKAT<br>(Lama / Depan)</th>
-                <th width="10%">TMT KGB<br>(Lama / Depan)</th>
-                <th width="7%">MASA KERJA</th>
-                <th width="7%">SATYALANCANA</th>
-                <th width="6%">STATUS</th>
-            </tr>
-        </thead>
-        <tbody>
-            @forelse($tendikPnsList as $row)
-                @php
-                    $tglMasuk = $row->tanggal_masuk ? $row->tanggal_masuk->format('d/m/Y') : '-';
-                    $tmtPangkatLama  = $row->tmt_pangkat_terakhir ? $row->tmt_pangkat_terakhir->format('d/m/Y') : '-';
-                    $tmtPangkatDepan = $row->kp_berikutnya_kalkulasi ? $row->kp_berikutnya_kalkulasi->format('d/m/Y') : '-';
-                    $tmtKgbLama      = $row->tmt_kgb_terakhir ? $row->tmt_kgb_terakhir->format('d/m/Y') : '-';
-                    $tmtKgbDepan     = $row->kgb_berikutnya_kalkulasi ? $row->kgb_berikutnya_kalkulasi->format('d/m/Y') : '-';
-                @endphp
-                <tr>
-                    <td class="text-center">{{ $row->official_duk_rank ?? $loop->iteration }}</td>
-                    <td>
-                        <strong>{{ $row->nama_lengkap ?? $row->nama }}</strong><br>
-                        NIP. {{ $row->nip ?? '-' }}
-                    </td>
-                    <td class="text-center">
-                        <strong>{{ $row->golongan?->nama_golongan ?? '-' }}</strong><br>
-                        <small>{{ $row->golongan?->nama_pangkat ?? '' }}</small>
-                    </td>
-                    <td>{{ $row->jabatan?->nama_jabatan ?? '-' }}</td>
-                    <td>{{ $row->unitKerja?->nama_unit ?? '-' }}</td>
-                    <td class="text-center">{{ $row->pendidikan_tampil }}</td>
-                    <td class="text-center">{{ $tglMasuk }}</td>
-                    <td class="text-center">
-                        {{ $tmtPangkatLama }}<br>
-                        <strong>{{ $tmtPangkatDepan }}</strong>
-                    </td>
-                    <td class="text-center">
-                        {{ $tmtKgbLama }}<br>
-                        <strong>{{ $tmtKgbDepan }}</strong>
-                    </td>
-                    <td class="text-center">{{ $row->masa_kerja_formatted }}</td>
-                    <td class="text-center">{{ $row->satyalancana_tampil }}</td>
-                    <td class="text-center">{{ $row->status_pegawai ?? 'Aktif' }}</td>
-                </tr>
-            @empty
-                <tr>
-                    <td colspan="12" class="text-center">Tidak ada data Tendik PNS.</td>
-                </tr>
-            @endforelse
-        </tbody>
-    </table>
+    @if($showPhl)
+        @if($renderedGroups > 0)
+            <div class="page-break"></div>
+        @endif
+        {!! $renderKop() !!}
+        @php $renderedGroups++; @endphp
 
-    {{-- ========================================================================= --}}
-    {{-- IV. DAFTAR URUT KEPANGKATAN TENAGA KEPENDIDIKAN (TENDIK) PPPK            --}}
-    {{-- ========================================================================= --}}
-    <div class="section-header" style="border-left-color: #0d9488;">
-        IV. DAFTAR URUT KEPANGKATAN (DUK) TENAGA KEPENDIDIKAN / TENDIK PPPK ({{ count($tendikPppkList) }} ORANG)
-    </div>
-    <table>
-        <thead>
-            <tr>
-                <th width="2%">NO</th>
-                <th width="14%">NAMA / NIP</th>
-                <th width="9%">GOL / PANGKAT</th>
-                <th width="12%">JABATAN</th>
-                <th width="10%">UNIT KERJA</th>
-                <th width="7%">PENDIDIKAN</th>
-                <th width="6%">TGL MASUK</th>
-                <th width="10%">TMT PANGKAT<br>(Lama / Depan)</th>
-                <th width="10%">TMT KGB<br>(Lama / Depan)</th>
-                <th width="7%">MASA KERJA</th>
-                <th width="7%">SATYALANCANA</th>
-                <th width="6%">STATUS</th>
-            </tr>
-        </thead>
-        <tbody>
-            @forelse($tendikPppkList as $row)
-                @php
-                    $tglMasuk = $row->tanggal_masuk ? $row->tanggal_masuk->format('d/m/Y') : '-';
-                    $tmtPangkatLama  = $row->tmt_pangkat_terakhir ? $row->tmt_pangkat_terakhir->format('d/m/Y') : '-';
-                    $tmtPangkatDepan = $row->kp_berikutnya_kalkulasi ? $row->kp_berikutnya_kalkulasi->format('d/m/Y') : '-';
-                    $tmtKgbLama      = $row->tmt_kgb_terakhir ? $row->tmt_kgb_terakhir->format('d/m/Y') : '-';
-                    $tmtKgbDepan     = $row->kgb_berikutnya_kalkulasi ? $row->kgb_berikutnya_kalkulasi->format('d/m/Y') : '-';
-                @endphp
-                <tr>
-                    <td class="text-center">{{ $row->official_duk_rank ?? $loop->iteration }}</td>
-                    <td>
-                        <strong>{{ $row->nama_lengkap ?? $row->nama }}</strong><br>
-                        NIP. {{ $row->nip ?? '-' }}
-                    </td>
-                    <td class="text-center">
-                        <strong>{{ $row->golongan?->nama_golongan ?? '-' }}</strong><br>
-                        <small>{{ $row->golongan?->nama_pangkat ?? '' }}</small>
-                    </td>
-                    <td>{{ $row->jabatan?->nama_jabatan ?? '-' }}</td>
-                    <td>{{ $row->unitKerja?->nama_unit ?? '-' }}</td>
-                    <td class="text-center">{{ $row->pendidikan_tampil }}</td>
-                    <td class="text-center">{{ $tglMasuk }}</td>
-                    <td class="text-center">
-                        {{ $tmtPangkatLama }}<br>
-                        <strong>{{ $tmtPangkatDepan }}</strong>
-                    </td>
-                    <td class="text-center">
-                        {{ $tmtKgbLama }}<br>
-                        <strong>{{ $tmtKgbDepan }}</strong>
-                    </td>
-                    <td class="text-center">{{ $row->masa_kerja_formatted }}</td>
-                    <td class="text-center">{{ $row->satyalancana_tampil }}</td>
-                    <td class="text-center">{{ $row->status_pegawai ?? 'Aktif' }}</td>
-                </tr>
-            @empty
-                <tr>
-                    <td colspan="12" class="text-center">Tidak ada data Tendik PPPK.</td>
-                </tr>
-            @endforelse
-        </tbody>
-    </table>
-
-    {{-- ========================================================================= --}}
-    {{-- V. DAFTAR URUT PEGAWAI HARIAN LEPAS (PHL) & KONTRAK                      --}}
-    {{-- ========================================================================= --}}
-    <div class="section-header" style="border-left-color: #d97706;">
-        V. DAFTAR URUT PEGAWAI HARIAN LEPAS (PHL) & TENAGA KONTRAK ({{ count($phlList) }} ORANG)
-    </div>
-    <table>
-        <thead>
-            <tr>
-                <th width="2%">NO</th>
-                <th width="16%">NAMA / NIK / ID</th>
-                <th width="14%">JENIS KONTRAK / JABATAN</th>
-                <th width="14%">UNIT KERJA</th>
-                <th width="8%">PENDIDIKAN</th>
-                <th width="16%">PERIODE KONTRAK</th>
-                <th width="10%">MASA KERJA</th>
-                <th width="8%">STATUS</th>
-            </tr>
-        </thead>
-        <tbody>
-            @forelse($phlList as $row)
-                @php
-                    $kontrakMulai   = $row->tanggal_kontrak_mulai ? $row->tanggal_kontrak_mulai->format('d/m/Y') : ($row->tanggal_masuk ? $row->tanggal_masuk->format('d/m/Y') : '-');
-                    $kontrakSelesai = $row->tanggal_kontrak_selesai ? $row->tanggal_kontrak_selesai->format('d/m/Y') : 'Aktif';
-                @endphp
-                <tr>
-                    <td class="text-center">{{ $row->official_duk_rank ?? $loop->iteration }}</td>
-                    <td>
-                        <strong>{{ $row->nama_lengkap ?? $row->nama }}</strong><br>
-                        ID: {{ $row->nip ?? '-' }}
-                    </td>
-                    <td>
-                        <strong>{{ $row->jabatan?->nama_jabatan ?? 'Tenaga Penunjang / PHL' }}</strong><br>
-                        <small style="color: #b45309;">{{ $row->jenis_kontrak ?? 'Kontrak Kerja' }}</small>
-                    </td>
-                    <td>{{ $row->unitKerja?->nama_unit ?? '-' }}</td>
-                    <td class="text-center">{{ $row->pendidikan_tampil }}</td>
-                    <td class="text-center">{{ $kontrakMulai }} s/d {{ $kontrakSelesai }}</td>
-                    <td class="text-center">{{ $row->masa_kerja_formatted }}</td>
-                    <td class="text-center">{{ $row->status_pegawai ?? 'Aktif' }}</td>
-                </tr>
-            @empty
-                <tr>
-                    <td colspan="8" class="text-center">Tidak ada data PHL.</td>
-                </tr>
-            @endforelse
-        </tbody>
-    </table>
-
-    {{-- REKAPITULASI TOTAL --}}
-    <div class="rekap-container" style="width: 45%;">
-        <div class="rekap-title">REKAPITULASI DUK PEGAWAI:</div>
+        <div class="section-header" style="border-left-color: #92400e; background-color: #fffbeb; color: #92400e;">
+            V. DAFTAR PEGAWAI HARIAN LEPAS (PHL) &amp; TENAGA KONTRAK (ULP) ({{ count($phlList) }} ORANG)
+        </div>
         <table>
             <thead>
                 <tr>
-                    <th>KATEGORI PEGAWAI</th>
-                    <th width="35%">JUMLAH</th>
+                    <th width="4%">NO</th>
+                    <th width="19%">NAMA / ID PEGAWAI</th>
+                    <th width="7%">KATEGORI</th>
+                    <th width="17%">JENIS KONTRAK / JABATAN</th>
+                    <th width="16%">UNIT KERJA</th>
+                    <th width="8%">PENDIDIKAN</th>
+                    <th width="15%">PERIODE KONTRAK</th>
+                    <th width="8%">MASA KERJA</th>
+                    <th width="6%">STATUS</th>
                 </tr>
             </thead>
             <tbody>
+                @forelse($phlList as $row)
+                    @php $isUlp = $row->profil_kategori === 'ulp'; @endphp
+                    <tr>
+                        <td class="text-center">{{ $row->official_duk_rank ?? $loop->iteration }}</td>
+                        <td>
+                            <strong>{{ $row->nama_lengkap ?? $row->nama }}</strong><br>
+                            <span class="muted">ID: {{ $row->nip ?? '-' }}</span>
+                        </td>
+                        <td class="text-center">
+                            <span class="{{ $isUlp ? 'badge-ulp' : 'badge-phl' }}">{{ $isUlp ? 'ULP' : 'PHL' }}</span>
+                        </td>
+                        <td>
+                            <strong>{{ $row->jabatan?->nama_jabatan ?? ($isUlp ? 'Tenaga ULP' : 'Tenaga Penunjang / PHL') }}</strong><br>
+                            <span class="muted" style="color: #92400e;">{{ $row->jenis_kontrak ?? ($isUlp ? 'Kontrak ULP' : 'Kontrak Kerja') }}</span>
+                        </td>
+                        <td>{{ $row->unit_kerja_tampil }}</td>
+                        <td class="text-center">{{ $row->pendidikan_tampil }}</td>
+                        <td class="text-center">{{ $formatKontrak($row, true) }}</td>
+                        <td class="text-center">{{ $row->masa_kerja_formatted }}</td>
+                        <td class="text-center">{{ $row->status_pegawai ?? 'Aktif' }}</td>
+                    </tr>
+                @empty
+                    <tr><td colspan="9" class="text-center">Tidak ada data PHL / ULP.</td></tr>
+                @endforelse
+            </tbody>
+        </table>
+    @endif
+
+    {{-- REKAPITULASI (Terscope sesuai kategori yang dicetak) --}}
+    @php
+        $ulpCount = $phlList->filter(fn ($p) => $p->profil_kategori === 'ulp')->count();
+        $phlOnlyCount = $phlList->count() - $ulpCount;
+        $rekapRows = [];
+        if ($showDosenPns)   $rekapRows[] = ['Dosen PNS (Tenaga Pendidik PNS)', count($dosenPnsList)];
+        if ($showDosenPppk)  $rekapRows[] = ['Dosen PPPK (Tenaga Pendidik PPPK)', count($dosenPppkList)];
+        if ($showTendikPns)  $rekapRows[] = ['Tendik PNS (Tenaga Kependidikan PNS)', count($tendikPnsList)];
+        if ($showTendikPppk) $rekapRows[] = ['Tendik PPPK (Tenaga Kependidikan PPPK)', count($tendikPppkList)];
+        if ($showPhl) {
+            $rekapRows[] = ['Pegawai Harian Lepas (PHL)', $phlOnlyCount];
+            $rekapRows[] = ['Tenaga Kontrak / ULP', $ulpCount];
+        }
+        $totalRekap = array_sum(array_column($rekapRows, 1));
+    @endphp
+    <div class="rekap-container">
+        <div class="rekap-title">REKAPITULASI {{ $scope === 'all' ? 'DUK PEGAWAI' : strtoupper(\App\Exports\DukExport::scopeLabel($scope)) }}:</div>
+        <table style="table-layout: auto;">
+            <thead>
                 <tr>
-                    <td>Dosen PNS (Tenaga Pendidik PNS)</td>
-                    <td class="text-center font-bold">{{ count($dosenPnsList) }} Orang</td>
+                    <th>KATEGORI PEGAWAI</th>
+                    <th width="28%">JUMLAH</th>
                 </tr>
-                <tr>
-                    <td>Dosen PPPK (Tenaga Pendidik PPPK)</td>
-                    <td class="text-center font-bold">{{ count($dosenPppkList) }} Orang</td>
-                </tr>
-                <tr>
-                    <td>Tendik PNS (Tenaga Kependidikan PNS)</td>
-                    <td class="text-center font-bold">{{ count($tendikPnsList) }} Orang</td>
-                </tr>
-                <tr>
-                    <td>Tendik PPPK (Tenaga Kependidikan PPPK)</td>
-                    <td class="text-center font-bold">{{ count($tendikPppkList) }} Orang</td>
-                </tr>
-                <tr>
-                    <td>PHL & Tenaga Kontrak</td>
-                    <td class="text-center font-bold">{{ count($phlList) }} Orang</td>
-                </tr>
-                <tr style="background-color: #f1f5f9; font-weight: bold;">
-                    <td>TOTAL KESELURUHAN</td>
-                    <td class="text-center">{{ count($dosenPnsList) + count($dosenPppkList) + count($tendikPnsList) + count($tendikPppkList) + count($phlList) }} Orang</td>
+            </thead>
+            <tbody>
+                @foreach($rekapRows as [$label, $val])
+                    <tr>
+                        <td>{{ $label }}</td>
+                        <td class="text-center text-bold">{{ $val }} Orang</td>
+                    </tr>
+                @endforeach
+                <tr style="background-color: #dbeafe; font-weight: bold;">
+                    <td>TOTAL</td>
+                    <td class="text-center">{{ $totalRekap }} Orang</td>
                 </tr>
             </tbody>
         </table>
     </div>
-
 </body>
 </html>

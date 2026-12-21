@@ -314,12 +314,16 @@ class PegawaiController extends Controller
         }
 
         $search = $request->get('search');
-        $dukData = $this->pegawaiService->getDukData($search, auth()->user(), false);
+        $unitKerjaId = $request->filled('unit_kerja_id') ? (int) $request->input('unit_kerja_id') : null;
+        $scope = DukExport::normalizeScope($request->input('scope', $request->input('filter', 'all')));
+
+        $dukData = $this->pegawaiService->getDukData($search, auth()->user(), false, $unitKerjaId);
+        $dukData['scope'] = $scope;
 
         $pdf = Pdf::loadView('exports.pdf.duk', $dukData)
             ->setPaper('a4', 'landscape');
 
-        return $pdf->download('DUK_Pegawai_' . date('Y-m-d') . '.pdf');
+        return $pdf->download(DukExport::scopeFilename($scope, 'pdf'));
     }
 
     public function exportDukExcel(Request $request)
@@ -329,7 +333,13 @@ class PegawaiController extends Controller
         }
 
         $search = $request->get('search');
-        return Excel::download(new DukExport($search), 'DUK_Pegawai_' . date('Y-m-d') . '.xlsx');
+        $unitKerjaId = $request->filled('unit_kerja_id') ? (int) $request->input('unit_kerja_id') : null;
+        $scope = DukExport::normalizeScope($request->input('scope', $request->input('filter', 'all')));
+
+        return Excel::download(
+            new DukExport($search, $unitKerjaId, $scope),
+            DukExport::scopeFilename($scope, 'xlsx')
+        );
     }
 
     public function exportProfilPdf(int $id)
