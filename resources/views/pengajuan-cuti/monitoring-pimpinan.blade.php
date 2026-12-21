@@ -110,6 +110,48 @@
                 />
             </x-enterprise.stat-grid>
 
+            {{-- RINGKASAN JALUR PENGESAHAN & ARSIP DOKUMEN (TTE ELEKTRONIK vs TTD MANUAL) --}}
+            @if(isset($metodeStats))
+                <div class="bg-white rounded-xl shadow-xs border border-slate-200 p-4 sm:p-5">
+                    <div class="flex flex-wrap items-center justify-between gap-2 mb-3">
+                        <div>
+                            <h3 class="text-sm font-bold text-slate-800 uppercase tracking-wider flex items-center gap-2">
+                                <span>🔏</span> Monitoring Jalur Pengesahan &amp; Arsip Dokumen (Tahun {{ $tahun }})
+                            </h3>
+                            <p class="text-xs text-slate-500 mt-0.5">
+                                Pemisahan transparan antara pengajuan <strong>TTE Elektronik</strong> dan <strong>TTD Manual (Basah)</strong> beserta kelengkapan scan arsip finalnya.
+                            </p>
+                        </div>
+                    </div>
+                    <div class="grid grid-cols-2 lg:grid-cols-4 gap-3">
+                        <a href="{{ $metodeStats['url_tte'] }}"
+                           class="p-3.5 rounded-xl bg-emerald-50/70 hover:bg-emerald-50 border border-emerald-200 hover:border-emerald-400 transition group">
+                            <div class="text-[11px] font-bold text-emerald-900">⚡ TTE Elektronik</div>
+                            <div class="mt-1 text-2xl font-black text-emerald-700 font-mono">{{ $metodeStats['total_tte'] }}</div>
+                            <div class="text-[10px] text-emerald-700 font-semibold mt-0.5">Filter daftar TTE →</div>
+                        </a>
+                        <a href="{{ $metodeStats['url_manual'] }}"
+                           class="p-3.5 rounded-xl bg-amber-50/70 hover:bg-amber-50 border border-amber-200 hover:border-amber-400 transition group">
+                            <div class="text-[11px] font-bold text-amber-900">✍️ TTD Manual (Basah)</div>
+                            <div class="mt-1 text-2xl font-black text-amber-700 font-mono">{{ $metodeStats['total_manual'] }}</div>
+                            <div class="text-[10px] text-amber-800 font-semibold mt-0.5">Filter daftar Manual →</div>
+                        </a>
+                        <a href="{{ $metodeStats['url_terarsip'] }}"
+                           class="p-3.5 rounded-xl bg-indigo-50/70 hover:bg-indigo-50 border border-indigo-200 hover:border-indigo-400 transition group">
+                            <div class="text-[11px] font-bold text-indigo-900">✓ Arsip Final Lengkap</div>
+                            <div class="mt-1 text-2xl font-black text-indigo-700 font-mono">{{ $metodeStats['total_terarsip'] }}</div>
+                            <div class="text-[10px] text-indigo-700 font-semibold mt-0.5">Lihat arsip lengkap →</div>
+                        </a>
+                        <a href="{{ $metodeStats['url_belum_scan'] }}"
+                           class="p-3.5 rounded-xl bg-rose-50/70 hover:bg-rose-50 border border-rose-200 hover:border-rose-400 transition group">
+                            <div class="text-[11px] font-bold text-rose-900">📎 Manual Belum Upload Scan</div>
+                            <div class="mt-1 text-2xl font-black text-rose-700 font-mono">{{ $metodeStats['total_belum_scan'] }}</div>
+                            <div class="text-[10px] text-rose-700 font-semibold mt-0.5">Tindak lanjuti scan →</div>
+                        </a>
+                    </div>
+                </div>
+            @endif
+
             {{-- DISTRIBUSI PENGAJUAN PER JENIS CUTI (KLIKABLE UNTUK MODAL & FILTER) --}}
             <div class="bg-white rounded-xl shadow-xs border border-gray-200 p-5">
                 <div class="flex flex-wrap items-center justify-between gap-2 mb-4">
@@ -258,16 +300,24 @@
                                                 </span>
                                             @endif
                                         </div>
-                                        <div class="text-[11px] font-semibold text-purple-800">{{ $ck->jenis_cuti }} ({{ $ck->jumlah_hari }} Hari)</div>
-                                        <div class="text-[10px] text-slate-500 font-mono">
-                                            {{ $ck->tanggal_mulai ? $ck->tanggal_mulai->format('d/m/Y') : '-' }} s.d. {{ $ck->tanggal_selesai ? $ck->tanggal_selesai->format('d/m/Y') : '-' }}
+                                        <div class="text-[11px] font-semibold text-purple-800 flex flex-wrap items-center gap-1.5">
+                                            <span>{{ $ck->jenis_cuti }} ({{ $ck->jumlah_hari }} Hari)</span>
+                                            <span class="px-1.5 py-0.2 rounded text-[9px] font-bold border {{ $ck->is_manual_metode ? 'bg-amber-50 text-amber-900 border-amber-300' : 'bg-emerald-50 text-emerald-800 border-emerald-200' }}">
+                                                {{ $ck->is_manual_metode ? 'Manual' : 'TTE' }}
+                                            </span>
+                                        </div>
+                                        <div class="text-[10px] text-slate-500 mt-0.5">
+                                            Ajuan: <span class="font-mono">{{ $ck->created_at ? $ck->created_at->format('d/m/Y') : '-' }}</span>
+                                            · Pelaks: <span class="font-mono font-semibold text-slate-700">{{ $ck->tanggal_mulai ? $ck->tanggal_mulai->format('d/m/Y') : '-' }} s.d. {{ $ck->tanggal_selesai ? $ck->tanggal_selesai->format('d/m/Y') : '-' }}</span>
                                         </div>
                                     </div>
-                                    <div class="flex items-center gap-2 text-right shrink-0">
+                                    <div class="flex flex-col items-end gap-1 text-right shrink-0">
                                         <span class="inline-block px-2 py-0.5 rounded-full text-[10px] font-bold border {{ $ck->status_badge_class }}">
                                             {{ $ck->status_label ?? $ck->status }}
                                         </span>
-                                        <span class="text-purple-600 font-bold opacity-60 group-hover:opacity-100">→</span>
+                                        <span class="inline-block px-1.5 py-0.5 rounded text-[9px] font-bold border {{ $ck->dokumen_status_info['class'] }}">
+                                            {{ $ck->dokumen_status_info['short'] }}
+                                        </span>
                                     </div>
                                 </a>
                             @empty
@@ -280,6 +330,55 @@
                 </div>
 
             </div>
+
+            {{-- WIDGET PEGAWAI DENGAN PENGAJUAN CUTI BERULANG (> 1x DALAM TAHUN) --}}
+            @if(isset($multiCutiPegawai) && $multiCutiPegawai->isNotEmpty())
+                <div class="bg-white rounded-xl shadow-xs border border-indigo-200 overflow-hidden">
+                    <div class="bg-indigo-50/80 px-4 py-3 border-b border-indigo-200 flex flex-wrap items-center justify-between gap-2">
+                        <h3 class="text-xs font-bold uppercase tracking-wider text-indigo-950 flex items-center gap-1.5">
+                            <span>🔁</span> Pegawai dengan Pengajuan Cuti Berulang (&gt;1x di Tahun {{ $tahun }})
+                        </h3>
+                        <span class="text-[10px] font-bold px-2 py-0.5 rounded-full bg-indigo-100 text-indigo-800 border border-indigo-300">
+                            {{ $multiCutiPegawai->count() }} Pegawai
+                        </span>
+                    </div>
+                    <div class="p-4">
+                        <p class="text-xs text-slate-600 mb-3">
+                            Klik kartu pegawai untuk membuka rincian seluruh pengajuan cutinya pada tahun {{ $tahun }} (termasuk tanggal pengajuan, pelaksanaan, metode TTE/Manual, dan status dokumen).
+                        </p>
+                        <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
+                            @foreach($multiCutiPegawai as $mp)
+                                @php
+                                    $mpJson = \Illuminate\Support\Js::from($mp->transaksi_list);
+                                    $mpSub  = "{$mp->jumlah_pengajuan} pengajuan ({$mp->jumlah_disetujui} disetujui • {$mp->total_hari_disetujui} hari kerja) pada tahun {$tahun}";
+                                @endphp
+                                <button type="button"
+                                        @click="openDetail({{ \Illuminate\Support\Js::from('Riwayat Cuti: ' . $mp->nama) }}, {{ \Illuminate\Support\Js::from($mpSub) }}, {{ $mpJson }}, {{ \Illuminate\Support\Js::from($mp->filter_url) }}, {{ \Illuminate\Support\Js::from($mp->buku_url) }})"
+                                        class="p-3 rounded-xl bg-indigo-50/40 hover:bg-indigo-50 border border-indigo-200 hover:border-indigo-400 text-left transition cursor-pointer group">
+                                    <div class="flex items-start justify-between gap-2">
+                                        <div class="min-w-0">
+                                            <div class="flex items-center gap-1.5 font-bold text-xs text-slate-900 group-hover:text-indigo-800 truncate">
+                                                <span class="truncate">{{ $mp->nama }}</span>
+                                                <span class="shrink-0 px-1 py-0.5 rounded text-[8.5px] font-extrabold uppercase {{ $mp->is_pppk ? 'bg-amber-100 text-amber-900 border border-amber-300' : 'bg-blue-100 text-blue-800 border border-blue-200' }}">
+                                                    {{ $mp->status_asn }}
+                                                </span>
+                                            </div>
+                                            <div class="text-[10px] text-slate-500 font-mono mt-0.5">NIP. {{ $mp->nip }}</div>
+                                            <div class="text-[10px] text-slate-500 truncate">{{ $mp->unit_kerja }}</div>
+                                        </div>
+                                        <div class="shrink-0 text-right">
+                                            <span class="inline-block px-2 py-0.5 rounded-lg bg-indigo-600 text-white font-mono font-bold text-xs">
+                                                {{ $mp->jumlah_pengajuan }}x
+                                            </span>
+                                            <div class="text-[10px] font-bold text-indigo-800 mt-0.5">{{ $mp->total_hari_disetujui }} hk</div>
+                                        </div>
+                                    </div>
+                                </button>
+                            @endforeach
+                        </div>
+                    </div>
+                </div>
+            @endif
 
             {{-- SEBARAN CUTI PER UNIT KERJA (SELURUH KARTU BERDATA KLIKABLE!) --}}
             @php
@@ -398,9 +497,9 @@
                                 <tr>
                                     <th class="py-2.5 px-3">Pegawai &amp; Unit</th>
                                     <th class="py-2.5 px-3">Jenis Cuti</th>
-                                    <th class="py-2.5 px-3">Tanggal</th>
+                                    <th class="py-2.5 px-3">Tgl Pengajuan &amp; Pelaksanaan</th>
                                     <th class="py-2.5 px-3 text-center">Durasi</th>
-                                    <th class="py-2.5 px-3 text-center">Status</th>
+                                    <th class="py-2.5 px-3 text-center">Status, Metode &amp; Dokumen</th>
                                     <th class="py-2.5 px-3 text-center">Aksi</th>
                                 </tr>
                             </thead>
@@ -416,16 +515,38 @@
                                             <div class="text-[10px] text-slate-500" x-text="row.unit_kerja"></div>
                                         </td>
                                         <td class="py-2.5 px-3 font-semibold text-slate-800" x-text="row.jenis_cuti"></td>
-                                        <td class="py-2.5 px-3 font-mono whitespace-nowrap" x-text="row.tanggal"></td>
+                                        <td class="py-2.5 px-3 whitespace-nowrap">
+                                            <div class="text-[10px] text-slate-500">
+                                                Ajuan: <span class="font-mono font-semibold text-slate-700" x-text="row.tgl_pengajuan || '-'"></span>
+                                            </div>
+                                            <div class="font-mono font-semibold text-slate-900" x-text="row.tanggal"></div>
+                                        </td>
                                         <td class="py-2.5 px-3 text-center font-mono font-bold" x-text="row.jumlah_hari + ' Hari'"></td>
                                         <td class="py-2.5 px-3 text-center">
-                                            <span class="px-2 py-0.5 rounded-full text-[10px] font-bold bg-slate-100 text-slate-800" x-text="row.status"></span>
+                                            <div class="space-y-1 flex flex-col items-center">
+                                                <span class="px-2 py-0.5 rounded-full text-[10px] font-bold bg-slate-100 text-slate-800" x-text="row.status"></span>
+                                                <div class="flex flex-wrap justify-center gap-1">
+                                                    <span class="px-1.5 py-0.5 rounded text-[9px] font-bold border"
+                                                          :class="row.metode_ttd === 'manual' ? 'bg-amber-50 text-amber-900 border-amber-300' : 'bg-emerald-50 text-emerald-800 border-emerald-200'"
+                                                          x-text="row.metode_ttd === 'manual' ? '✍️ Manual' : '⚡ TTE'"></span>
+                                                    <span class="px-1.5 py-0.5 rounded text-[9px] font-bold border"
+                                                          :class="row.dokumen_class || 'bg-slate-100 text-slate-700 border-slate-300'"
+                                                          x-text="row.dokumen_label || '-'"></span>
+                                                </div>
+                                            </div>
                                         </td>
                                         <td class="py-2.5 px-3 text-center whitespace-nowrap">
                                             <a :href="row.show_url"
                                                class="inline-flex items-center px-2 py-1 rounded bg-blue-50 hover:bg-blue-100 text-blue-700 font-semibold text-[11px] mr-1">
                                                 🔍 Detail
                                             </a>
+                                            <template x-if="row.has_scan_final && row.scan_url">
+                                                <a :href="row.scan_url" target="_blank"
+                                                   class="inline-flex items-center px-2 py-1 rounded bg-indigo-50 hover:bg-indigo-100 text-indigo-700 font-semibold text-[11px] mr-1"
+                                                   title="Lihat Scan TTD Basah Final">
+                                                    📎 Scan
+                                                </a>
+                                            </template>
                                             <a :href="row.buku_url"
                                                class="inline-flex items-center px-2 py-1 rounded bg-emerald-50 hover:bg-emerald-100 text-emerald-700 font-semibold text-[11px]">
                                                 📖 Buku

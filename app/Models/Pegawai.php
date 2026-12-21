@@ -591,14 +591,75 @@ class Pegawai extends Model
         // 6. CLTN (Cuti di Luar Tanggungan Negara)
         $cutiCltn = (int) $pengajuansTahunN->filter(fn($i) => str_contains(strtolower($i->jenis_cuti ?? ''), 'tanggungan') || strtolower($i->jenis_cuti ?? '') === 'cltn')->sum('jumlah_hari');
 
-        // 7. Format Tanggal Pengajuan
+        // 7. Format Tanggal Pengajuan (kompatibilitas lama) & Daftar Transaksi Terstruktur (untuk Multi-Cuti)
         $tglPengajuanList = [];
+        $daftarTransaksi = [];
         $bulanIndoSingkat = [
             1 => 'Jan', 2 => 'Feb', 3 => 'Mar', 4 => 'Apr', 5 => 'Mei', 6 => 'Juni',
             7 => 'Juli', 8 => 'Agus', 9 => 'Sep', 10 => 'Okt', 11 => 'Nov', 12 => 'Des'
         ];
+        $formatIndoSingkat = function ($date) use ($bulanIndoSingkat) {
+            if (!$date) {
+                return '-';
+            }
+            $d = \Carbon\Carbon::parse($date);
+            $b = $bulanIndoSingkat[(int) $d->format('n')] ?? $d->format('M');
+            return $d->format('j') . ' ' . $b . ' ' . $d->format('Y');
+        };
+        $jenisSingkatMap = function (?string $jenis): string {
+            $j = strtolower(trim((string) $jenis));
+            return match (true) {
+                str_contains($j, 'tahunan')    => 'CT',
+                str_contains($j, 'sakit')      => 'CS',
+                str_contains($j, 'melahirkan') => 'CM',
+                str_contains($j, 'penting') || $j === 'cap' => 'CAP',
+                str_contains($j, 'besar')      => 'CB',
+                str_contains($j, 'tanggungan') || $j === 'cltn' => 'CLTN',
+                str_contains($j, 'bersama')    => 'CBersama',
+                default                        => 'Cuti',
+            };
+        };
 
-        foreach ($pengajuansTahunN as $pCuti) {
+        foreach ($pengajuansTahunN as $idx => $pCuti) {
+            $startC = $pCuti->tanggal_mulai ? \Carbon\Carbon::parse($pCuti->tanggal_mulai) : null;
+            $endC   = $pCuti->tanggal_selesai ? \Carbon\Carbon::parse($pCuti->tanggal_selesai) : null;
+            if ($startC && $endC) {
+                if ($startC->isSameDay($endC)) {
+                    $pelaksLabel = $formatIndoSingkat($startC);
+                } elseif ($startC->year === $endC->year && $startC->month === $endC->month) {
+                    $bStart = $bulanIndoSingkat[(int) $startC->format('n')] ?? $startC->format('M');
+                    $pelaksLabel = $startC->format('j') . '–' . $endC->format('j') . ' ' . $bStart . ' ' . $endC->format('Y');
+                } elseif ($startC->year === $endC->year) {
+                    $bStart = $bulanIndoSingkat[(int) $startC->format('n')] ?? $startC->format('M');
+                    $bEnd   = $bulanIndoSingkat[(int) $endC->format('n')] ?? $endC->format('M');
+                    $pelaksLabel = $startC->format('j') . ' ' . $bStart . ' – ' . $endC->format('j') . ' ' . $bEnd . ' ' . $endC->format('Y');
+                } else {
+                    $pelaksLabel = $formatIndoSingkat($startC) . ' – ' . $formatIndoSingkat($endC);
+                }
+            } elseif ($startC) {
+                $pelaksLabel = $formatIndoSingkat($startC);
+            } else {
+                $pelaksLabel = '-';
+            }
+
+            $daftarTransaksi[] = [
+                'id'                    => $pCuti->id,
+                'urutan'                => $idx + 1,
+                'jenis_cuti'            => $pCuti->jenis_cuti,
+                'jenis_singkat'         => $jenisSingkatMap($pCuti->jenis_cuti),
+                'tgl_pengajuan'         => $pCuti->created_at ? $pCuti->created_at->format('d/m/Y') : '-',
+                'tgl_pengajuan_singkat' => $formatIndoSingkat($pCuti->created_at),
+                'tanggal_mulai'         => $startC ? $startC->format('Y-m-d') : null,
+                'tanggal_selesai'       => $endC ? $endC->format('Y-m-d') : null,
+                'tgl_pelaksanaan_label' => $pelaksLabel,
+                'jumlah_hari'           => (int) $pCuti->jumlah_hari,
+                'nomor_surat'           => $pCuti->nomor_surat,
+                'metode_ttd'            => $pCuti->is_manual_metode ? 'manual' : 'elektronik',
+                'status_arsip'          => $pCuti->status_arsip ?? 'belum_diarsipkan',
+                'has_scan_final'        => $pCuti->has_scan_final,
+                'dokumen_status'        => $pCuti->dokumen_status_info,
+            ];
+
             if ($pCuti->keterangan && str_starts_with($pCuti->keterangan, '[Rekap Resmi BKN]')) {
                 $matches = [];
                 if (preg_match('/\[Rekap Resmi BKN\] Tanggal Cuti: (.*)/', $pCuti->keterangan, $matches)) {
@@ -606,10 +667,8 @@ class Pegawai extends Model
                     continue;
                 }
             }
-            if ($pCuti->tanggal_mulai) {
-                $d = \Carbon\Carbon::parse($pCuti->tanggal_mulai);
-                $b = $bulanIndoSingkat[(int)$d->format('n')] ?? $d->format('M');
-                $tglPengajuanList[] = $d->format('j') . ' ' . $b . ' ' . $d->format('Y');
+            if ($startC) {
+                $tglPengajuanList[] = $formatIndoSingkat($startC);
             }
         }
         $tglPengajuanStr = !empty($tglPengajuanList) ? implode(', ', array_unique($tglPengajuanList)) : '-';
@@ -622,27 +681,29 @@ class Pegawai extends Model
             : ($isPppk ? 'Peraturan BKN Nomor 7 Tahun 2022' : 'Peraturan BKN No. 24/2017 jo. No. 7/2021');
 
         return [
-            'tahun_n'          => $tahunN,
-            'tahun_n1'         => $tahunN1,
-            'tahun_n2'         => $tahunN2,
-            'n2'               => $sisaN2 !== null && $sisaN2 > 0 ? $sisaN2 : null,
-            'n1'               => $sisaN1 !== null && $sisaN1 > 0 ? $sisaN1 : null,
-            'n_terpakai'       => $nTerpakai > 0 ? $nTerpakai : null,
-            'sisa'             => $sisaN,
-            'cuti_besar'       => $cutiBesar > 0 ? $cutiBesar : null,
-            'cuti_sakit'       => $cutiSakit > 0 ? $cutiSakit : null,
-            'cuti_melahirkan'  => $cutiMelahirkan,
-            'cuti_cap'         => $cutiCap > 0 ? $cutiCap : null,
-            'cuti_cltn'        => $cutiCltn > 0 ? $cutiCltn : null,
-            'tgl_pengajuan'    => $tglPengajuanStr,
-            'total_transaksi'  => $pengajuansTahunN->count(),
-            'is_non_asn'       => $isNonAsn,
-            'is_pppk'          => $isPppk,
-            'status_asn_cuti'  => $statusAsnLabel,
-            'regulasi_acuan'   => $regulasiAcuan,
-            'hak_cuti_besar'   => !$isNonAsn && !$isPppk,
-            'hak_cuti_cap'     => !$isNonAsn && !$isPppk,
-            'hak_cuti_cltn'    => !$isNonAsn && !$isPppk,
+            'tahun_n'                => $tahunN,
+            'tahun_n1'               => $tahunN1,
+            'tahun_n2'               => $tahunN2,
+            'n2'                     => $sisaN2 !== null && $sisaN2 > 0 ? $sisaN2 : null,
+            'n1'                     => $sisaN1 !== null && $sisaN1 > 0 ? $sisaN1 : null,
+            'n_terpakai'             => $nTerpakai > 0 ? $nTerpakai : null,
+            'sisa'                   => $sisaN,
+            'cuti_besar'             => $cutiBesar > 0 ? $cutiBesar : null,
+            'cuti_sakit'             => $cutiSakit > 0 ? $cutiSakit : null,
+            'cuti_melahirkan'        => $cutiMelahirkan,
+            'cuti_cap'               => $cutiCap > 0 ? $cutiCap : null,
+            'cuti_cltn'              => $cutiCltn > 0 ? $cutiCltn : null,
+            'tgl_pengajuan'          => $tglPengajuanStr,
+            'daftar_transaksi'       => $daftarTransaksi,
+            'jumlah_transaksi_tahun' => count($daftarTransaksi),
+            'total_transaksi'        => $pengajuansTahunN->count(),
+            'is_non_asn'             => $isNonAsn,
+            'is_pppk'                => $isPppk,
+            'status_asn_cuti'        => $statusAsnLabel,
+            'regulasi_acuan'         => $regulasiAcuan,
+            'hak_cuti_besar'         => !$isNonAsn && !$isPppk,
+            'hak_cuti_cap'           => !$isNonAsn && !$isPppk,
+            'hak_cuti_cltn'          => !$isNonAsn && !$isPppk,
         ];
     }
 

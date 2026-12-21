@@ -25,7 +25,9 @@ class PengajuanCutiRepository extends BaseRepository implements PengajuanCutiRep
         ?int $tahun = null,
         ?int $unitKerjaId = null,
         bool $hariIni = false,
-        bool $cutiKhusus = false
+        bool $cutiKhusus = false,
+        ?string $metodeTtd = null,
+        ?string $statusArsip = null
     ): LengthAwarePaginator {
         $today = Carbon::today('Asia/Jakarta')->toDateString();
         $pendingQuoted = implode(', ', array_map(fn ($s) => "'{$s}'", PengajuanCuti::PENDING_STATUSES));
@@ -85,6 +87,36 @@ class PengajuanCutiRepository extends BaseRepository implements PengajuanCutiRep
                     $query->whereIn('status', PengajuanCuti::APPROVED_STATUSES);
                 } else {
                     $query->where('status', $status);
+                }
+            })
+            ->when($metodeTtd, function ($query) use ($metodeTtd) {
+                if ($metodeTtd === 'manual') {
+                    $query->where('metode_ttd', 'manual');
+                } elseif ($metodeTtd === 'elektronik') {
+                    $query->where(function ($mq) {
+                        $mq->whereNull('metode_ttd')
+                           ->orWhere('metode_ttd', 'elektronik');
+                    });
+                }
+            })
+            ->when($statusArsip, function ($query) use ($statusArsip) {
+                if ($statusArsip === 'terarsip') {
+                    $query->where(function ($aq) {
+                        $aq->where('status_arsip', 'terarsip')
+                           ->orWhere(function ($fq) {
+                               $fq->whereNotNull('file_arsip_final')
+                                  ->where('file_arsip_final', '!=', '')
+                                  ->where('file_arsip_final', '!=', '-');
+                           });
+                    });
+                } elseif ($statusArsip === 'belum_scan') {
+                    $query->whereIn('status', PengajuanCuti::APPROVED_STATUSES)
+                          ->where('metode_ttd', 'manual')
+                          ->where(function ($fq) {
+                              $fq->whereNull('file_arsip_final')
+                                 ->orWhere('file_arsip_final', '')
+                                 ->orWhere('file_arsip_final', '-');
+                          });
                 }
             })
             ->orderByRaw("CASE WHEN status IN ({$pendingQuoted}) THEN 0 ELSE 1 END")

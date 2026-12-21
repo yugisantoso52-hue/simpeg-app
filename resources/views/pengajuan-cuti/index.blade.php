@@ -273,6 +273,34 @@
                         :active="($filter ?? '') === 'tendik_pppk'"
                     />
                 </x-enterprise.stat-grid>
+
+                {{-- PILL RINGKASAN CEPAT JALUR PENGESAHAN (TTE vs MANUAL & KELENGKAPAN ARSIP) --}}
+                @php
+                    $metodeBaseParams = request()->except(['metode_ttd', 'status_arsip', 'page', 'dosen_pns_page', 'dosen_pppk_page', 'tendik_pns_page', 'tendik_pppk_page', 'non_asn_page']);
+                @endphp
+                <div class="flex flex-wrap items-center gap-2 bg-white border border-slate-200 rounded-xl px-4 py-2.5 shadow-2xs text-xs">
+                    <span class="font-bold text-slate-600 uppercase tracking-wider text-[11px] mr-1">Jalur Pengesahan:</span>
+                    <a href="{{ route('pengajuan-cuti.index', array_merge($metodeBaseParams, ['metode_ttd' => ($metodeTtd ?? '') === 'elektronik' ? '' : 'elektronik'])) }}"
+                       class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full font-bold border transition {{ ($metodeTtd ?? '') === 'elektronik' ? 'bg-emerald-600 text-white border-emerald-600' : 'bg-emerald-50 text-emerald-800 border-emerald-200 hover:bg-emerald-100' }}">
+                        <span>⚡ TTE Elektronik</span>
+                        <span class="font-mono">({{ $metodeSummary['elektronik'] ?? 0 }})</span>
+                    </a>
+                    <a href="{{ route('pengajuan-cuti.index', array_merge($metodeBaseParams, ['metode_ttd' => ($metodeTtd ?? '') === 'manual' ? '' : 'manual'])) }}"
+                       class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full font-bold border transition {{ ($metodeTtd ?? '') === 'manual' ? 'bg-amber-600 text-white border-amber-600' : 'bg-amber-50 text-amber-900 border-amber-300 hover:bg-amber-100' }}">
+                        <span>✍️ TTD Manual</span>
+                        <span class="font-mono">({{ $metodeSummary['manual'] ?? 0 }})</span>
+                    </a>
+                    <a href="{{ route('pengajuan-cuti.index', array_merge($metodeBaseParams, ['status_arsip' => ($statusArsip ?? '') === 'terarsip' ? '' : 'terarsip'])) }}"
+                       class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full font-bold border transition {{ ($statusArsip ?? '') === 'terarsip' ? 'bg-indigo-600 text-white border-indigo-600' : 'bg-indigo-50 text-indigo-800 border-indigo-200 hover:bg-indigo-100' }}">
+                        <span>✓ Arsip Final Lengkap</span>
+                        <span class="font-mono">({{ $metodeSummary['terarsip'] ?? 0 }})</span>
+                    </a>
+                    <a href="{{ route('pengajuan-cuti.index', array_merge($metodeBaseParams, ['status_arsip' => ($statusArsip ?? '') === 'belum_scan' ? '' : 'belum_scan'])) }}"
+                       class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full font-bold border transition {{ ($statusArsip ?? '') === 'belum_scan' ? 'bg-rose-600 text-white border-rose-600' : 'bg-rose-50 text-rose-800 border-rose-200 hover:bg-rose-100' }}">
+                        <span>📎 Manual Perlu Scan</span>
+                        <span class="font-mono">({{ $metodeSummary['belum_scan'] ?? 0 }})</span>
+                    </a>
+                </div>
             @endif
 
             {{-- FILTER & PENCARIAN --}}
@@ -342,10 +370,24 @@
                             @if($isMonitoringMode ?? false)
                                 <div class="md:col-span-1">
                                     <select name="tahun" class="w-full rounded-lg border-gray-300 text-sm focus:ring-emerald-500 focus:border-emerald-500">
-                                        <option value="">Semua Thn</option>
+                                        <option value="">Thn</option>
                                         @for($y = now()->year + 1; $y >= 2024; $y--)
                                             <option value="{{ $y }}" @selected(($tahun ?? null) == $y)>{{ $y }}</option>
                                         @endfor
+                                    </select>
+                                </div>
+                                <div class="md:col-span-2">
+                                    <select name="metode_ttd" class="w-full rounded-lg border-gray-300 text-sm focus:ring-emerald-500 focus:border-emerald-500">
+                                        <option value="">Semua Metode</option>
+                                        <option value="elektronik" @selected(($metodeTtd ?? '') === 'elektronik')>⚡ TTE Elektronik</option>
+                                        <option value="manual" @selected(($metodeTtd ?? '') === 'manual')>✍️ TTD Manual</option>
+                                    </select>
+                                </div>
+                                <div class="md:col-span-2">
+                                    <select name="status_arsip" class="w-full rounded-lg border-gray-300 text-sm focus:ring-emerald-500 focus:border-emerald-500">
+                                        <option value="">Semua Arsip</option>
+                                        <option value="terarsip" @selected(($statusArsip ?? '') === 'terarsip')>✓ Terarsip Final</option>
+                                        <option value="belum_scan" @selected(($statusArsip ?? '') === 'belum_scan')>📎 Manual Belum Scan</option>
                                     </select>
                                 </div>
                             @endif
@@ -354,7 +396,7 @@
                                 <button type="submit" class="w-full bg-slate-800 hover:bg-slate-900 text-white rounded-lg text-sm font-semibold py-2 px-3 transition">
                                     Filter
                                 </button>
-                                @if(request()->hasAny(['search', 'jenis', 'status', 'filter', 'tahun', 'unit_kerja_id', 'hari_ini', 'cuti_khusus']))
+                                @if(request()->hasAny(['search', 'jenis', 'status', 'filter', 'tahun', 'unit_kerja_id', 'hari_ini', 'cuti_khusus', 'metode_ttd', 'status_arsip']))
                                     <a href="{{ route('pengajuan-cuti.index', ($showMine ?? false) ? ['mine' => 1] : []) }}" class="px-3 py-2 bg-gray-100 hover:bg-gray-200 text-gray-600 rounded-lg text-sm transition">
                                         Reset
                                     </a>
@@ -363,7 +405,7 @@
                         </div>
                     </form>
 
-                    @if(($isMonitoringMode ?? false) && (!empty($filter) || !empty($tahun) || !empty($unitKerjaId) || ($hariIni ?? false) || ($cutiKhusus ?? false)))
+                    @if(($isMonitoringMode ?? false) && (!empty($filter) || !empty($tahun) || !empty($unitKerjaId) || ($hariIni ?? false) || ($cutiKhusus ?? false) || !empty($metodeTtd) || !empty($statusArsip)))
                         <div class="flex flex-wrap items-center justify-between gap-2 bg-blue-50 border border-blue-200 px-4 py-2 rounded-lg text-xs text-blue-800 font-medium">
                             <div class="flex flex-wrap items-center gap-2">
                                 <span>Filter Aktif:</span>
@@ -376,6 +418,12 @@
                                 @if(!empty($unitKerjaId))
                                     @php $activeUnit = ($unitKerjaList ?? collect())->firstWhere('id', $unitKerjaId); @endphp
                                     <span class="px-2 py-0.5 rounded bg-white border border-blue-200 font-bold">Unit: {{ $activeUnit?->nama_unit ?? '#' . $unitKerjaId }}</span>
+                                @endif
+                                @if(!empty($metodeTtd))
+                                    <span class="px-2 py-0.5 rounded bg-white border border-blue-200 font-bold">Metode: {{ $metodeTtd === 'manual' ? 'TTD Manual' : 'TTE Elektronik' }}</span>
+                                @endif
+                                @if(!empty($statusArsip))
+                                    <span class="px-2 py-0.5 rounded bg-white border border-blue-200 font-bold">Arsip: {{ $statusArsip === 'belum_scan' ? 'Manual Belum Scan' : 'Terarsip Final' }}</span>
                                 @endif
                                 @if($hariIni ?? false)
                                     <span class="px-2 py-0.5 rounded bg-white border border-blue-200 font-bold">Sedang Cuti Hari Ini</span>
@@ -402,15 +450,19 @@
                                     <th class="py-3.5 px-4">Pegawai</th>
                                 @endif
                                 <th class="py-3.5 px-4">Jenis Cuti</th>
-                                <th class="py-3.5 px-4">Tanggal Pelaksanaan</th>
+                                <th class="py-3.5 px-4 min-w-[180px]">Tgl Pengajuan &amp; Pelaksanaan</th>
                                 <th class="py-3.5 px-4 text-center">Durasi</th>
                                 <th class="py-3.5 px-4">Alasan</th>
-                                <th class="py-3.5 px-4 text-center">Status</th>
-                                <th class="py-3.5 px-4 text-center w-32">Aksi</th>
+                                <th class="py-3.5 px-4 text-center min-w-[205px]">Status, Metode &amp; Dokumen</th>
+                                <th class="py-3.5 px-4 text-center w-36">Aksi</th>
                             </tr>
                         </thead>
                         <tbody class="divide-y divide-gray-100">
                             @forelse($data as $row)
+                                @php
+                                    $metaSelf = $multiLeaveMeta[$row->id] ?? null;
+                                    $dokSelf  = $row->dokumen_status_info;
+                                @endphp
                                 <tr class="hover:bg-gray-50/70 transition">
                                     <td class="py-3 px-4 text-center text-gray-400 font-mono">
                                         {{ ($data->currentPage() - 1) * $data->perPage() + $loop->iteration }}
@@ -434,16 +486,23 @@
                                         </td>
                                     @endif
                                     <td class="py-3 px-4 font-semibold text-gray-800">
-                                        {{ $row->jenis_cuti }}
+                                        <div>{{ $row->jenis_cuti }}</div>
                                         @if($row->nomor_surat)
-                                            <div class="text-[11px] text-gray-500 font-mono">No: {{ $row->nomor_surat }}</div>
+                                            <div class="text-[11px] text-gray-500 font-mono mt-0.5">No: {{ $row->nomor_surat }}</div>
+                                        @endif
+                                        @if($metaSelf && $metaSelf['total'] > 1)
+                                            <span class="mt-1 inline-flex items-center px-1.5 py-0.5 rounded bg-indigo-50 text-indigo-700 border border-indigo-200 text-[10px] font-bold">
+                                                Ke-{{ $metaSelf['seq'] }}/{{ $metaSelf['total'] }} di {{ $metaSelf['tahun'] }}
+                                            </span>
                                         @endif
                                     </td>
                                     <td class="py-3 px-4">
-                                        <div class="text-xs font-semibold text-gray-900">
-                                            {{ $row->tanggal_mulai ? $row->tanggal_mulai->translatedFormat('d M Y') : '-' }} s.d.
+                                        <div class="text-[11px] text-slate-500">
+                                            <span class="font-semibold text-slate-600">Ajuan:</span>
+                                            <span class="font-mono">{{ $row->created_at ? $row->created_at->translatedFormat('d M Y') : '-' }}</span>
                                         </div>
-                                        <div class="text-xs text-gray-700">
+                                        <div class="text-xs font-semibold text-gray-900 mt-0.5">
+                                            {{ $row->tanggal_mulai ? $row->tanggal_mulai->translatedFormat('d M Y') : '-' }} s.d.
                                             {{ $row->tanggal_selesai ? $row->tanggal_selesai->translatedFormat('d M Y') : '-' }}
                                         </div>
                                     </td>
@@ -457,52 +516,83 @@
                                     </td>
                                     <td class="py-3 px-4">
                                         @php
+                                            $isApprSelf = $row->is_approved;
+                                            $isManSelf  = $row->is_manual_metode;
                                             $s1 = !empty($row->created_at);
-                                            $s2 = !empty($row->verifikasi_admin_at);
-                                            $s3 = !empty($row->paraf_kapokja_at);
-                                            $s4 = !empty($row->pertimbangan_atasan_at) || (!empty($row->pertimbangan_atasan) && $row->pertimbangan_atasan !== 'Menunggu Persetujuan');
-                                            $s5 = in_array($row->status, ['Disetujui', 'Ditolak']) || !empty($row->approved_at);
+                                            $s2 = !empty($row->verifikasi_admin_at) || $isApprSelf;
+                                            $s3 = !empty($row->paraf_kapokja_at) || $isApprSelf;
+                                            $s4 = !empty($row->pertimbangan_atasan_at) || (!empty($row->pertimbangan_atasan) && $row->pertimbangan_atasan !== 'Menunggu Persetujuan') || $isApprSelf;
+                                            $s5 = $isApprSelf || strtolower($row->status) === 'ditolak' || !empty($row->approved_at);
                                             $isDitolakCuti = strtolower($row->status) === 'ditolak';
+                                            $isBatalSelf   = strtolower($row->status) === 'dibatalkan';
                                             $totalCompletedCuti = (int)$s1 + (int)$s2 + (int)$s3 + (int)$s4 + (int)$s5;
                                             $pctCuti = round(($totalCompletedCuti / 5) * 100);
                                         @endphp
-                                        <div class="space-y-1.5 min-w-[160px]">
-                                            <div class="flex items-center justify-between gap-1">
+                                        <div class="space-y-1.5 min-w-[185px]">
+                                            <div class="flex flex-wrap items-center justify-between gap-1">
                                                 <span class="inline-block px-2 py-0.5 rounded-full text-[11px] font-semibold border {{ $row->status_badge_class }}">
                                                     {{ $row->status_label ?? $row->status }}
                                                 </span>
-                                                <span class="text-[10px] font-mono font-bold {{ $isDitolakCuti ? 'text-rose-600' : ($totalCompletedCuti == 5 ? 'text-emerald-700' : 'text-teal-700') }}">
-                                                    {{ $pctCuti }}%
+                                                <span class="px-1.5 py-0.5 rounded text-[10px] font-bold border {{ $isManSelf ? 'bg-amber-50 text-amber-900 border-amber-300' : 'bg-emerald-50 text-emerald-800 border-emerald-200' }}">
+                                                    {{ $isManSelf ? '✍️ Manual' : '⚡ TTE' }}
                                                 </span>
                                             </div>
 
-                                            {{-- Segmented 5-Step Visual Progress Bar --}}
-                                            <div class="flex items-center gap-1">
-                                                <div class="h-1.5 flex-1 rounded-full {{ $isDitolakCuti ? 'bg-rose-500' : ($s1 ? 'bg-emerald-500' : 'bg-slate-200') }}" title="1. Diajukan Pegawai"></div>
-                                                <div class="h-1.5 flex-1 rounded-full {{ $isDitolakCuti ? 'bg-rose-500' : ($s2 ? 'bg-emerald-500' : ($s1 ? 'bg-teal-500 animate-pulse' : 'bg-slate-200')) }}" title="2. Admin Screening"></div>
-                                                <div class="h-1.5 flex-1 rounded-full {{ $isDitolakCuti ? 'bg-rose-500' : ($s3 ? 'bg-emerald-500' : ($s2 ? 'bg-teal-500 animate-pulse' : 'bg-slate-200')) }}" title="3. Paraf Pokja"></div>
-                                                <div class="h-1.5 flex-1 rounded-full {{ $isDitolakCuti ? 'bg-rose-500' : ($s4 ? 'bg-emerald-500' : ($s3 ? 'bg-teal-500 animate-pulse' : 'bg-slate-200')) }}" title="4. Atasan Langsung"></div>
-                                                <div class="h-1.5 flex-1 rounded-full {{ $isDitolakCuti ? 'bg-rose-500' : ($s5 ? 'bg-emerald-500' : ($s4 ? 'bg-teal-500 animate-pulse' : 'bg-slate-200')) }}" title="5. TTE PYBMC"></div>
+                                            <div class="flex items-center justify-between gap-1">
+                                                <span class="inline-flex items-center px-2 py-0.5 rounded text-[10px] font-bold border {{ $dokSelf['class'] }}" title="{{ $dokSelf['label'] }}">
+                                                    {{ $dokSelf['short'] }}
+                                                </span>
+                                                @if(!$isManSelf || !$isApprSelf)
+                                                    <span class="text-[10px] font-mono font-bold {{ $isDitolakCuti ? 'text-rose-600' : ($isApprSelf ? 'text-emerald-700' : 'text-teal-700') }}">
+                                                        {{ $isApprSelf ? '100%' : $pctCuti . '%' }}
+                                                    </span>
+                                                @endif
                                             </div>
 
-                                            {{-- Step Labels --}}
-                                            <div class="flex items-center gap-1 text-[10px] text-slate-500">
-                                                <span class="{{ $s2 ? 'text-emerald-700 font-bold' : 'text-slate-400' }}">Admin {{ $s2 ? '✓' : '⏳' }}</span>
-                                                <span class="text-slate-300">›</span>
-                                                <span class="{{ $s3 ? 'text-emerald-700 font-bold' : 'text-slate-400' }}">Pokja {{ $s3 ? '✓' : '⏳' }}</span>
-                                                <span class="text-slate-300">›</span>
-                                                <span class="{{ $s4 ? 'text-emerald-700 font-bold' : 'text-slate-400' }}">Atasan {{ $s4 ? '✓' : '⏳' }}</span>
-                                                <span class="text-slate-300">›</span>
-                                                <span class="{{ $s5 ? 'text-emerald-700 font-bold' : 'text-slate-400' }}">PYBMC {{ $s5 ? '✓' : '⏳' }}</span>
-                                            </div>
+                                            @if($isApprSelf && $isManSelf)
+                                                <div class="h-1.5 w-full rounded-full {{ $row->has_scan_final ? 'bg-emerald-500' : 'bg-amber-400' }}"></div>
+                                                <div class="text-[10px] {{ $row->has_scan_final ? 'text-emerald-700 font-semibold' : 'text-amber-800 font-semibold' }}">
+                                                    {{ $row->has_scan_final ? '✓ Scan TTD Basah Terarsip' : '⚠️ Menunggu Upload Scan Admin' }}
+                                                </div>
+                                            @elseif($isManSelf && !$isDitolakCuti && !$isBatalSelf)
+                                                <div class="text-[10px] text-amber-800">
+                                                    Cetak PDF → TTD basah → Serahkan ke Admin
+                                                </div>
+                                            @elseif(!$isBatalSelf)
+                                                {{-- Segmented 5-Step Visual Progress Bar --}}
+                                                <div class="flex items-center gap-1">
+                                                    <div class="h-1.5 flex-1 rounded-full {{ $isDitolakCuti ? 'bg-rose-500' : ($s1 ? 'bg-emerald-500' : 'bg-slate-200') }}" title="1. Diajukan Pegawai"></div>
+                                                    <div class="h-1.5 flex-1 rounded-full {{ $isDitolakCuti ? 'bg-rose-500' : ($s2 ? 'bg-emerald-500' : ($s1 ? 'bg-teal-500 animate-pulse' : 'bg-slate-200')) }}" title="2. Admin Screening"></div>
+                                                    <div class="h-1.5 flex-1 rounded-full {{ $isDitolakCuti ? 'bg-rose-500' : ($s3 ? 'bg-emerald-500' : ($s2 ? 'bg-teal-500 animate-pulse' : 'bg-slate-200')) }}" title="3. Paraf Pokja"></div>
+                                                    <div class="h-1.5 flex-1 rounded-full {{ $isDitolakCuti ? 'bg-rose-500' : ($s4 ? 'bg-emerald-500' : ($s3 ? 'bg-teal-500 animate-pulse' : 'bg-slate-200')) }}" title="4. Atasan Langsung"></div>
+                                                    <div class="h-1.5 flex-1 rounded-full {{ $isDitolakCuti ? 'bg-rose-500' : ($s5 ? 'bg-emerald-500' : ($s4 ? 'bg-teal-500 animate-pulse' : 'bg-slate-200')) }}" title="5. TTE PYBMC"></div>
+                                                </div>
+
+                                                {{-- Step Labels --}}
+                                                <div class="flex items-center gap-1 text-[10px] text-slate-500">
+                                                    <span class="{{ $s2 ? 'text-emerald-700 font-bold' : 'text-slate-400' }}">Admin {{ $s2 ? '✓' : '⏳' }}</span>
+                                                    <span class="text-slate-300">›</span>
+                                                    <span class="{{ $s3 ? 'text-emerald-700 font-bold' : 'text-slate-400' }}">Pokja {{ $s3 ? '✓' : '⏳' }}</span>
+                                                    <span class="text-slate-300">›</span>
+                                                    <span class="{{ $s4 ? 'text-emerald-700 font-bold' : 'text-slate-400' }}">Atasan {{ $s4 ? '✓' : '⏳' }}</span>
+                                                    <span class="text-slate-300">›</span>
+                                                    <span class="{{ $s5 ? 'text-emerald-700 font-bold' : 'text-slate-400' }}">PYBMC {{ $s5 ? '✓' : '⏳' }}</span>
+                                                </div>
+                                            @endif
                                         </div>
                                     </td>
                                     <td class="py-3 px-4 text-center">
-                                        <div class="flex items-center justify-center gap-1.5">
+                                        <div class="flex items-center justify-center gap-1">
                                             <a href="{{ route('pengajuan-cuti.show', $row->id) }}"
                                                class="p-1.5 text-blue-600 hover:bg-blue-50 rounded transition" title="Lihat Detail & Persetujuan">
                                                 🔍
                                             </a>
+                                            @if($row->has_scan_final)
+                                                <a href="{{ route('pengajuan-cuti.arsip-final', $row->id) }}" target="_blank"
+                                                   class="p-1.5 text-indigo-600 hover:bg-indigo-50 rounded transition" title="Lihat Scan TTD Basah Final">
+                                                    📎
+                                                </a>
+                                            @endif
                                             <a href="{{ route('pengajuan-cuti.cetak-pdf', $row->id) }}" target="_blank"
                                                class="p-1.5 text-emerald-600 hover:bg-emerald-50 rounded transition" title="Cetak Formulir Cuti BKN">
                                                 📄
@@ -545,6 +635,7 @@
                     @if((empty($filter) && ($dukCounts['dosen_pns'] ?? 0) > 0) || ($filter ?? '') === 'dosen_pns')
                         @include('pengajuan-cuti._cuti_monitoring_table', [
                             'items'           => $dosenPnsCuti,
+                            'multiLeaveMeta'  => $multiLeaveMeta ?? [],
                             'sectionTitle'    => 'I. PENGAJUAN CUTI DOSEN PNS',
                             'sectionSubtitle' => 'Tenaga Pendidik PNS (7 Hak Cuti — PerBKN 24/2017 jo. 7/2021)',
                             'icon'            => '👨‍🏫',
@@ -556,6 +647,7 @@
                     @if((empty($filter) && ($dukCounts['dosen_pppk'] ?? 0) > 0) || ($filter ?? '') === 'dosen_pppk')
                         @include('pengajuan-cuti._cuti_monitoring_table', [
                             'items'           => $dosenPppkCuti,
+                            'multiLeaveMeta'  => $multiLeaveMeta ?? [],
                             'sectionTitle'    => 'II. PENGAJUAN CUTI DOSEN PPPK',
                             'sectionSubtitle' => 'Tenaga Pendidik PPPK (4 Hak Cuti — PerBKN 7/2022)',
                             'icon'            => '🎓',
@@ -567,6 +659,7 @@
                     @if((empty($filter) && ($dukCounts['tendik_pns'] ?? 0) > 0) || ($filter ?? '') === 'tendik_pns')
                         @include('pengajuan-cuti._cuti_monitoring_table', [
                             'items'           => $tendikPnsCuti,
+                            'multiLeaveMeta'  => $multiLeaveMeta ?? [],
                             'sectionTitle'    => 'III. PENGAJUAN CUTI TENDIK PNS',
                             'sectionSubtitle' => 'Tenaga Kependidikan PNS (7 Hak Cuti — PerBKN 24/2017 jo. 7/2021)',
                             'icon'            => '💼',
@@ -578,6 +671,7 @@
                     @if((empty($filter) && ($dukCounts['tendik_pppk'] ?? 0) > 0) || ($filter ?? '') === 'tendik_pppk')
                         @include('pengajuan-cuti._cuti_monitoring_table', [
                             'items'           => $tendikPppkCuti,
+                            'multiLeaveMeta'  => $multiLeaveMeta ?? [],
                             'sectionTitle'    => 'IV. PENGAJUAN CUTI TENDIK PPPK',
                             'sectionSubtitle' => 'Tenaga Kependidikan PPPK (4 Hak Cuti — PerBKN 7/2022)',
                             'icon'            => '🏢',
@@ -589,6 +683,7 @@
                     @if((empty($filter) && ($dukCounts['non_asn'] ?? 0) > 0) || ($filter ?? '') === 'non_asn')
                         @include('pengajuan-cuti._cuti_monitoring_table', [
                             'items'           => $nonAsnCuti,
+                            'multiLeaveMeta'  => $multiLeaveMeta ?? [],
                             'sectionTitle'    => 'V. PENGAJUAN IZIN / CUTI NON-ASN (PHL / ULP)',
                             'sectionSubtitle' => 'Pegawai Kontrak / Harian Lepas Unit Kerja',
                             'icon'            => '📋',

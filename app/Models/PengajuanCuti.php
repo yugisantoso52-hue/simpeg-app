@@ -150,6 +150,88 @@ class PengajuanCuti extends Model
         return (string)$this->status;
     }
 
+    public function getIsManualMetodeAttribute(): bool
+    {
+        return strtolower((string) ($this->metode_ttd ?? 'elektronik')) === 'manual';
+    }
+
+    public function getIsApprovedAttribute(): bool
+    {
+        return in_array($this->status, self::APPROVED_STATUSES, true);
+    }
+
+    public function getHasScanFinalAttribute(): bool
+    {
+        return !empty($this->file_arsip_final) && $this->file_arsip_final !== '-';
+    }
+
+    public function getIsArsipLengkapAttribute(): bool
+    {
+        return $this->status_arsip === 'terarsip'
+            || ($this->is_approved && !$this->is_manual_metode)
+            || $this->has_scan_final;
+    }
+
+    public function getMetodeLabelAttribute(): string
+    {
+        return $this->is_manual_metode ? 'TTD Manual' : 'TTE Elektronik';
+    }
+
+    public function getDokumenStatusInfoAttribute(): array
+    {
+        if (in_array($this->status, [self::STATUS_DITOLAK, self::STATUS_DIBATALKAN], true)) {
+            return [
+                'code'  => 'closed',
+                'label' => 'Tidak Diterbitkan',
+                'short' => 'Tdk Terbit',
+                'class' => 'bg-slate-100 text-slate-600 border-slate-300',
+            ];
+        }
+
+        if ($this->is_approved && $this->is_manual_metode && $this->has_scan_final) {
+            return [
+                'code'  => 'arsip_manual',
+                'label' => 'Scan TTD Basah Terarsip',
+                'short' => 'Scan Terarsip',
+                'class' => 'bg-emerald-50 text-emerald-800 border-emerald-300',
+            ];
+        }
+
+        if ($this->is_approved && $this->is_manual_metode && !$this->has_scan_final) {
+            return [
+                'code'  => 'menunggu_scan',
+                'label' => 'Disetujui • Belum Upload Scan',
+                'short' => 'Perlu Scan',
+                'class' => 'bg-amber-50 text-amber-900 border-amber-300',
+            ];
+        }
+
+        if ($this->is_approved && !$this->is_manual_metode) {
+            return [
+                'code'  => 'tte_sah',
+                'label' => 'PDF TTE Sah & Terarsip',
+                'short' => 'TTE Sah',
+                'class' => 'bg-indigo-50 text-indigo-800 border-indigo-300',
+            ];
+        }
+
+        if ($this->is_manual_metode) {
+            return [
+                'code'  => 'proses_manual',
+                'label' => 'Draft Manual • Menunggu TTD Basah & Scan',
+                'short' => 'Menunggu TTD Basah',
+                'class' => 'bg-amber-50 text-amber-800 border-amber-300',
+            ];
+        }
+
+        return [
+            'code'  => 'proses_tte',
+            'label' => 'Dalam Alur TTE Digital',
+            'short' => 'Proses TTE',
+            'class' => 'bg-sky-50 text-sky-800 border-sky-300',
+        ];
+    }
+
     public function getStatusBadgeClassAttribute(): string
     {
         return match ($this->status) {

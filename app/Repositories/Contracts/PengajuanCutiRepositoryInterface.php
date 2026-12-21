@@ -18,7 +18,9 @@ interface PengajuanCutiRepositoryInterface extends BaseRepositoryInterface
         ?int $tahun = null,
         ?int $unitKerjaId = null,
         bool $hariIni = false,
-        bool $cutiKhusus = false
+        bool $cutiKhusus = false,
+        ?string $metodeTtd = null,
+        ?string $statusArsip = null
     ): LengthAwarePaginator;
 
     public function getStatistics(?int $pegawaiId = null, ?array $bawahanIds = null): array;

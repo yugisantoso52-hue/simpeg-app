@@ -482,6 +482,41 @@
                         <span class="text-[11px] text-gray-500 mt-1 block">Wajib untuk Cuti Sakit > 1 hari (Surat Keterangan Dokter). Format: PDF/JPG/PNG (Maks 4MB).</span>
                     </div>
 
+                    {{-- Metode Pengesahan Dokumen (TTE Elektronik vs TTD Manual Basah) --}}
+                    @php $oldMetodeTtd = old('metode_ttd', 'elektronik'); @endphp
+                    <div class="space-y-2 pt-2 border-t border-gray-100" x-data="{ metodeTtd: @js($oldMetodeTtd) }">
+                        <label class="block text-sm font-semibold text-gray-700">
+                            Metode Pengesahan Dokumen Cuti
+                        </label>
+                        <div class="grid grid-cols-1 md:grid-cols-2 gap-3">
+                            <label class="relative flex items-start gap-3 p-3.5 rounded-xl border-2 cursor-pointer transition"
+                                   :class="metodeTtd === 'elektronik' ? 'border-emerald-500 bg-emerald-50/60 shadow-xs' : 'border-gray-200 bg-white hover:border-gray-300'">
+                                <input type="radio" name="metode_ttd" value="elektronik" x-model="metodeTtd" class="mt-0.5 text-emerald-600 focus:ring-emerald-500">
+                                <div class="text-xs leading-relaxed">
+                                    <div class="font-bold text-slate-900 flex items-center gap-1.5">
+                                        <span>⚡</span> TTE Elektronik (Alur Digital 4 Tahap)
+                                    </div>
+                                    <p class="text-slate-600 mt-0.5">
+                                        Verifikasi &amp; tanda tangan dilakukan secara digital (Admin Screening → Ka Pokja → Atasan Langsung → PYBMC). PDF sah otomatis terarsip dengan QR Code.
+                                    </p>
+                                </div>
+                            </label>
+
+                            <label class="relative flex items-start gap-3 p-3.5 rounded-xl border-2 cursor-pointer transition"
+                                   :class="metodeTtd === 'manual' ? 'border-amber-500 bg-amber-50/70 shadow-xs' : 'border-gray-200 bg-white hover:border-gray-300'">
+                                <input type="radio" name="metode_ttd" value="manual" x-model="metodeTtd" class="mt-0.5 text-amber-600 focus:ring-amber-500">
+                                <div class="text-xs leading-relaxed">
+                                    <div class="font-bold text-slate-900 flex items-center gap-1.5">
+                                        <span>✍️</span> TTD Manual / Basah (Cetak Kertas &amp; Scan)
+                                    </div>
+                                    <p class="text-slate-600 mt-0.5">
+                                        Cetak draft PDF, mintakan paraf &amp; tanda tangan basah di kertas, lalu Admin Kepegawaian mengunggah scan dokumen bertanda tangan untuk langsung disahkan &amp; diarsipkan.
+                                    </p>
+                                </div>
+                            </label>
+                        </div>
+                    </div>
+
                     {{-- Tombol Aksi --}}
                     <div class="flex justify-end gap-3 pt-4 border-t border-gray-100">
                         <a href="{{ route('pengajuan-cuti.index') }}"

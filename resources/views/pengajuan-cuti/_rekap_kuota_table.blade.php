@@ -57,7 +57,7 @@
                     <th colspan="9" class="py-2 px-3 text-center bg-slate-200/90 border-b border-r border-gray-300 text-slate-900 tracking-wider">
                         JENIS CUTI (UU No. 20/2023 • PerBKN 7/2021 [PNS] &amp; PerBKN 7/2022 [PPPK])
                     </th>
-                    <th rowspan="2" class="py-3 px-3 text-center border-r border-gray-200 min-w-[160px] bg-slate-100">Tgl Pengajuan</th>
+                    <th rowspan="2" class="py-3 px-3 text-center border-r border-gray-200 min-w-[235px] bg-slate-100">Tgl Pengajuan &amp; Pelaksanaan</th>
                     <th rowspan="2" class="py-3 px-2 text-center w-24 bg-slate-100">Aksi</th>
                 </tr>
                 <tr class="bg-slate-50 text-[10px] text-slate-700 border-b border-gray-200">
@@ -264,18 +264,51 @@
                                 @endif
                             </div>
                         </td>
-                        {{-- Tgl Pengajuan --}}
-                        <td class="py-2.5 px-3 border-r border-gray-100 text-[11px] leading-tight">
-                            <div class="flex items-center justify-between gap-1.5">
-                                @if($rekap['tgl_pengajuan'] !== '-')
-                                    <a href="{{ route('pengajuan-cuti.index', ['search' => $p->nip ?: $p->nama, 'tahun' => $tahun]) }}"
-                                       class="font-medium text-indigo-700 hover:text-indigo-900 hover:underline"
-                                       title="Lihat daftar transaksi cuti pegawai pada tahun {{ $tahun }}">
-                                        {{ $rekap['tgl_pengajuan'] }}
-                                    </a>
-                                @else
-                                    <span class="text-slate-300">-</span>
-                                @endif
+                        {{-- Tgl Pengajuan & Pelaksanaan (Multi-Cuti Stacked List) --}}
+                        <td class="py-2 px-3 border-r border-gray-100 text-[10px] leading-snug">
+                            @php
+                                $txList = $rekap['daftar_transaksi'] ?? [];
+                                $txTotal = count($txList);
+                            @endphp
+                            <div class="flex items-start justify-between gap-1.5" x-data="{ expandTx: false }">
+                                <div class="flex-1 min-w-0 space-y-1">
+                                    @if($txTotal > 0)
+                                        @if($txTotal > 1)
+                                            <div class="inline-flex items-center px-1.5 py-0.5 rounded bg-indigo-50 text-indigo-800 border border-indigo-200 text-[9px] font-bold">
+                                                {{ $txTotal }}x Cuti di {{ $tahun }}
+                                            </div>
+                                        @endif
+                                        @foreach($txList as $tx)
+                                            <div @if($loop->index >= 2) x-show="expandTx" x-cloak @endif
+                                                 class="p-1.5 rounded bg-slate-50 border border-slate-200/80 hover:border-indigo-300 transition">
+                                                <a href="{{ route('pengajuan-cuti.show', $tx['id']) }}" class="block group">
+                                                    <div class="flex items-center justify-between gap-1">
+                                                        <span class="font-bold text-slate-800 group-hover:text-indigo-700">
+                                                            #{{ $tx['urutan'] }} [{{ $tx['jenis_singkat'] }}]
+                                                        </span>
+                                                        <span class="px-1 rounded text-[8.5px] font-bold border {{ $tx['metode_ttd'] === 'manual' ? 'bg-amber-50 text-amber-900 border-amber-300' : 'bg-emerald-50 text-emerald-800 border-emerald-200' }}">
+                                                            {{ $tx['metode_ttd'] === 'manual' ? 'Manual' : 'TTE' }}
+                                                        </span>
+                                                    </div>
+                                                    <div class="text-slate-500">
+                                                        Ajuan: <span class="font-mono text-slate-700">{{ $tx['tgl_pengajuan_singkat'] }}</span>
+                                                    </div>
+                                                    <div class="text-indigo-700 font-semibold group-hover:underline">
+                                                        Pelaks: {{ $tx['tgl_pelaksanaan_label'] }} ({{ $tx['jumlah_hari'] }} hk)
+                                                    </div>
+                                                </a>
+                                            </div>
+                                        @endforeach
+                                        @if($txTotal > 2)
+                                            <button type="button" @click="expandTx = !expandTx"
+                                                    class="text-[10px] font-bold text-indigo-700 hover:text-indigo-900 underline cursor-pointer">
+                                                <span x-text="expandTx ? 'Sembunyikan' : '+{{ $txTotal - 2 }} pengajuan lainnya'">+{{ $txTotal - 2 }} pengajuan lainnya</span>
+                                            </button>
+                                        @endif
+                                    @else
+                                        <span class="text-slate-300">-</span>
+                                    @endif
+                                </div>
                                 @if($canEditRow)
                                     @php
                                         $latestJenisNorm = $txLatest?->jenis_cuti === 'Cuti Karena Alasan Penting'
@@ -284,7 +317,7 @@
                                     @endphp
                                     <button type="button" title="Koreksi Tanggal Pengajuan / Transaksi Cuti"
                                             @click="openJenisEdit({{ $p->id }}, {{ $pNamaJs }}, {{ $tahun }}, {{ \Illuminate\Support\Js::from($latestJenisNorm) }}, {{ $txLatest?->id ?? 'null' }}, {{ \Illuminate\Support\Js::from($txLatest?->tanggal_mulai?->format('Y-m-d') ?? $defaultDate) }}, {{ \Illuminate\Support\Js::from($txLatest?->tanggal_selesai?->format('Y-m-d') ?? $defaultDate) }}, {{ $txLatest?->jumlah_hari ?? 1 }}, {{ \Illuminate\Support\Js::from($txLatest?->nomor_surat ?? '') }}, {{ \Illuminate\Support\Js::from($txLatest?->alasan ?? '') }}, {{ $isPppkRow ? 'true' : 'false' }}, true)"
-                                            class="text-[9px] text-gray-300 hover:text-indigo-600 shrink-0">✏️</button>
+                                            class="text-[9px] text-gray-300 hover:text-indigo-600 shrink-0 mt-0.5">✏️</button>
                                 @endif
                             </div>
                         </td>

@@ -20,6 +20,7 @@ class StorePengajuanCutiRequest extends FormRequest
             'alasan'             => 'required|string|min:5',
             'alamat_selama_cuti' => 'nullable|string|max:255',
             'nomor_telepon'      => 'nullable|string|max:30',
+            'metode_ttd'         => 'nullable|in:elektronik,manual',
             'file_lampiran'      => 'nullable|file|mimes:pdf,jpg,jpeg,png|max:4096',
         ];
 

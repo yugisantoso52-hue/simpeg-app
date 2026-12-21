@@ -68,13 +68,15 @@
         <table class="border-table">
             <thead>
                 <tr>
-                    <th style="width: 4%;">NO</th>
-                    <th style="width: 24%;">NAMA PEGAWAI / NIP / UNIT KERJA</th>
-                    <th style="width: 15%;">JENIS CUTI</th>
-                    <th style="width: 15%;">NO. SURAT IZIN</th>
-                    <th style="width: 17%;">TANGGAL PELAKSANAAN</th>
-                    <th style="width: 8%;">DURASI</th>
-                    <th style="width: 17%;">STATUS</th>
+                    <th style="width: 3%;">NO</th>
+                    <th style="width: 21%;">NAMA PEGAWAI / NIP / UNIT KERJA</th>
+                    <th style="width: 13%;">JENIS CUTI</th>
+                    <th style="width: 12%;">NO. SURAT IZIN</th>
+                    <th style="width: 9%;">TGL PENGAJUAN</th>
+                    <th style="width: 15%;">TANGGAL PELAKSANAAN</th>
+                    <th style="width: 7%;">DURASI</th>
+                    <th style="width: 10%;">METODE / ARSIP</th>
+                    <th style="width: 10%;">STATUS</th>
                 </tr>
             </thead>
             <tbody>
@@ -83,21 +85,26 @@
                         <td class="text-center">{{ $loop->iteration }}</td>
                         <td>
                             <div class="text-bold">{{ $row->pegawai?->nama_lengkap ?? $row->pegawai?->nama ?? '-' }}</div>
-                            <div style="font-size: 8pt;">NIP. {{ $row->pegawai?->nip ?? '-' }} ({{ $row->pegawai?->status_asn_cuti ?? 'ASN' }})</div>
-                            <div style="font-size: 8pt; color: #444;">{{ $row->pegawai?->unit_kerja_tampil ?? '-' }}</div>
+                            <div style="font-size: 7.5pt;">NIP. {{ $row->pegawai?->nip ?? '-' }} ({{ $row->pegawai?->status_asn_cuti ?? 'ASN' }})</div>
+                            <div style="font-size: 7.5pt; color: #444;">{{ $row->pegawai?->unit_kerja_tampil ?? '-' }}</div>
                         </td>
                         <td>{{ $row->jenis_cuti }}</td>
-                        <td class="text-center">{{ $row->nomor_surat ?: '-' }}</td>
+                        <td class="text-center" style="font-size: 7.5pt;">{{ $row->nomor_surat ?: '-' }}</td>
+                        <td class="text-center">{{ $row->created_at ? $row->created_at->format('d/m/Y') : '-' }}</td>
                         <td class="text-center">
                             {{ $row->tanggal_mulai ? $row->tanggal_mulai->format('d/m/Y') : '-' }} s.d.
                             {{ $row->tanggal_selesai ? $row->tanggal_selesai->format('d/m/Y') : '-' }}
                         </td>
                         <td class="text-center text-bold">{{ $row->jumlah_hari }} Hari</td>
+                        <td class="text-center" style="font-size: 7.5pt;">
+                            {{ $row->metode_label }}<br>
+                            <span style="color: #444;">({{ $row->dokumen_status_info['short'] }})</span>
+                        </td>
                         <td class="text-center">{{ $row->status }}</td>
                     </tr>
                 @empty
                     <tr>
-                        <td colspan="7" class="text-center" style="font-style: italic; color: #666; padding: 10px;">
+                        <td colspan="9" class="text-center" style="font-style: italic; color: #666; padding: 10px;">
                             Belum ada catatan transaksi cuti pegawai pada tahun {{ $tahun }}.
                         </td>
                     </tr>
@@ -168,12 +175,14 @@
         <table class="border-table">
             <thead>
                 <tr>
-                    <th style="width: 5%;">NO</th>
-                    <th style="width: 22%;">JENIS CUTI</th>
-                    <th style="width: 20%;">NO. SURAT IZIN</th>
-                    <th style="width: 23%;">TANGGAL PELAKSANAAN</th>
-                    <th style="width: 12%;">DURASI</th>
-                    <th style="width: 18%;">STATUS</th>
+                    <th style="width: 4%;">NO</th>
+                    <th style="width: 18%;">JENIS CUTI</th>
+                    <th style="width: 15%;">NO. SURAT IZIN</th>
+                    <th style="width: 12%;">TGL PENGAJUAN</th>
+                    <th style="width: 19%;">TANGGAL PELAKSANAAN</th>
+                    <th style="width: 9%;">DURASI</th>
+                    <th style="width: 11%;">METODE / ARSIP</th>
+                    <th style="width: 12%;">STATUS</th>
                 </tr>
             </thead>
             <tbody>
@@ -181,17 +190,22 @@
                     <tr>
                         <td class="text-center">{{ $loop->iteration }}</td>
                         <td>{{ $row->jenis_cuti }}</td>
-                        <td class="text-center">{{ $row->nomor_surat ?: '-' }}</td>
+                        <td class="text-center" style="font-size: 7.5pt;">{{ $row->nomor_surat ?: '-' }}</td>
+                        <td class="text-center">{{ $row->created_at ? $row->created_at->format('d/m/Y') : '-' }}</td>
                         <td class="text-center">
                             {{ $row->tanggal_mulai ? $row->tanggal_mulai->format('d/m/Y') : '-' }} s.d.
                             {{ $row->tanggal_selesai ? $row->tanggal_selesai->format('d/m/Y') : '-' }}
                         </td>
                         <td class="text-center text-bold">{{ $row->jumlah_hari }} Hari</td>
+                        <td class="text-center" style="font-size: 7.5pt;">
+                            {{ $row->metode_label }}<br>
+                            <span style="color: #444;">({{ $row->dokumen_status_info['short'] }})</span>
+                        </td>
                         <td class="text-center">{{ $row->status }}</td>
                     </tr>
                 @empty
                     <tr>
-                        <td colspan="6" class="text-center" style="font-style: italic; color: #666; padding: 10px;">
+                        <td colspan="8" class="text-center" style="font-style: italic; color: #666; padding: 10px;">
                             Belum ada catatan pengambilan cuti pada tahun {{ $tahun }}.
                         </td>
                     </tr>

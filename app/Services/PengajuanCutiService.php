@@ -27,7 +27,9 @@ class PengajuanCutiService
         ?int $tahun = null,
         ?int $unitKerjaId = null,
         bool $hariIni = false,
-        bool $cutiKhusus = false
+        bool $cutiKhusus = false,
+        ?string $metodeTtd = null,
+        ?string $statusArsip = null
     ) {
         return $this->repository->filter(
             $search,
@@ -39,7 +41,9 @@ class PengajuanCutiService
             $tahun,
             $unitKerjaId,
             $hariIni,
-            $cutiKhusus
+            $cutiKhusus,
+            $metodeTtd,
+            $statusArsip
         );
     }
 
@@ -148,6 +152,10 @@ class PengajuanCutiService
             $data['jumlah_hari']         = $jumlahHari;
             $data['atasan_langsung_id']  = $atasanUser?->id;
             $data['pybmc_id']            = $pybmcUser?->id;
+            $data['metode_ttd']          = in_array($data['metode_ttd'] ?? null, ['elektronik', 'manual'], true)
+                ? $data['metode_ttd']
+                : 'elektronik';
+            $data['status_arsip']        = 'belum_diarsipkan';
             $data['status']              = 'Menunggu Persetujuan';
 
             $cuti = $this->repository->create($data);
@@ -395,6 +403,87 @@ class PengajuanCutiService
                 } catch (\Throwable $e) {
                     // Ignore notification failure
                 }
+            }
+
+            return $updatedCuti;
+        });
+    }
+
+    /**
+     * Penyelesaian & Pengarsipan Jalur TTD Manual (Basah) oleh Admin / Eksekutif Kepegawaian
+     * dengan melampirkan bukti scan dokumen bertanda tangan basah.
+     */
+    public function finalizeManual(
+        int $id,
+        int $actorUserId,
+        UploadedFile $scanFile,
+        ?string $nomorSurat = null,
+        ?string $catatan = null
+    ): PengajuanCuti {
+        return DB::transaction(function () use ($id, $actorUserId, $scanFile, $nomorSurat, $catatan) {
+            $cuti = $this->repository->findOrFail($id);
+            $actor = \App\Models\User::find($actorUserId);
+
+            if (in_array($cuti->status, array_merge(PengajuanCuti::APPROVED_STATUSES, ['Ditolak', 'Dibatalkan']), true)) {
+                throw ValidationException::withMessages([
+                    'file_arsip_final' => "Permohonan cuti ini sudah berstatus final ({$cuti->status}). Untuk mengganti file scan final, gunakan panel upload scan arsip di atas.",
+                ]);
+            }
+
+            if (!$cuti->is_manual_metode) {
+                throw ValidationException::withMessages([
+                    'file_arsip_final' => 'Penyelesaian cepat dengan upload scan basah hanya berlaku untuk jalur TTD Manual. Silakan alihkan metode pengesahan ke Manual terlebih dahulu atau selesaikan alur TTE digital 4 tahap.',
+                ]);
+            }
+
+            $now = now();
+            $updateData = [
+                'status'                 => PengajuanCuti::STATUS_DISETUJUI,
+                'metode_ttd'             => 'manual',
+                'verifikasi_admin_at'    => $cuti->verifikasi_admin_at ?? $now,
+                'verifikasi_admin_by'    => $cuti->verifikasi_admin_by ?? $actorUserId,
+                'pertimbangan_atasan'    => $cuti->pertimbangan_atasan ?: 'Disetujui (TTD Manual Basah)',
+                'pertimbangan_atasan_at' => $cuti->pertimbangan_atasan_at ?? $now,
+                'approved_by'            => $actorUserId,
+                'approved_at'            => $now,
+                'catatan_pimpinan'       => $catatan ?: ($cuti->catatan_pimpinan ?: 'Disahkan melalui TTD & Paraf Manual (Basah) dengan bukti scan arsip final terlampir.'),
+            ];
+
+            if ($nomorSurat !== null && trim($nomorSurat) !== '') {
+                $updateData['nomor_surat'] = trim($nomorSurat);
+            }
+
+            $this->repository->update($id, $updateData);
+
+            $updatedCuti = app(ArsipPersuratanService::class)->uploadScanManual(
+                'cuti',
+                $cuti->id,
+                $scanFile,
+                $actorUserId
+            );
+
+            ActivityLoggerService::log(
+                activityType: 'MANUAL_FINALIZE',
+                description: "Penyelesaian & Pengarsipan TTD Manual E-Cuti #{$updatedCuti->id} (nomor: " . ($updatedCuti->nomor_surat ?? '-') . ").",
+                subjectType: 'PengajuanCuti',
+                subjectId: $updatedCuti->id,
+                changes: [
+                    'status'          => $updatedCuti->status,
+                    'metode_ttd'      => $updatedCuti->metode_ttd,
+                    'status_arsip'    => $updatedCuti->status_arsip,
+                    'nomor_surat'     => $updatedCuti->nomor_surat,
+                    'has_scan_upload' => true,
+                ],
+                user: $actor
+            );
+
+            try {
+                $employeeUser = \App\Models\User::where('pegawai_id', $cuti->pegawai_id)->first();
+                if ($employeeUser && $actor) {
+                    $employeeUser->notify(new \App\Notifications\CutiStatusNotification($updatedCuti, $actor, PengajuanCuti::STATUS_DISETUJUI));
+                }
+            } catch (\Throwable $e) {
+                // Ignore notification failure
             }
 
             return $updatedCuti;

@@ -46,12 +46,13 @@
         // 5. Keputusan & TTE / TTD PYBMC (Wadek II / Dekan)
         
         $step1Done = !empty($model->created_at);
-        $step2Done = !empty($model->verifikasi_admin_at);
-        $step3Done = !empty($model->paraf_kapokja_at);
+        $step2Done = !empty($model->verifikasi_admin_at) || $isFinished;
+        $step3Done = !empty($model->paraf_kapokja_at) || $isFinished;
         $step4Done = !empty($model->pertimbangan_atasan_at)
             || !empty($model->paraf_kabag_at)
-            || (!empty($model->pertimbangan_atasan) && $model->pertimbangan_atasan !== 'Menunggu Persetujuan');
-        $step5Done = in_array($model->status, ['Disetujui', 'Ditolak']) || !empty($model->approved_at);
+            || (!empty($model->pertimbangan_atasan) && $model->pertimbangan_atasan !== 'Menunggu Persetujuan')
+            || $isFinished;
+        $step5Done = in_array($model->status, ['Disetujui', 'Ditolak', 'Selesai']) || !empty($model->approved_at);
 
         $atasanDisplayName = $model->atasanLangsung?->pegawai?->nama_lengkap
             ?? $model->atasanLangsung?->name
@@ -60,6 +61,59 @@
             ?? $model->approvedBy?->name
             ?? ($wd2Nama . ' / Dekan');
 
+        if ($isManualMetode) {
+            $hasScanArsip = !empty($model->file_arsip_final) && $model->file_arsip_final !== '-';
+            $manualStep2Done = $step5Done || $step4Done || $step3Done || !empty($model->verifikasi_admin_at);
+            $manualStep3Done = $step5Done && !$isRejected;
+            $manualStep4Done = ($model->status_arsip === 'terarsip') || $hasScanArsip;
+
+            $steps = [
+                [
+                    'number' => 1,
+                    'title'  => 'Pengajuan Berkas',
+                    'role'   => 'Pemohon Cuti',
+                    'person' => $model->pegawai?->nama_lengkap ?? $model->pegawai?->nama ?? 'Pegawai',
+                    'date'   => $model->created_at ? $model->created_at->format('d/m/Y H:i') : null,
+                    'done'   => $step1Done,
+                    'active' => false,
+                    'desc'   => 'Permohonan terdaftar — silakan cetak draft PDF manual',
+                    'icon'   => '📝',
+                ],
+                [
+                    'number' => 2,
+                    'title'  => 'Paraf & TTD Basah',
+                    'role'   => 'Pokja / Atasan / PYBMC',
+                    'person' => 'Tandatangan di Kertas',
+                    'date'   => ($model->pertimbangan_atasan_at ?? $model->paraf_kapokja_at ?? $model->verifikasi_admin_at)?->format('d/m/Y H:i'),
+                    'done'   => $manualStep2Done,
+                    'active' => $step1Done && !$manualStep2Done && !$isRejected && !$isCanceled,
+                    'desc'   => 'Proses tanda tangan & paraf basah pada lembar cetak',
+                    'icon'   => '✍️',
+                ],
+                [
+                    'number' => 3,
+                    'title'  => 'Pengesahan Final',
+                    'role'   => 'PYBMC / Admin Arsip',
+                    'person' => $pybmcDisplayName,
+                    'date'   => $model->approved_at ? $model->approved_at->format('d/m/Y H:i') : null,
+                    'done'   => $manualStep3Done,
+                    'active' => $manualStep2Done && !$manualStep3Done && !$isRejected && !$isCanceled,
+                    'desc'   => 'Status berubah Disetujui saat disahkan atau scan diunggah',
+                    'icon'   => '🏛️',
+                ],
+                [
+                    'number' => 4,
+                    'title'  => 'Upload Scan Final',
+                    'role'   => 'Arsip Privat SIKAP',
+                    'person' => $hasScanArsip ? 'Berkas Scan Terlampir' : 'Menunggu Scan PDF/JPG',
+                    'date'   => $model->diarsipkan_at ? $model->diarsipkan_at->format('d/m/Y H:i') : null,
+                    'done'   => $manualStep4Done,
+                    'active' => $manualStep3Done && !$manualStep4Done && !$isRejected && !$isCanceled,
+                    'desc'   => 'Bukti scan bertanda tangan basah tersimpan terpadu',
+                    'icon'   => '📎',
+                ],
+            ];
+        } else {
         $steps = [
             [
                 'number' => 1,
@@ -85,7 +139,7 @@
             ],
             [
                 'number' => 3,
-                'title' => $isManualMetode ? 'Paraf Manual Pokja' : 'Paraf Koordinasi',
+                'title' => 'Paraf Koordinasi',
                 'role' => 'Ka. Pokja Keu-Kepeg',
                 'person' => $kaPokjaNama,
                 'date' => $model->paraf_kapokja_at ? $model->paraf_kapokja_at->format('d/m/Y H:i') : null,
@@ -107,18 +161,17 @@
             ],
             [
                 'number' => 5,
-                'title' => $isManualMetode ? 'TTD Basah PYBMC' : 'TTE Keputusan Cuti',
+                'title' => 'TTE Keputusan Cuti',
                 'role' => 'Pejabat Berwenang (PYBMC)',
                 'person' => $pybmcDisplayName,
                 'date' => $model->approved_at ? $model->approved_at->format('d/m/Y H:i') : null,
                 'done' => $step5Done && !$isRejected,
                 'active' => $step4Done && !$step5Done && !$isRejected && !$isCanceled,
-                'desc' => $isManualMetode
-                    ? 'Pengesahan tanda tangan basah, stempel & upload scan arsip'
-                    : 'Penerbitan Surat Keputusan Izin Cuti Sah (TTE QR)',
+                'desc' => 'Penerbitan Surat Keputusan Izin Cuti Sah (TTE QR)',
                 'icon' => '🏛️',
             ],
         ];
+        }
     } else {
         // TAHAP KARIR (KP, KGB, SATYALANCANA):
         // 1. Usulan Pegawai
@@ -290,7 +343,7 @@
 
     {{-- Stepper Connected Line: Responsive Horizontal Desktop / Vertical Mobile --}}
     <div class="relative">
-        <div class="grid grid-cols-1 md:grid-cols-5 gap-4 relative">
+        <div class="grid grid-cols-1 {{ $totalSteps === 4 ? 'md:grid-cols-4' : 'md:grid-cols-5' }} gap-4 relative">
             @foreach($steps as $idx => $step)
                 @php
                     $isDone = $step['done'];

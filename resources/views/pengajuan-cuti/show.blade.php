@@ -159,10 +159,16 @@
             <div class="bg-white rounded-xl shadow-sm border border-gray-200 p-6">
                 <div class="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4 border-b border-gray-100 pb-4">
                     <div>
-                        <span class="text-xs font-semibold text-gray-500 uppercase tracking-wider">Status Permohonan Cuti</span>
-                        <div class="mt-1 flex items-center gap-3">
+                        <span class="text-xs font-semibold text-gray-500 uppercase tracking-wider">Status Permohonan &amp; Dokumen Cuti</span>
+                        <div class="mt-1 flex flex-wrap items-center gap-2">
                             <span class="px-3 py-1 rounded-full text-sm font-bold border {{ $cuti->status_badge_class }}">
                                 {{ $cuti->status_label ?? $cuti->status }}
+                            </span>
+                            <span class="px-2.5 py-1 rounded-full text-xs font-bold border {{ $cuti->is_manual_metode ? 'bg-amber-50 text-amber-900 border-amber-300' : 'bg-emerald-50 text-emerald-800 border-emerald-200' }}">
+                                {{ $cuti->is_manual_metode ? '✍️ Jalur TTD Manual' : '⚡ Jalur TTE Elektronik' }}
+                            </span>
+                            <span class="px-2.5 py-1 rounded-full text-xs font-bold border {{ $cuti->dokumen_status_info['class'] }}">
+                                {{ $cuti->dokumen_status_info['label'] }}
                             </span>
                             @if($cuti->nomor_surat)
                                 <span class="text-xs text-gray-600 font-mono bg-gray-100 px-2 py-1 rounded">
@@ -274,12 +280,76 @@
                                         📤 {{ $cuti->file_arsip_final ? 'Ganti Scan Final' : 'Upload Scan Final' }}
                                     </button>
                                 </form>
+                            @elseif($isManualMode && !in_array($cuti->status, ['Ditolak', 'Dibatalkan'], true))
+                                <form action="{{ route('pengajuan-cuti.selesaikan-manual', $cuti->id) }}"
+                                      method="POST" enctype="multipart/form-data"
+                                      class="pt-3 border-t border-amber-300/70 space-y-3 bg-white/80 rounded-lg p-3.5 border border-amber-200">
+                                    @csrf
+                                    <div>
+                                        <h5 class="text-xs font-bold text-amber-950 flex items-center gap-1.5">
+                                            <span>✅</span> Selesaikan &amp; Arsipkan Pengajuan TTD Manual (Upload Scan TTD Basah)
+                                        </h5>
+                                        <p class="text-[11px] text-amber-800 mt-0.5 leading-relaxed">
+                                            Jika permohonan cuti ini sudah ditandatangani &amp; diparaf secara <strong>basah di kertas</strong>, unggah hasil scannya di sini agar status otomatis berubah dari <strong>Menunggu Persetujuan</strong> menjadi <strong>Disetujui &amp; Terarsip</strong> tanpa macet di antrean.
+                                        </p>
+                                    </div>
+                                    <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                                        <div>
+                                            <label for="nomor_surat_manual" class="block text-[11px] font-bold text-slate-700 mb-1">Nomor Surat Izin Cuti (Opsional)</label>
+                                            <div class="flex rounded-lg">
+                                                <input type="text" name="nomor_surat_input" id="nomor_surat_manual"
+                                                       value="{{ old('nomor_surat_input', $cuti->nomor_surat ? explode('/UN19', $cuti->nomor_surat)[0] : '') }}"
+                                                       placeholder="Misal: 123"
+                                                       class="flex-1 min-w-0 px-2.5 py-1.5 rounded-l-lg border border-slate-300 text-xs font-mono">
+                                                <span class="inline-flex items-center px-2 rounded-r-lg border border-l-0 border-slate-300 bg-slate-100 text-[10px] font-mono text-slate-600">
+                                                    /UN19.5.1.1.10/KP/{{ $cuti->created_at ? $cuti->created_at->format('Y') : date('Y') }}
+                                                </span>
+                                            </div>
+                                        </div>
+                                        <div>
+                                            <label for="file_arsip_manual_finalize" class="block text-[11px] font-bold text-slate-700 mb-1">Scan Dokumen TTD Basah <span class="text-rose-600">*</span></label>
+                                            <input type="file" name="file_arsip_final" id="file_arsip_manual_finalize" required accept=".pdf,.jpg,.jpeg,.png"
+                                                   class="w-full text-xs border border-amber-300 rounded-lg p-1 bg-white">
+                                        </div>
+                                    </div>
+                                    <div>
+                                        <label for="catatan_manual" class="block text-[11px] font-bold text-slate-700 mb-1">Catatan Pengesahan Manual (Opsional)</label>
+                                        <input type="text" name="catatan_manual" id="catatan_manual" value="{{ old('catatan_manual') }}"
+                                               placeholder="Misal: Ditandatangani basah oleh Wadek II pada 20 Des 2026"
+                                               class="w-full rounded-lg border-slate-300 text-xs py-1.5 px-2.5">
+                                    </div>
+                                    <div class="flex flex-wrap items-center justify-between gap-2 pt-1">
+                                        <span class="text-[10px] text-slate-500">PDF/JPG/PNG, maks. 10 MB • Tersimpan di storage privat &amp; tercatat di Pusat Arsip + activity log.</span>
+                                        <button type="submit"
+                                                class="px-4 py-2 rounded-lg bg-emerald-700 hover:bg-emerald-800 text-white text-xs font-bold shadow-xs transition whitespace-nowrap">
+                                            ✓ Sahkan Disetujui &amp; Arsipkan Scan
+                                        </button>
+                                    </div>
+                                </form>
                             @else
                                 <p class="text-[11px] text-amber-800 bg-amber-100/60 border border-amber-200 rounded-lg px-3 py-2">
                                     ℹ️ Unggah scan arsip final (TTD &amp; Paraf Manual) akan otomatis terbuka setelah permohonan cuti berstatus <strong>Disetujui</strong> oleh PYBMC.
                                 </p>
                             @endif
                         @endif
+                    </div>
+                @endif
+
+                {{-- Pintasan Switch ke Jalur Manual bila pengajuan masih pending di jalur TTE namun ternyata diproses basah --}}
+                @if($canUploadScanShow && !$isManualMode && !in_array($cuti->status, ['Disetujui', 'Selesai', 'Ditolak', 'Dibatalkan'], true))
+                    <div class="mt-4 p-3.5 rounded-xl border border-amber-200 bg-amber-50/50 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                        <div class="text-xs text-amber-950 leading-relaxed">
+                            <strong>Diproses secara TTD Manual (Basah) di kertas?</strong>
+                            Alihkan pengajuan ini ke <strong>Jalur TTD Manual</strong> agar Anda dapat langsung mengunggah scan bertanda tangan basah dan menandainya <strong>Disetujui &amp; Terarsip</strong> (tidak tertahan di status Menunggu Persetujuan).
+                        </div>
+                        <form action="{{ route('arsip-persuratan.update-metode', ['modul' => 'cuti', 'id' => $cuti->id]) }}" method="POST" class="shrink-0">
+                            @csrf
+                            <input type="hidden" name="metode_ttd" value="manual">
+                            <button type="submit"
+                                    class="px-3.5 py-2 rounded-lg bg-amber-600 hover:bg-amber-700 text-white text-xs font-bold shadow-xs transition whitespace-nowrap">
+                                ✍️ Alihkan ke Jalur Manual
+                            </button>
+                        </form>
                     </div>
                 @endif
 
@@ -360,13 +430,25 @@
                         </div>
 
                         <div>
-                            <div class="text-xs text-gray-500 font-semibold uppercase">Durasi & Waktu Pelaksanaan</div>
-                            <div class="font-semibold text-gray-900 mt-0.5">
-                                {{ $cuti->jumlah_hari }} Hari Kerja
-                            </div>
-                            <div class="text-xs text-gray-600 mt-0.5">
-                                {{ $cuti->tanggal_mulai ? $cuti->tanggal_mulai->translatedFormat('d F Y') : '-' }} s.d.
-                                {{ $cuti->tanggal_selesai ? $cuti->tanggal_selesai->translatedFormat('d F Y') : '-' }}
+                            <div class="text-xs text-gray-500 font-semibold uppercase">Tanggal Pengajuan &amp; Pelaksanaan</div>
+                            <div class="grid grid-cols-1 sm:grid-cols-2 gap-2.5 mt-1.5">
+                                <div class="p-2.5 rounded-lg bg-slate-50 border border-slate-200">
+                                    <div class="text-[10px] font-bold uppercase text-slate-500">Tgl Pengajuan</div>
+                                    <div class="text-xs font-bold text-slate-900 mt-0.5">
+                                        {{ $cuti->created_at ? $cuti->created_at->translatedFormat('d F Y') : '-' }}
+                                    </div>
+                                    @if($cuti->created_at)
+                                        <div class="text-[10px] text-slate-500 font-mono">Pukul {{ $cuti->created_at->format('H:i') }} WIB</div>
+                                    @endif
+                                </div>
+                                <div class="p-2.5 rounded-lg bg-emerald-50/70 border border-emerald-200">
+                                    <div class="text-[10px] font-bold uppercase text-emerald-700">Tanggal Pelaksanaan</div>
+                                    <div class="text-xs font-bold text-emerald-950 mt-0.5">
+                                        {{ $cuti->tanggal_mulai ? $cuti->tanggal_mulai->translatedFormat('d M Y') : '-' }} s.d.
+                                        {{ $cuti->tanggal_selesai ? $cuti->tanggal_selesai->translatedFormat('d M Y') : '-' }}
+                                    </div>
+                                    <div class="text-[10px] font-bold text-emerald-800">{{ $cuti->jumlah_hari }} Hari Kerja</div>
+                                </div>
                             </div>
                         </div>
                     </div>

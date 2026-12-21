@@ -68,7 +68,7 @@
                 <th rowspan="2" style="width: 18%;">NAMA PEGAWAI, NIP &amp; STATUS</th>
                 <th rowspan="2" style="width: 15%;">JABATAN &amp; UNIT KERJA</th>
                 <th colspan="9" style="background-color: #e6edf5;">JENIS CUTI (PERATURAN BKN NO. 7 TAHUN 2022)</th>
-                <th rowspan="2" style="width: 16%;">TGL PENGAJUAN</th>
+                <th rowspan="2" style="width: 18%;">TGL PENGAJUAN &amp; PELAKSANAAN</th>
             </tr>
             <tr>
                 <th style="width: 5%;">{{ $tahun - 2 }}<br>(N-2)</th>
@@ -121,7 +121,23 @@
                             <td class="text-center" style="{{ $isPppkPdf ? 'color: #888; font-size: 6.5pt;' : '' }}">
                                 {{ $rekap['cuti_cltn'] ?? ($isPppkPdf ? 'Tdk Berlaku' : '-') }}
                             </td>
-                            <td style="font-size: 7.5pt;">{{ $rekap['tgl_pengajuan'] }}</td>
+                            <td style="font-size: 7pt; line-height: 1.3;">
+                                @if(!empty($rekap['daftar_transaksi']))
+                                    @if(count($rekap['daftar_transaksi']) > 1)
+                                        <div style="font-weight: bold; color: #3730a3; margin-bottom: 2px;">{{ count($rekap['daftar_transaksi']) }}x Cuti Tahun {{ $tahun }}</div>
+                                    @endif
+                                    @foreach($rekap['daftar_transaksi'] as $tx)
+                                        <div style="margin-bottom: 2px; border-bottom: {{ !$loop->last ? '0.5pt dotted #ccc' : 'none' }}; padding-bottom: 1px;">
+                                            <strong>#{{ $tx['urutan'] }} [{{ $tx['jenis_singkat'] }}]</strong>
+                                            Ajuan: {{ $tx['tgl_pengajuan_singkat'] }}<br>
+                                            Pelaks: {{ $tx['tgl_pelaksanaan_label'] }} ({{ $tx['jumlah_hari'] }} hk)
+                                            — {{ $tx['metode_ttd'] === 'manual' ? 'Manual' : 'TTE' }}
+                                        </div>
+                                    @endforeach
+                                @else
+                                    {{ $rekap['tgl_pengajuan'] }}
+                                @endif
+                            </td>
                         </tr>
                     @endforeach
                 @endforeach

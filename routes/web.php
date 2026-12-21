@@ -458,6 +458,8 @@ Route::middleware(['auth', 'force.password.change'])->group(function () {
         });
 
         /* Pusat Arsip & Rekapitulasi Persuratan Terpadu (TTE Elektronik + TTD Manual) */
+        Route::post('/pengajuan-cuti/{id}/selesaikan-manual', [PengajuanCutiController::class, 'selesaikanManual'])->name('pengajuan-cuti.selesaikan-manual');
+
         Route::prefix('arsip-persuratan')->name('arsip-persuratan.')->group(function () {
             Route::get('/', [\App\Http\Controllers\ArsipPersuratanController::class, 'index'])->name('index');
             Route::post('/{modul}/{id}/upload-scan', [\App\Http\Controllers\ArsipPersuratanController::class, 'uploadScan'])->name('upload-scan');

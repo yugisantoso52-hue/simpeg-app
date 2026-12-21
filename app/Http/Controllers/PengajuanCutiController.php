@@ -75,6 +75,8 @@ class PengajuanCutiController extends Controller
         $search      = trim((string) $request->get('search', ''));
         $jenis       = $request->get('jenis');
         $status      = $request->get('status');
+        $metodeTtd   = $request->get('metode_ttd');
+        $statusArsip = $request->get('status_arsip');
         $filter      = strtolower(trim((string) $request->get('filter', '')));
         $tahun       = $request->filled('tahun') ? (int) $request->get('tahun') : null;
         $unitKerjaId = $request->filled('unit_kerja_id') ? (int) $request->get('unit_kerja_id') : null;
@@ -91,7 +93,9 @@ class PengajuanCutiController extends Controller
             $tahun,
             $unitKerjaId,
             $hariIni,
-            $cutiKhusus
+            $cutiKhusus,
+            $metodeTtd ?: null,
+            $statusArsip ?: null
         );
 
         $statistics = $this->service->statistics($pegawaiId, $scopedPegawaiIds);
@@ -99,12 +103,32 @@ class PengajuanCutiController extends Controller
         // Pengelompokan 4 kategori ASN gaya DUK untuk tampilan Monitoring Seluruh Cuti (Admin / Pimpinan / Atasan)
         $isMonitoringMode = !$isPegawaiOnly && !$showMine;
         $dukCounts = ['total' => 0, 'dosen_pns' => 0, 'dosen_pppk' => 0, 'tendik_pns' => 0, 'tendik_pppk' => 0, 'non_asn' => 0];
+        $metodeSummary = ['total' => 0, 'elektronik' => 0, 'manual' => 0, 'terarsip' => 0, 'belum_scan' => 0];
+        $multiLeaveMeta = [];
         $dosenPnsCuti = $dosenPppkCuti = $tendikPnsCuti = $tendikPppkCuti = $nonAsnCuti = collect();
         $unitKerjaList = $isMonitoringMode ? \App\Models\UnitKerja::orderBy('nama_unit')->get() : collect();
 
         if ($isMonitoringMode) {
             $today = Carbon::today('Asia/Jakarta')->toDateString();
             $pendingQuoted = implode(', ', array_map(fn ($s) => "'{$s}'", PengajuanCuti::PENDING_STATUSES));
+
+            $baseMetodeQuery = PengajuanCuti::query()
+                ->when($scopedPegawaiIds !== null, fn($q) => $q->whereIn('pegawai_id', $scopedPegawaiIds))
+                ->when($tahun, function ($query) use ($tahun) {
+                    $query->where(function ($yq) use ($tahun) {
+                        $yq->whereYear('tanggal_mulai', $tahun)
+                           ->orWhereYear('tanggal_selesai', $tahun);
+                    });
+                })
+                ->when($unitKerjaId, fn($query) => $query->whereHas('pegawai', fn($p) => $p->where('unit_kerja_id', $unitKerjaId)));
+            $metodeRows = $baseMetodeQuery->get(['id', 'status', 'metode_ttd', 'status_arsip', 'file_arsip_final']);
+            $metodeSummary = [
+                'total'      => $metodeRows->count(),
+                'elektronik' => $metodeRows->filter(fn($r) => !$r->is_manual_metode)->count(),
+                'manual'     => $metodeRows->filter(fn($r) => $r->is_manual_metode)->count(),
+                'terarsip'   => $metodeRows->filter(fn($r) => $r->is_arsip_lengkap)->count(),
+                'belum_scan' => $metodeRows->filter(fn($r) => $r->is_approved && $r->is_manual_metode && !$r->has_scan_final)->count(),
+            ];
 
             $allQuery = PengajuanCuti::with(['pegawai.unitKerja', 'pegawai.jabatan', 'approver'])
                 ->when($scopedPegawaiIds !== null, fn($q) => $q->whereIn('pegawai_id', $scopedPegawaiIds))
@@ -156,9 +180,41 @@ class PengajuanCutiController extends Controller
                         $query->where('status', $status);
                     }
                 })
+                ->when($metodeTtd, function ($query) use ($metodeTtd) {
+                    if ($metodeTtd === 'manual') {
+                        $query->where('metode_ttd', 'manual');
+                    } elseif ($metodeTtd === 'elektronik') {
+                        $query->where(function ($mq) {
+                            $mq->whereNull('metode_ttd')
+                               ->orWhere('metode_ttd', 'elektronik');
+                        });
+                    }
+                })
+                ->when($statusArsip, function ($query) use ($statusArsip) {
+                    if ($statusArsip === 'terarsip') {
+                        $query->where(function ($aq) {
+                            $aq->where('status_arsip', 'terarsip')
+                               ->orWhere(function ($fq) {
+                                   $fq->whereNotNull('file_arsip_final')
+                                      ->where('file_arsip_final', '!=', '')
+                                      ->where('file_arsip_final', '!=', '-');
+                               });
+                        });
+                    } elseif ($statusArsip === 'belum_scan') {
+                        $query->whereIn('status', PengajuanCuti::APPROVED_STATUSES)
+                              ->where('metode_ttd', 'manual')
+                              ->where(function ($fq) {
+                                  $fq->whereNull('file_arsip_final')
+                                     ->orWhere('file_arsip_final', '')
+                                     ->orWhere('file_arsip_final', '-');
+                              });
+                    }
+                })
                 ->orderByRaw("CASE WHEN status IN ({$pendingQuoted}) THEN 0 ELSE 1 END")
                 ->latest('created_at')
                 ->get();
+
+            $multiLeaveMeta = $this->buildMultiLeaveMeta($allQuery->pluck('pegawai_id')->filter()->unique()->values()->all());
 
             $dosenPnsAll   = $allQuery->filter(fn($c) => $c->pegawai && !$c->pegawai->isNonAsn() && $c->pegawai->kategori_kepegawaian === 'Dosen' && !$c->pegawai->isPppk())->values();
             $dosenPppkAll  = $allQuery->filter(fn($c) => $c->pegawai && !$c->pegawai->isNonAsn() && $c->pegawai->kategori_kepegawaian === 'Dosen' && $c->pegawai->isPppk())->values();
@@ -194,13 +250,15 @@ class PengajuanCutiController extends Controller
             $tendikPnsCuti  = $paginateGroup($tendikPnsAll, 'tendik_pns_page');
             $tendikPppkCuti = $paginateGroup($tendikPppkAll, 'tendik_pppk_page');
             $nonAsnCuti     = $paginateGroup($nonAsnAll, 'non_asn_page');
+        } else {
+            $multiLeaveMeta = $this->buildMultiLeaveMeta($pegawaiId ? [$pegawaiId] : []);
         }
 
         return view('pengajuan-cuti.index', compact(
             'data', 'statistics', 'isPegawaiOnly', 'pegawai', 'isAtasan', 'isAdmin', 'showMine',
-            'isMonitoringMode', 'filter', 'dukCounts',
+            'isMonitoringMode', 'filter', 'dukCounts', 'metodeSummary', 'multiLeaveMeta',
             'dosenPnsCuti', 'dosenPppkCuti', 'tendikPnsCuti', 'tendikPppkCuti', 'nonAsnCuti',
-            'tahun', 'unitKerjaId', 'hariIni', 'cutiKhusus', 'unitKerjaList'
+            'tahun', 'unitKerjaId', 'hariIni', 'cutiKhusus', 'unitKerjaList', 'metodeTtd', 'statusArsip'
         ));
     }
 
@@ -242,9 +300,14 @@ class PengajuanCutiController extends Controller
             $request->file('file_lampiran')
         );
 
+        $isManualSubmit = ($validated['metode_ttd'] ?? 'elektronik') === 'manual';
+        $msg = $isManualSubmit
+            ? 'Permohonan cuti jalur TTD Manual berhasil diajukan. Silakan cetak draft PDF untuk ditandatangani basah, lalu serahkan ke Admin Kepegawaian untuk diunggah scan finalnya.'
+            : 'Permohonan cuti jalur TTE Elektronik berhasil diajukan dan sedang menunggu verifikasi berjenjang pimpinan.';
+
         return redirect()
             ->route('pengajuan-cuti.index')
-            ->with('success', 'Permohonan cuti berhasil diajukan dan sedang menunggu persetujuan pimpinan.');
+            ->with('success', $msg);
     }
 
     public function show(int $id, Request $request)
@@ -484,6 +547,44 @@ class PengajuanCutiController extends Controller
         return redirect()
             ->route('pengajuan-cuti.show', $id)
             ->with('success', $msg);
+    }
+
+    public function selesaikanManual(Request $request, int $id)
+    {
+        $user = $request->user();
+        if (!$user || (!$user->isScreeningAdmin() && !$user->canAccessExecutiveKepegawaianMenus())) {
+            abort(403, 'Hanya Admin atau Pejabat Eksekutif Kepegawaian yang berhak menyelesaikan dan mengarsipkan cuti jalur TTD Manual.');
+        }
+
+        $validated = $request->validate([
+            'file_arsip_final'  => 'required|file|mimes:pdf,jpg,jpeg,png|max:10240',
+            'nomor_surat_input' => 'nullable|string|max:100',
+            'catatan_manual'    => 'nullable|string|max:500',
+        ], [
+            'file_arsip_final.required' => 'Wajib mengunggah scan dokumen cuti yang telah ditandatangani basah (PDF/JPG/PNG).',
+            'file_arsip_final.mimes'    => 'Format file scan harus PDF, JPG, JPEG, atau PNG.',
+            'file_arsip_final.max'      => 'Ukuran file scan maksimal 10 MB.',
+        ]);
+
+        $cuti = $this->service->find($id);
+        $nomorSurat = null;
+        if (!empty($validated['nomor_surat_input'])) {
+            $inputNomor = trim((string) $validated['nomor_surat_input']);
+            $tahunSurat = $cuti->created_at ? (int) $cuti->created_at->format('Y') : (int) date('Y');
+            $nomorSurat = app(NomorSuratService::class)->formatCuti($inputNomor, $tahunSurat);
+        }
+
+        $this->service->finalizeManual(
+            $id,
+            (int) $user->id,
+            $request->file('file_arsip_final'),
+            $nomorSurat,
+            $validated['catatan_manual'] ?? null
+        );
+
+        return redirect()
+            ->route('pengajuan-cuti.show', $id)
+            ->with('success', 'Pengajuan cuti jalur TTD Manual telah disahkan (Disetujui) dan scan arsip final tersimpan terpadu.');
     }
 
     public function cancel(int $id, Request $request)
@@ -1267,6 +1368,47 @@ class PengajuanCutiController extends Controller
     }
 
     /**
+     * Bangun metadata urutan pengajuan cuti per pegawai per tahun (tanpa N+1 query).
+     *
+     * @return array<int, array{total: int, seq: int, tahun: int}> Keyed by pengajuan_cuti.id
+     */
+    protected function buildMultiLeaveMeta(array $pegawaiIds): array
+    {
+        if (empty($pegawaiIds)) {
+            return [];
+        }
+
+        $rows = PengajuanCuti::whereIn('pegawai_id', $pegawaiIds)
+            ->orderBy('tanggal_mulai', 'asc')
+            ->orderBy('id', 'asc')
+            ->get(['id', 'pegawai_id', 'tanggal_mulai', 'created_at']);
+
+        $grouped = [];
+        foreach ($rows as $row) {
+            $yr = $row->tanggal_mulai
+                ? (int) $row->tanggal_mulai->format('Y')
+                : ($row->created_at ? (int) $row->created_at->format('Y') : (int) date('Y'));
+            $grouped[$row->pegawai_id][$yr][] = $row->id;
+        }
+
+        $meta = [];
+        foreach ($grouped as $years) {
+            foreach ($years as $yr => $ids) {
+                $total = count($ids);
+                foreach ($ids as $idx => $cid) {
+                    $meta[$cid] = [
+                        'total' => $total,
+                        'seq'   => $idx + 1,
+                        'tahun' => $yr,
+                    ];
+                }
+            }
+        }
+
+        return $meta;
+    }
+
+    /**
      * Buku Kendali Cuti Berbasis Peran (Admin: Semua Pegawai/Pilih, Pimpinan: Cakupan/Pribadi, Pegawai: Pribadi)
      */
     public function bukuCutiSaya(Request $request)
@@ -1285,6 +1427,8 @@ class PengajuanCutiController extends Controller
         $search      = trim((string) $request->input('search', ''));
         $jenis       = $request->input('jenis');
         $status      = $request->input('status');
+        $metodeTtd   = $request->input('metode_ttd');
+        $statusArsip = $request->input('status_arsip');
         $unitKerjaId = $request->filled('unit_kerja_id') ? (int) $request->input('unit_kerja_id') : null;
 
         // Tentukan mode tampilan: 'semua' (default Admin & Pimpinan saat tanpa pegawai_id spesifik) vs 'perorangan'
@@ -1324,23 +1468,44 @@ class PengajuanCutiController extends Controller
               ->orWhereYear('tanggal_selesai', $tahun);
         };
 
-        $unitKerjaList = $viewMode === 'semua' ? \App\Models\UnitKerja::orderBy('nama_unit')->get() : collect();
-        $catatanCuti   = null;
-        $rekapBkn      = null;
-        $summarySemua  = null;
+        $unitKerjaList   = $viewMode === 'semua' ? \App\Models\UnitKerja::orderBy('nama_unit')->get() : collect();
+        $catatanCuti     = null;
+        $rekapBkn        = null;
+        $summarySemua    = null;
+        $pegawaiTrxCounts = [];
 
         if ($viewMode === 'semua') {
-            $baseYearQuery = PengajuanCuti::where($yearFilter)
-                ->when($scopedIds !== null, fn($q) => $q->whereIn('pegawai_id', $scopedIds));
+            $baseYearRows = PengajuanCuti::where($yearFilter)
+                ->when($scopedIds !== null, fn($q) => $q->whereIn('pegawai_id', $scopedIds))
+                ->orderBy('tanggal_mulai', 'asc')
+                ->orderBy('id', 'asc')
+                ->get(['id', 'pegawai_id', 'status', 'jumlah_hari', 'metode_ttd', 'status_arsip', 'file_arsip_final']);
 
             $summarySemua = [
-                'total_pegawai_bertransaksi' => (clone $baseYearQuery)->distinct('pegawai_id')->count('pegawai_id'),
-                'total_transaksi'            => (clone $baseYearQuery)->count(),
-                'total_disetujui'            => (clone $baseYearQuery)->whereIn('status', PengajuanCuti::APPROVED_STATUSES)->count(),
-                'total_hari_disetujui'       => (int) (clone $baseYearQuery)->whereIn('status', PengajuanCuti::APPROVED_STATUSES)->sum('jumlah_hari'),
-                'total_menunggu'             => (clone $baseYearQuery)->whereIn('status', PengajuanCuti::PENDING_STATUSES)->count(),
-                'total_ditolak'              => (clone $baseYearQuery)->where('status', 'Ditolak')->count(),
+                'total_pegawai_bertransaksi' => $baseYearRows->pluck('pegawai_id')->filter()->unique()->count(),
+                'total_pegawai_multi'        => $baseYearRows->groupBy('pegawai_id')->filter(fn($g) => $g->count() > 1)->count(),
+                'total_transaksi'            => $baseYearRows->count(),
+                'total_disetujui'            => $baseYearRows->filter(fn($r) => in_array($r->status, PengajuanCuti::APPROVED_STATUSES, true))->count(),
+                'total_hari_disetujui'       => (int) $baseYearRows->filter(fn($r) => in_array($r->status, PengajuanCuti::APPROVED_STATUSES, true))->sum('jumlah_hari'),
+                'total_menunggu'             => $baseYearRows->filter(fn($r) => in_array($r->status, PengajuanCuti::PENDING_STATUSES, true))->count(),
+                'total_ditolak'              => $baseYearRows->where('status', 'Ditolak')->count(),
+                'total_tte'                  => $baseYearRows->filter(fn($r) => !$r->is_manual_metode)->count(),
+                'total_manual'               => $baseYearRows->filter(fn($r) => $r->is_manual_metode)->count(),
+                'total_terarsip'             => $baseYearRows->filter(fn($r) => $r->is_arsip_lengkap)->count(),
+                'total_belum_scan'           => $baseYearRows->filter(fn($r) => $r->is_approved && $r->is_manual_metode && !$r->has_scan_final)->count(),
             ];
+
+            foreach ($baseYearRows->groupBy('pegawai_id') as $pid => $items) {
+                $order = [];
+                foreach ($items->values() as $idx => $item) {
+                    $order[$item->id] = $idx + 1;
+                }
+                $pegawaiTrxCounts[(int) $pid] = [
+                    'total'          => $items->count(),
+                    'hari_disetujui' => (int) $items->filter(fn($r) => in_array($r->status, PengajuanCuti::APPROVED_STATUSES, true))->sum('jumlah_hari'),
+                    'order'          => $order,
+                ];
+            }
 
             $riwayatCuti = PengajuanCuti::with(['pegawai.unitKerja', 'pegawai.jabatan'])
                 ->where($yearFilter)
@@ -1374,6 +1539,36 @@ class PengajuanCutiController extends Controller
                         $q->where('status', $status);
                     }
                 })
+                ->when($metodeTtd, function ($q) use ($metodeTtd) {
+                    if ($metodeTtd === 'manual') {
+                        $q->where('metode_ttd', 'manual');
+                    } elseif ($metodeTtd === 'elektronik') {
+                        $q->where(function ($mq) {
+                            $mq->whereNull('metode_ttd')
+                               ->orWhere('metode_ttd', 'elektronik');
+                        });
+                    }
+                })
+                ->when($statusArsip, function ($q) use ($statusArsip) {
+                    if ($statusArsip === 'terarsip') {
+                        $q->where(function ($aq) {
+                            $aq->where('status_arsip', 'terarsip')
+                               ->orWhere(function ($fq) {
+                                   $fq->whereNotNull('file_arsip_final')
+                                      ->where('file_arsip_final', '!=', '')
+                                      ->where('file_arsip_final', '!=', '-');
+                               });
+                        });
+                    } elseif ($statusArsip === 'belum_scan') {
+                        $q->whereIn('status', PengajuanCuti::APPROVED_STATUSES)
+                          ->where('metode_ttd', 'manual')
+                          ->where(function ($fq) {
+                              $fq->whereNull('file_arsip_final')
+                                 ->orWhere('file_arsip_final', '')
+                                 ->orWhere('file_arsip_final', '-');
+                          });
+                    }
+                })
                 ->orderBy('tanggal_mulai', 'desc')
                 ->orderBy('id', 'desc')
                 ->paginate(15)
@@ -1392,7 +1587,8 @@ class PengajuanCutiController extends Controller
         return view('pengajuan-cuti.buku-cuti', compact(
             'pegawai', 'selfPegawai', 'catatanCuti', 'rekapBkn', 'riwayatCuti', 'tahun',
             'canSelectPegawai', 'pegawaiList', 'viewMode', 'roleMode', 'scopeLabel',
-            'summarySemua', 'unitKerjaList', 'search', 'jenis', 'status', 'unitKerjaId'
+            'summarySemua', 'pegawaiTrxCounts', 'unitKerjaList', 'search', 'jenis', 'status',
+            'unitKerjaId', 'metodeTtd', 'statusArsip'
         ));
     }
 
@@ -1414,6 +1610,8 @@ class PengajuanCutiController extends Controller
         $search      = trim((string) $request->input('search', ''));
         $jenis       = $request->input('jenis');
         $status      = $request->input('status');
+        $metodeTtd   = $request->input('metode_ttd');
+        $statusArsip = $request->input('status_arsip');
         $unitKerjaId = $request->filled('unit_kerja_id') ? (int) $request->input('unit_kerja_id') : null;
 
         $yearFilter = function ($q) use ($tahun) {
@@ -1453,6 +1651,36 @@ class PengajuanCutiController extends Controller
                         $q->whereIn('status', PengajuanCuti::APPROVED_STATUSES);
                     } else {
                         $q->where('status', $status);
+                    }
+                })
+                ->when($metodeTtd, function ($q) use ($metodeTtd) {
+                    if ($metodeTtd === 'manual') {
+                        $q->where('metode_ttd', 'manual');
+                    } elseif ($metodeTtd === 'elektronik') {
+                        $q->where(function ($mq) {
+                            $mq->whereNull('metode_ttd')
+                               ->orWhere('metode_ttd', 'elektronik');
+                        });
+                    }
+                })
+                ->when($statusArsip, function ($q) use ($statusArsip) {
+                    if ($statusArsip === 'terarsip') {
+                        $q->where(function ($aq) {
+                            $aq->where('status_arsip', 'terarsip')
+                               ->orWhere(function ($fq) {
+                                   $fq->whereNotNull('file_arsip_final')
+                                      ->where('file_arsip_final', '!=', '')
+                                      ->where('file_arsip_final', '!=', '-');
+                               });
+                        });
+                    } elseif ($statusArsip === 'belum_scan') {
+                        $q->whereIn('status', PengajuanCuti::APPROVED_STATUSES)
+                          ->where('metode_ttd', 'manual')
+                          ->where(function ($fq) {
+                              $fq->whereNull('file_arsip_final')
+                                 ->orWhere('file_arsip_final', '')
+                                 ->orWhere('file_arsip_final', '-');
+                          });
                     }
                 })
                 ->orderBy('tanggal_mulai', 'asc')
@@ -1577,21 +1805,70 @@ class PengajuanCutiController extends Controller
         $cutiKhusus      = $cutiKhususAll->take(10);
 
         $formatTx = function (PengajuanCuti $c) use ($tahun) {
+            $dokInfo = $c->dokumen_status_info;
             return [
-                'id'          => $c->id,
-                'pegawai_id'  => $c->pegawai_id,
-                'nama'        => $c->pegawai?->nama_lengkap ?? $c->pegawai?->nama ?? '-',
-                'nip'         => $c->pegawai?->nip ?? '-',
-                'status_asn'  => $c->pegawai?->status_asn_cuti ?? 'ASN',
-                'unit_kerja'  => $c->pegawai?->unit_kerja_tampil ?? '-',
-                'jenis_cuti'  => $c->jenis_cuti,
-                'tanggal'     => ($c->tanggal_mulai ? $c->tanggal_mulai->format('d/m/Y') : '-') . ' s.d. ' . ($c->tanggal_selesai ? $c->tanggal_selesai->format('d/m/Y') : '-'),
-                'jumlah_hari' => (int) $c->jumlah_hari,
-                'status'      => $c->status_label ?? $c->status,
-                'show_url'    => route('pengajuan-cuti.show', $c->id),
-                'buku_url'    => $c->pegawai_id ? route('pengajuan-cuti.buku-cuti', ['pegawai_id' => $c->pegawai_id, 'tahun' => $tahun]) : '#',
+                'id'            => $c->id,
+                'pegawai_id'    => $c->pegawai_id,
+                'nama'          => $c->pegawai?->nama_lengkap ?? $c->pegawai?->nama ?? '-',
+                'nip'           => $c->pegawai?->nip ?? '-',
+                'status_asn'    => $c->pegawai?->status_asn_cuti ?? 'ASN',
+                'unit_kerja'    => $c->pegawai?->unit_kerja_tampil ?? '-',
+                'jenis_cuti'    => $c->jenis_cuti,
+                'tgl_pengajuan' => $c->created_at ? $c->created_at->format('d/m/Y') : '-',
+                'tanggal'       => ($c->tanggal_mulai ? $c->tanggal_mulai->format('d/m/Y') : '-') . ' s.d. ' . ($c->tanggal_selesai ? $c->tanggal_selesai->format('d/m/Y') : '-'),
+                'jumlah_hari'   => (int) $c->jumlah_hari,
+                'status'        => $c->status_label ?? $c->status,
+                'metode_ttd'    => $c->is_manual_metode ? 'manual' : 'elektronik',
+                'metode_label'  => $c->metode_label,
+                'dokumen_label' => $dokInfo['short'],
+                'dokumen_class' => $dokInfo['class'],
+                'has_scan_final' => $c->has_scan_final,
+                'scan_url'      => $c->has_scan_final ? route('pengajuan-cuti.arsip-final', $c->id) : null,
+                'show_url'      => route('pengajuan-cuti.show', $c->id),
+                'buku_url'      => $c->pegawai_id ? route('pengajuan-cuti.buku-cuti', ['pegawai_id' => $c->pegawai_id, 'tahun' => $tahun]) : '#',
             ];
         };
+
+        // Statistik Jalur Pengesahan (TTE Elektronik vs TTD Manual & Kelengkapan Arsip Scan)
+        $metodeStats = [
+            'total_tte'        => $allCutiTahunIni->filter(fn($c) => !$c->is_manual_metode)->count(),
+            'total_manual'     => $allCutiTahunIni->filter(fn($c) => $c->is_manual_metode)->count(),
+            'total_terarsip'   => $allCutiTahunIni->filter(fn($c) => $c->is_arsip_lengkap)->count(),
+            'total_belum_scan' => $allCutiTahunIni->filter(fn($c) => $c->is_approved && $c->is_manual_metode && !$c->has_scan_final)->count(),
+            'url_tte'          => route('pengajuan-cuti.index', ['tahun' => $tahun, 'metode_ttd' => 'elektronik']),
+            'url_manual'       => route('pengajuan-cuti.index', ['tahun' => $tahun, 'metode_ttd' => 'manual']),
+            'url_terarsip'     => route('pengajuan-cuti.index', ['tahun' => $tahun, 'status_arsip' => 'terarsip']),
+            'url_belum_scan'   => route('pengajuan-cuti.index', ['tahun' => $tahun, 'status_arsip' => 'belum_scan']),
+        ];
+
+        // Daftar pegawai dengan pengajuan cuti berulang (> 1x dalam tahun anggaran)
+        $multiCutiPegawai = $allCutiTahunIni
+            ->filter(fn($c) => $c->pegawai_id !== null)
+            ->groupBy('pegawai_id')
+            ->filter(fn($items) => $items->count() > 1)
+            ->map(function ($items) use ($tahun, $formatTx) {
+                $sorted = $items->sortBy('tanggal_mulai')->values();
+                $first  = $sorted->first();
+                $peg    = $first->pegawai;
+                $appr   = $sorted->filter(fn($c) => in_array($c->status, PengajuanCuti::APPROVED_STATUSES, true));
+
+                return (object) [
+                    'pegawai_id'           => $first->pegawai_id,
+                    'nama'                 => $peg?->nama_lengkap ?? $peg?->nama ?? '-',
+                    'nip'                  => $peg?->nip ?? '-',
+                    'status_asn'           => $peg?->status_asn_cuti ?? 'ASN',
+                    'is_pppk'              => $peg ? $peg->isPppk() : false,
+                    'unit_kerja'           => $peg?->unit_kerja_tampil ?? '-',
+                    'jumlah_pengajuan'     => $sorted->count(),
+                    'jumlah_disetujui'     => $appr->count(),
+                    'total_hari_disetujui' => (int) $appr->sum('jumlah_hari'),
+                    'buku_url'             => route('pengajuan-cuti.buku-cuti', ['pegawai_id' => $first->pegawai_id, 'tahun' => $tahun]),
+                    'filter_url'           => route('pengajuan-cuti.index', ['search' => $peg?->nip ?: $peg?->nama, 'tahun' => $tahun]),
+                    'transaksi_list'       => $sorted->map($formatTx)->values()->all(),
+                ];
+            })
+            ->sortByDesc('jumlah_pengajuan')
+            ->values();
 
         // Ringkasan per Jenis Cuti (dengan daftar transaksi untuk modal detail & tautan ke E-Cuti Index)
         $jenisDefinitions = [
@@ -1658,7 +1935,8 @@ class PengajuanCutiController extends Controller
             'tahun', 'scopeLabel', 'canOpenRekapKuota', 'totalPegawaiAktif',
             'totalCutiTahunIni', 'cutiDisetujui', 'totalHariDisetujui', 'cutiMenunggu',
             'cutiDitolak', 'cutiHariIni', 'rawanHangusList', 'rawanHangusTotal',
-            'cutiKhusus', 'cutiKhususTotal', 'jenisCutiStats', 'unitCutiStats'
+            'cutiKhusus', 'cutiKhususTotal', 'jenisCutiStats', 'unitCutiStats',
+            'metodeStats', 'multiCutiPegawai'
         ));
     }
 }
