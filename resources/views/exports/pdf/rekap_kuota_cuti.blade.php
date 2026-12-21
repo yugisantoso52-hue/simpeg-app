@@ -127,8 +127,7 @@
                                     @endif
                                     @foreach($rekap['daftar_transaksi'] as $tx)
                                         <div style="margin-bottom: 2px; border-bottom: {{ !$loop->last ? '0.5pt dotted #ccc' : 'none' }}; padding-bottom: 1px;">
-                                            <strong>@if(count($rekap['daftar_transaksi']) > 1){{ $tx['urutan'] }}. @endif{{ $tx['jenis_cuti_label'] ?? $tx['jenis_cuti'] }}</strong>
-                                            <span style="color: #555;">({{ $tx['metode_ttd'] === 'manual' ? 'Manual' : 'TTE' }})</span><br>
+                                            <strong>@if(count($rekap['daftar_transaksi']) > 1){{ $tx['urutan'] }}. @endif{{ $tx['jenis_cuti_label'] ?? $tx['jenis_cuti'] }}</strong><br>
                                             Ajuan: {{ $tx['tgl_pengajuan_singkat'] }}<br>
                                             Pelaks: {{ $tx['tgl_pelaksanaan_label'] }} ({{ $tx['jumlah_hari'] }} hk)
                                         </div>

@@ -1,13 +1,13 @@
 @echo off
 setlocal EnableExtensions
-title SIKAP FKp UNRI - Update ke Server Online (Hybrid Webhook + Bastion ZIP)
+title SIKAP FKp UNRI - Update ke Server Online (1-Klik Direct ZIP Push)
 color 0A
 
 echo ==============================================================================
-echo   SIKAP FKp UNRI - UPDATE KE SERVER ONLINE (MODE HYBRID)
+echo   SIKAP FKp UNRI - UPDATE KE SERVER ONLINE (1-KLIK DIRECT ZIP PUSH)
 echo ==============================================================================
 echo  Tujuan: Kirim perbaikan dari PC Lokal ke https://sikap.fkp.unri.ac.id
-echo  Alur  : Build ^& Commit - Push GitHub - Auto Webhook - Fallback ZIP Bastion
+echo  Alur  : Build ^& Commit - Push GitHub - Direct ZIP Push HTTPS (Fallback Bastion)
 echo ==============================================================================
 echo.
 
@@ -35,7 +35,6 @@ echo [1/4] Mengecek perubahan file di PC lokal...
 set "HAS_CHANGES="
 for /f "tokens=*" %%i in ('type "%TEMP%\sikap_git_status.txt"') do set "HAS_CHANGES=1"
 
-set "DID_BUILD="
 if not defined HAS_CHANGES (
     echo [INFO] Tidak ada perubahan lokal baru yang belum di-commit.
     goto :AFTER_CHANGES
@@ -58,7 +57,6 @@ if defined NEED_BUILD (
         pause
         exit /b 1
     )
-    set "DID_BUILD=1"
 )
 
 set "COMMIT_MSG="
@@ -104,26 +102,6 @@ if errorlevel 1 (
     exit /b 1
 )
 
-echo.
-echo [3/4] Mencoba Auto-Webhook ke Server Online (timeout cepat 25 detik)...
-powershell.exe -NoProfile -ExecutionPolicy Bypass -File "%~dp0deploy-online.ps1" -TimeoutSec 25
-if not errorlevel 1 (
-    call "%~dp0tandai-online.bat"
-    echo.
-    echo ==============================================================================
-    echo  SELESAI! PEMBARUAN 100%% SUKSES TERKIRIM DAN AKTIF DI SERVER ONLINE!
-    echo ==============================================================================
-    echo  Web Resmi: https://sikap.fkp.unri.ac.id
-    echo ==============================================================================
-    echo.
-    pause
-    exit /b 0
-)
-
-echo.
-echo [INFO] Auto-Webhook belum tersedia atau pod memblokir akses keluar ke GitHub.
-echo [4/4] Beralih otomatis ke MODE FALLBACK: Paket ZIP Bastion...
-
 set "HEAD_SHORT="
 for /f "delims=" %%i in ('"%GIT%" rev-parse --short HEAD') do set "HEAD_SHORT=%%i"
 
@@ -137,7 +115,7 @@ if defined LAST_ONLINE (
         echo.
         echo ==============================================================================
         echo  [INFO] Commit lokal ^(%HEAD_SHORT%^) sudah SAMA dengan versi online terakhir!
-        echo  Tidak ada file baru yang perlu dikemas ke ZIP.
+        echo  Tidak ada file baru yang perlu dikirim ke server online.
         echo ==============================================================================
         echo.
         pause
@@ -145,6 +123,8 @@ if defined LAST_ONLINE (
     )
 )
 
+echo.
+echo [3/4] Membuat paket ZIP diferensial dan mengirim LANGSUNG ke server online...
 set "ZIP_SKIP=-SkipBuild"
 if not exist "%REPO%\public\build\manifest.json" set "ZIP_SKIP="
 
@@ -156,34 +136,60 @@ if errorlevel 1 (
     exit /b 1
 )
 
-if exist "%REPO%\backup\DEPLOY_POD_CMD.txt" (
-    clip < "%REPO%\backup\DEPLOY_POD_CMD.txt"
-    echo [CLIPBOARD] Perintah ekstrak Pod sudah OTOMATIS disalin ke Clipboard Windows!
-)
-
 set "LATEST_ZIP="
 for /f "delims=" %%f in ('dir /b /o-d "%REPO%\backup\sikap_update_*.zip" 2^>nul') do (
     if not defined LATEST_ZIP set "LATEST_ZIP=%REPO%\backup\%%f"
 )
 
-if defined LATEST_ZIP (
-    echo [EXPLORER] Membuka folder backup dan menyorot file ZIP terbaru...
-    explorer.exe /select,"%LATEST_ZIP%"
+if not defined LATEST_ZIP (
+    color 0C
+    echo [ERROR] File ZIP release tidak ditemukan di folder backup.
+    pause
+    exit /b 1
 )
 
 echo.
+echo [PUSH] Mengirim %LATEST_ZIP% langsung ke https://sikap.fkp.unri.ac.id/deploy-webhook ...
+powershell.exe -NoProfile -ExecutionPolicy Bypass -File "%~dp0deploy-online.ps1" -ZipPath "%LATEST_ZIP%" -TimeoutSec 60
+if not errorlevel 1 (
+    call "%~dp0tandai-online.bat"
+    echo.
+    echo ==============================================================================
+    echo  SELESAI 100%%! PEMBARUAN LANGSUNG AKTIF DI SERVER ONLINE TANPA BASTION!
+    echo ==============================================================================
+    echo  Web Resmi: https://sikap.fkp.unri.ac.id
+    echo  Commit   : %HEAD_SHORT%
+    echo ==============================================================================
+    echo.
+    pause
+    exit /b 0
+)
+
+echo.
+echo [4/4] Direct ZIP Push belum aktif di server. Beralih ke MODE FALLBACK MANUAL...
+if exist "%REPO%\backup\DEPLOY_POD_CMD.txt" (
+    clip < "%REPO%\backup\DEPLOY_POD_CMD.txt"
+    echo [CLIPBOARD] Perintah ekstrak Pod sudah OTOMATIS disalin ke Clipboard Windows!
+)
+
+echo [EXPLORER] Membuka folder backup dan menyorot file ZIP terbaru...
+explorer.exe /select,"%LATEST_ZIP%"
+
+echo.
 echo ==============================================================================
-echo   LANGKAH UPLOAD CEPAT (TINGGAL DRAG-DROP ^& CTRL+V):
+echo   PENTING — LANGKAH FALLBACK 1 KALI (UNTUK MENGAKTIFKAN MODE 1-KLIK):
 echo ==============================================================================
-echo   1. Upload file ZIP yang disorot lewat Bastion SFTP: https://bastion.unri.ac.id/
-echo   2. Di Terminal Pod Headlamp, tekan Ctrl+V lalu Enter (sudah di Clipboard!)
-echo      Cadangan teks perintah juga tersimpan di: backup\DEPLOY_POD_CMD.txt
+echo   1. Upload file ZIP yang disorot ke folder Home/DEFAULT/sikap/web
+echo      lewat Bastion File Manager: https://bastion.unri.ac.id/
+echo   2. BUKA TERMINAL POD HEADLAMP ^(dep-php-sikap-*^), BUKAN terminal Bastion
+echo      ^(dep-sftp-sikap-*^), lalu tekan Ctrl+V dan Enter!
 echo   3. Setelah muncul EXTRACT OK di Terminal Pod, konfirmasi di bawah ini.
+echo      Mulai update berikutnya, cukup klik UPDATE-KE-SERVER-ONLINE saja!
 echo ==============================================================================
 echo.
 
 set "MARK_DONE="
-set /p MARK_DONE="Sudah selesai ekstrak di Pod (EXTRACT OK)? [Y/N]: "
+set /p MARK_DONE="Sudah selesai ekstrak di Pod Headlamp (EXTRACT OK)? [Y/N]: "
 if /I "%MARK_DONE%"=="Y" (
     call "%~dp0tandai-online.bat"
     echo [OK] Status versi online sudah diperbarui ke commit %HEAD_SHORT%.

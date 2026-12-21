@@ -608,6 +608,11 @@ class ECutiDeepAuditAndSyncTest extends TestCase
             ->assertSee('Penyesuaian Kuota')
             ->assertSee('Rekap penyesuaian kuota Cuti Tahunan uji (12 hari terpakai)');
 
+        // Pastikan tidak ada badge Manual / TTE di dalam sel Tgl Pengajuan & Pelaksanaan Rekap Kuota
+        $rekapHtml = $rekapRes->getContent();
+        $this->assertDoesNotMatchRegularExpression('/1\.\s*Cuti Tahunan.*?Manual<\/span>/s', $rekapHtml);
+        $this->assertDoesNotMatchRegularExpression('/Cuti Sakit.*?TTE<\/span>/s', $rekapHtml);
+
         // 6. Monitoring Pimpinan menampilkan strip TTE vs Manual & widget pegawai multi-cuti
         $this->actingAs($this->adminUser)
             ->get(route('pengajuan-cuti.monitoring-pimpinan', ['tahun' => $tahun]))

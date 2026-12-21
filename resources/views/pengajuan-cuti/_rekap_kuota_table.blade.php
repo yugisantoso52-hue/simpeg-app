@@ -278,13 +278,8 @@
                                             <div @if($loop->index >= 2) x-show="expandTx" x-cloak @endif
                                                  class="p-1.5 rounded bg-slate-50 border border-slate-200/80 hover:border-indigo-300 transition">
                                                 <a href="{{ route('pengajuan-cuti.show', $tx['id']) }}" class="block group">
-                                                    <div class="flex items-center justify-between gap-1">
-                                                        <span class="font-bold text-slate-800 group-hover:text-indigo-700">
-                                                            @if($txTotal > 1){{ $tx['urutan'] }}. @endif{{ $tx['jenis_cuti_label'] ?? $tx['jenis_cuti'] }}
-                                                        </span>
-                                                        <span class="px-1 rounded text-[8.5px] font-bold border {{ $tx['metode_ttd'] === 'manual' ? 'bg-amber-50 text-amber-900 border-amber-300' : 'bg-emerald-50 text-emerald-800 border-emerald-200' }}">
-                                                            {{ $tx['metode_ttd'] === 'manual' ? 'Manual' : 'TTE' }}
-                                                        </span>
+                                                    <div class="font-bold text-slate-800 group-hover:text-indigo-700">
+                                                        @if($txTotal > 1){{ $tx['urutan'] }}. @endif{{ $tx['jenis_cuti_label'] ?? $tx['jenis_cuti'] }}
                                                     </div>
                                                     <div class="text-slate-500">
                                                         Ajuan: <span class="font-mono text-slate-700">{{ $tx['tgl_pengajuan_singkat'] }}</span>

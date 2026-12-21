@@ -75,8 +75,29 @@ class DeployWebhookController extends Controller
         try {
             $mode = $request->input('mode', 'auto');
 
-            // 1. Update code from GitHub (Fast API Sync atau Full Zip Sync)
-            if ($mode === 'fast') {
+            // 1. Update code via Direct ZIP Push (upload_zip), Fast API Sync, atau Full Zip Sync dari GitHub
+            if ($mode === 'upload_zip') {
+                $request->validate([
+                    'release_zip' => 'required|file|mimes:zip|max:20480',
+                ], [
+                    'release_zip.required' => 'File release_zip wajib disertakan untuk mode upload_zip.',
+                    'release_zip.mimes'    => 'File release_zip harus berformat .zip.',
+                    'release_zip.max'      => 'Ukuran file release_zip maksimal 20 MB.',
+                ]);
+
+                $result = $this->extractUploadedZipToDirectory(
+                    $request->file('release_zip')->getRealPath(),
+                    base_path()
+                );
+
+                $logs['code_update'] = sprintf(
+                    'Direct ZIP Push: Updated %d file(s), skipped %d unchanged, %d blocked/ignored.',
+                    $result['updated'],
+                    $result['unchanged'],
+                    $result['skipped']
+                );
+                $logs['updated_files'] = array_slice($result['files'], 0, 50);
+            } elseif ($mode === 'fast') {
                 $logs['code_update'] = $this->updateCodeFromGithubApi((int) $request->input('commits', 5));
             } else {
                 $zipResult = $this->updateCodeFromGithubZip();
@@ -134,12 +155,23 @@ class DeployWebhookController extends Controller
             Artisan::call('migrate', ['--force' => true]);
             $logs['migrate'] = trim(Artisan::output());
 
-            // 4. Clear and optimize caches
+            // 4. Clear, rebuild caches, and reset OPcache
             Artisan::call('optimize:clear');
+            $logs['optimize_clear'] = trim(Artisan::output());
+
+            foreach (['config:cache', 'route:cache', 'view:cache'] as $cacheCmd) {
+                try {
+                    Artisan::call($cacheCmd);
+                    $logs[$cacheCmd] = 'OK';
+                } catch (\Throwable $ce) {
+                    Log::warning("Deploy webhook cache warning ({$cacheCmd}): " . $ce->getMessage());
+                    $logs[$cacheCmd] = 'WARN: ' . $ce->getMessage();
+                }
+            }
+
             if (function_exists('opcache_reset')) {
                 @opcache_reset();
             }
-            $logs['optimize_clear'] = trim(Artisan::output());
 
             $logs['server_diag'] = [
                 'base_path'   => base_path(),
@@ -369,6 +401,149 @@ class DeployWebhookController extends Controller
     /**
      * Helper HTTP GET menggunakan cURL atau file_get_contents
      */
+    /**
+     * Ekstrak file ZIP rilis yang diunggah langsung ke direktori target dengan whitelist ketat
+     * dan proteksi path traversal / overwrite file sensitif (.env, storage, vendor, dll.).
+     *
+     * @return array{updated: int, unchanged: int, skipped: int, files: array<int, string>}
+     */
+    public function extractUploadedZipToDirectory(string $zipPath, string $targetRoot): array
+    {
+        if (!class_exists(\ZipArchive::class)) {
+            throw new \RuntimeException('Ekstensi PHP ZipArchive tidak tersedia di server.');
+        }
+
+        $zip = new \ZipArchive();
+        if ($zip->open($zipPath) !== true) {
+            throw new \RuntimeException('Gagal membuka arsip ZIP rilis yang diunggah.');
+        }
+
+        $allowedPrefixes = [
+            'app/',
+            'bootstrap/',
+            'config/',
+            'database/',
+            'public/',
+            'resources/',
+            'routes/',
+            'scripts/',
+        ];
+
+        $allowedRootFiles = [
+            'artisan',
+            'composer.json',
+            'composer.lock',
+            'package.json',
+            'package-lock.json',
+            'vite.config.js',
+            'tailwind.config.js',
+            'postcss.config.js',
+        ];
+
+        $forbiddenPrefixes = [
+            '.git/',
+            'storage/',
+            'vendor/',
+            'node_modules/',
+            'tests/',
+            'backup/',
+            'bootstrap/cache/',
+        ];
+
+        $updated = 0;
+        $unchanged = 0;
+        $skipped = 0;
+        $updatedFiles = [];
+        $base = rtrim(str_replace('\\', '/', $targetRoot), '/');
+
+        try {
+            for ($i = 0; $i < $zip->numFiles; $i++) {
+                $rawName = (string) $zip->getNameIndex($i);
+                if (str_contains($rawName, "\0") || str_contains($rawName, ':')) {
+                    throw new \RuntimeException("Path tidak aman di dalam arsip ZIP: {$rawName}");
+                }
+
+                $norm = str_replace('\\', '/', $rawName);
+                if (str_starts_with($norm, './')) {
+                    $norm = substr($norm, 2);
+                }
+
+                // Lewati entri direktori
+                if ($norm === '' || str_ends_with($norm, '/')) {
+                    continue;
+                }
+
+                // Tolak absolute path & path traversal
+                if (str_starts_with($norm, '/') || in_array('..', explode('/', $norm), true)) {
+                    throw new \RuntimeException("Path traversal atau path absolut terdeteksi di dalam ZIP: {$rawName}");
+                }
+
+                $lower = strtolower($norm);
+
+                // Blokir file sensitif / terlarang (skip tanpa menimpa)
+                $isForbidden = $lower === '.env'
+                    || str_starts_with($lower, '.env.')
+                    || str_ends_with($lower, '.zip');
+                if (!$isForbidden) {
+                    foreach ($forbiddenPrefixes as $fp) {
+                        if (str_starts_with($lower, $fp)) {
+                            $isForbidden = true;
+                            break;
+                        }
+                    }
+                }
+                if ($isForbidden) {
+                    $skipped++;
+                    continue;
+                }
+
+                // Izinkan hanya whitelist direktori & file root aplikasi
+                $isAllowed = in_array($norm, $allowedRootFiles, true);
+                if (!$isAllowed) {
+                    foreach ($allowedPrefixes as $ap) {
+                        if (str_starts_with($norm, $ap)) {
+                            $isAllowed = true;
+                            break;
+                        }
+                    }
+                }
+                if (!$isAllowed) {
+                    $skipped++;
+                    continue;
+                }
+
+                $contents = $zip->getFromIndex($i);
+                if ($contents === false) {
+                    $skipped++;
+                    continue;
+                }
+
+                $targetFile = $base . '/' . $norm;
+                if (is_file($targetFile) && @md5_file($targetFile) === md5($contents)) {
+                    $unchanged++;
+                    continue;
+                }
+
+                File::ensureDirectoryExists(dirname($targetFile));
+                if (file_put_contents($targetFile, $contents) === false) {
+                    throw new \RuntimeException("Gagal menulis file target: {$norm}");
+                }
+
+                $updated++;
+                $updatedFiles[] = $norm;
+            }
+        } finally {
+            $zip->close();
+        }
+
+        return [
+            'updated'   => $updated,
+            'unchanged' => $unchanged,
+            'skipped'   => $skipped,
+            'files'     => $updatedFiles,
+        ];
+    }
+
     protected function httpGet(string $url): ?string
     {
         if (function_exists('curl_init')) {
