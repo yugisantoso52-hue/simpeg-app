@@ -107,47 +107,69 @@ class DashboardRepository implements DashboardRepositoryInterface
     public function getReminder(): array
     {
         $now              = Carbon::now('Asia/Jakarta');
-        $hariIni          = $now->copy()->startOfDay()->toDateTimeString();
-        $hariTarget       = $now->copy()->addMonths(3)->endOfDay()->toDateTimeString();
+        $nowStart         = $now->copy()->startOfDay();
+        $hariIni          = $nowStart->toDateTimeString();
+        $hariTargetEnd    = $now->copy()->addMonths(3)->endOfDay();
+        $hariTarget       = $hariTargetEnd->toDateTimeString();
         $hariTarget1Tahun = $now->copy()->addYear()->endOfDay();
 
-        // 1. KGB (Khusus ASN PNS/PPPK - Filter SQL Direct - 3 Bulan ke Depan)
+        $kgbService = app(\App\Services\KgbService::class);
+        $kpService  = app(\App\Services\KpService::class);
+
+        // 1. KGB (Khusus ASN PNS/PPPK — Single Source of Truth = KgbService, 3 Bulan ke Depan)
         $kgb = Pegawai::hanyaAsn()
             ->where('status_pegawai', 'Aktif')
-            ->whereBetween('kgb_berikutnya', [$hariIni, $hariTarget])
-            ->orderBy('kgb_berikutnya', 'asc')
-            ->take(20)
             ->get()
-            ->map(function ($pegawai) {
+            ->map(function ($pegawai) use ($kgbService) {
+                $tgl = $kgbService->resolveTanggalKgbBerikutnya($pegawai);
+                return $tgl ? [
+                    'pegawai' => $pegawai,
+                    'tgl'     => $tgl,
+                ] : null;
+            })
+            ->filter(fn ($row) => $row && $row['tgl']->betweenIncluded($nowStart, $hariTargetEnd))
+            ->sortBy(fn ($row) => $row['tgl']->format('Y-m-d'))
+            ->take(20)
+            ->map(function ($row) {
+                $pegawai = $row['pegawai'];
                 return (object) [
                     'id'               => $pegawai->id,
                     'nama'             => $pegawai->nama,
                     'nama_lengkap'     => $pegawai->nama_lengkap ?? $pegawai->nama,
                     'nip'              => $pegawai->nip,
-                    'tanggal_kegiatan' => $pegawai->kgb_berikutnya ? Carbon::parse($pegawai->kgb_berikutnya)->format('d-m-Y') : '-',
+                    'tanggal_kegiatan' => $row['tgl']->format('d-m-Y'),
                 ];
-            });
+            })
+            ->values();
 
-        // 2. Kenaikan Pangkat (KP - Khusus PNS - 3 Bulan ke Depan)
+        // 2. Kenaikan Pangkat (KP - Khusus PNS — Single Source of Truth = KpService, 3 Bulan ke Depan)
         $kp = Pegawai::pns()
             ->where('status_pegawai', 'Aktif')
-            ->whereBetween('kp_berikutnya', [$hariIni, $hariTarget])
-            ->orderBy('kp_berikutnya', 'asc')
-            ->take(20)
             ->get()
-            ->map(function ($pegawai) {
+            ->map(function ($pegawai) use ($kpService) {
+                $tgl = $kpService->resolveTanggalKpBerikutnya($pegawai);
+                return $tgl ? [
+                    'pegawai' => $pegawai,
+                    'tgl'     => $tgl,
+                ] : null;
+            })
+            ->filter(fn ($row) => $row && $row['tgl']->betweenIncluded($nowStart, $hariTargetEnd))
+            ->sortBy(fn ($row) => $row['tgl']->format('Y-m-d'))
+            ->take(20)
+            ->map(function ($row) {
+                $pegawai = $row['pegawai'];
                 return (object) [
                     'id'               => $pegawai->id,
                     'nama'             => $pegawai->nama,
                     'nama_lengkap'     => $pegawai->nama_lengkap ?? $pegawai->nama,
                     'nip'              => $pegawai->nip,
-                    'tanggal_kegiatan' => $pegawai->kp_berikutnya ? Carbon::parse($pegawai->kp_berikutnya)->format('d-m-Y') : '-',
+                    'tanggal_kegiatan' => $row['tgl']->format('d-m-Y'),
                 ];
-            });
+            })
+            ->values();
 
         // 3. Pensiun (Khusus ASN - BUP Dinamis 58/60/65/70 Tahun sesuai Jabatan & Kategori ASN - Radar 1 Tahun ke Depan)
         $analyticsService = app(\App\Services\ExecutiveAnalyticsService::class);
-        $nowStart = $now->copy()->startOfDay();
 
         $pensiun = Pegawai::hanyaAsn()
             ->with('jabatan')

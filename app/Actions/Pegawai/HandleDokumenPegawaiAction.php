@@ -120,7 +120,7 @@ class HandleDokumenPegawaiAction
         try {
             $driveService = $this->gasDriveService ?? app(GoogleDriveGasService::class);
             if ($driveService) {
-                $driveService->uploadEmployeeFile($pegawai, $file, $tipeDokumen, $kategoriFolder);
+                $driveService->uploadDokumen($pegawai, $file, $tipeDokumen, $kategoriFolder);
             }
         } catch (\Throwable $e) {
             Log::warning("Gagal auto-sync berkas [{$tipeDokumen}] ke Google Drive untuk Pegawai ID {$pegawai->id}: " . $e->getMessage());

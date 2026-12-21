@@ -28,86 +28,53 @@ class KpController extends Controller
 
         $filter = $request->query('filter', 'all');
 
-        $hariIni = \Carbon\Carbon::now()->startOfDay();
-        $hariTarget = \Carbon\Carbon::now()->addMonths(3)->endOfDay();
-        $empatTahunLalu = \Carbon\Carbon::now()->subYears(4)->toDateString();
-        $enamBulanKedepan = \Carbon\Carbon::now()->addMonths(6)->endOfDay()->toDateString();
-        $tigaSetengahTahunLalu = \Carbon\Carbon::now()->subMonths(42)->toDateString();
-
-        // 1. Query Pegawai Jatuh Tempo 3 Bulan ke Depan (Khusus PNS)
-        $reminderQuery = Pegawai::pns()->where('status_pegawai', 'Aktif')
-            ->whereNotNull('kp_berikutnya')
-            ->whereBetween('kp_berikutnya', [$hariIni->toDateString(), $hariTarget->toDateString()]);
-
-        // 2. Query Pegawai Lewat Waktu (Overdue / Belum Diproses dari Periode Sebelumnya - Khusus PNS)
-        $overdueQuery = Pegawai::pns()->where('status_pegawai', 'Aktif')
-            ->where(function ($query) use ($hariIni, $empatTahunLalu) {
-                $query->where(function ($q) use ($hariIni) {
-                    $q->whereNotNull('kp_berikutnya')
-                      ->where('kp_berikutnya', '<', $hariIni->toDateString());
-                })->orWhere(function ($q) use ($hariIni, $empatTahunLalu) {
-                    $q->where(function ($sq) use ($hariIni) {
-                        $sq->whereNull('kp_berikutnya')
-                           ->orWhere('kp_berikutnya', '<=', $hariIni->toDateString());
-                    })->where(function ($sq) use ($empatTahunLalu) {
-                        $sq->where('tmt_pangkat_terakhir', '<=', $empatTahunLalu)
-                           ->orWhere(function ($ssq) use ($empatTahunLalu) {
-                               $ssq->whereNull('tmt_pangkat_terakhir')
-                                   ->where('tanggal_masuk', '<=', $empatTahunLalu);
-                           });
-                    });
-                });
-            });
-
-        // 3. Query Semua Pegawai Layak Naik Pangkat (Khusus PNS - Radar 6 bulan / masa kerja >= 4 tahun)
-        $allLayakQuery = Pegawai::pns()->where('status_pegawai', 'Aktif')
-            ->where(function ($query) use ($enamBulanKedepan, $tigaSetengahTahunLalu) {
-                $query->where(function ($q) use ($enamBulanKedepan) {
-                    $q->whereNotNull('kp_berikutnya')
-                      ->where('kp_berikutnya', '<=', $enamBulanKedepan);
-                })->orWhere(function ($q) use ($tigaSetengahTahunLalu) {
-                    $q->where('tmt_pangkat_terakhir', '<=', $tigaSetengahTahunLalu)
-                      ->orWhere(function ($sq) use ($tigaSetengahTahunLalu) {
-                          $sq->whereNull('tmt_pangkat_terakhir')
-                             ->where('tanggal_masuk', '<=', $tigaSetengahTahunLalu);
-                      });
-                });
-            });
+        $hariIni = \Carbon\Carbon::now('Asia/Jakarta')->startOfDay();
+        $hariTarget = \Carbon\Carbon::now('Asia/Jakarta')->addMonths(3)->endOfDay();
 
         $relations = array_merge(\App\Support\DukOrdering::RELATIONS, ['riwayatSkp', 'pengajuanKarir']);
-        $makeCountable = fn(int $n) => $n > 0 ? array_fill(0, $n, null) : [];
-        $paginateWithDuk = function ($query) use ($request, $relations) {
-            $sorted = $query->with($relations)->get()
-                ->sortBy(fn ($p) => [
-                    $p->kp_berikutnya ? \Carbon\Carbon::parse($p->kp_berikutnya)->format('Y-m-d') : '9999-12-31',
-                    ...\App\Support\DukOrdering::sortKey($p, true),
-                ])->values();
-            $page = max(1, (int) $request->input('page', 1));
-            return new \Illuminate\Pagination\LengthAwarePaginator(
-                $sorted->forPage($page, 10)->values(),
-                $sorted->count(),
-                10,
-                $page,
-                ['path' => $request->url(), 'query' => $request->query()]
-            );
-        };
+        $allPns = Pegawai::pns()
+            ->where('status_pegawai', 'Aktif')
+            ->with($relations)
+            ->get();
+
+        $sortByKpAndDuk = fn ($collection) => $collection->sortBy(fn ($p) => [
+            $this->kpService->resolveTanggalKpBerikutnya($p)?->format('Y-m-d') ?? '9999-12-31',
+            ...\App\Support\DukOrdering::sortKey($p, true),
+        ])->values();
+
+        // 1. Pegawai Jatuh Tempo 3 Bulan ke Depan (Single Source of Truth = KpService)
+        $reminderKp = $sortByKpAndDuk($allPns->filter(function ($p) use ($hariIni, $hariTarget) {
+            $tgl = $this->kpService->resolveTanggalKpBerikutnya($p);
+            return $tgl && $tgl->betweenIncluded($hariIni, $hariTarget);
+        }));
+
+        // 2. Pegawai Lewat Waktu (Overdue / Belum Diproses)
+        $overdueKp = $sortByKpAndDuk($allPns->filter(function ($p) use ($hariIni) {
+            $tgl = $this->kpService->resolveTanggalKpBerikutnya($p);
+            return $tgl && $tgl->lt($hariIni);
+        }));
+
+        // 3. Semua Pegawai Layak Naik Pangkat (Radar 6 bulan / >= 4 tahun)
+        $allLayakKp = $sortByKpAndDuk($allPns->filter(function ($p) {
+            return $this->kpService->cekKelayakanKp($p);
+        }));
 
         if ($filter === 'reminder') {
-            $layakKp = $paginateWithDuk(clone $reminderQuery);
-            $reminderKp = $makeCountable($layakKp->total());
-            $overdueKp = $makeCountable((clone $overdueQuery)->count());
-            $allLayakKp = $makeCountable((clone $allLayakQuery)->count());
+            $selectedKp = $reminderKp;
         } elseif ($filter === 'overdue') {
-            $layakKp = $paginateWithDuk(clone $overdueQuery);
-            $overdueKp = $makeCountable($layakKp->total());
-            $reminderKp = $makeCountable((clone $reminderQuery)->count());
-            $allLayakKp = $makeCountable((clone $allLayakQuery)->count());
+            $selectedKp = $overdueKp;
         } else {
-            $layakKp = $paginateWithDuk(clone $allLayakQuery);
-            $allLayakKp = $makeCountable($layakKp->total());
-            $reminderKp = $makeCountable((clone $reminderQuery)->count());
-            $overdueKp = $makeCountable((clone $overdueQuery)->count());
+            $selectedKp = $allLayakKp;
         }
+
+        $page = max(1, (int) $request->input('page', 1));
+        $layakKp = new \Illuminate\Pagination\LengthAwarePaginator(
+            $selectedKp->forPage($page, 10)->values(),
+            $selectedKp->count(),
+            10,
+            $page,
+            ['path' => $request->url(), 'query' => $request->query()]
+        );
 
         $golongans = Golongan::pns()->ordered()->get();
 

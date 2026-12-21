@@ -508,6 +508,8 @@ class SatyalancanaController extends Controller
             }
         }
 
+        $daftarPegawai = \App\Support\DukOrdering::sort($daftarPegawai, true);
+
         $pejabatService = app(\App\Services\PejabatService::class);
         $pejabatWd2     = $pejabatService->getWadek2Pegawai() ?? $pejabatService->getDekanPegawai();
         $pejabatKaPokja = $pejabatService->getKaPokjaPegawai();
@@ -539,7 +541,7 @@ class SatyalancanaController extends Controller
         $qrKabagUri    = $sudahParafKabag ? QrCodeService::generateDataUri($verifyUrl . '?paraf=kabag&nip=' . ($pejabatKabag?->nip ?? '197507122005011002')) : null;
         $qrCodeDataUri = QrCodeService::generateDataUri($verifyUrl);
 
-        $metodeTtd = request()->query('metode_ttd', $usulan->metode_ttd ?? 'elektronik');
+        $metodeTtd = request()->query('metode_ttd', $usulans->first()?->metode_ttd ?? 'elektronik');
         $isManualTtd = ($metodeTtd === 'manual');
 
         $pdf = Pdf::loadView('satyalancana.surat_pengantar_print', compact(
@@ -632,6 +634,8 @@ class SatyalancanaController extends Controller
         $suratRujukanNomor   = '200/DST/UN19.5.2.2.1/KP.11.02/' . ($usulan->tahun_usulan ?: date('Y'));
         $suratRujukanTanggal = '22 Juli ' . ($usulan->tahun_usulan ?: date('Y'));
         $suratRujukanPerihal = 'Pengusulan Tanda Satyalancana Karya Satya ' . $periodeUsulan;
+
+        $daftarPegawai = \App\Support\DukOrdering::sort($daftarPegawai, true);
 
         $pejabatService = app(\App\Services\PejabatService::class);
         $pejabatWd2     = $pejabatService->getWadek2Pegawai() ?? $pejabatService->getDekanPegawai();

@@ -39,30 +39,37 @@ class KgbService
     }
 
     /**
+     * Tentukan tanggal jatuh tempo KGB berikutnya secara tunggal (Single Source of Truth).
+     * Mengabaikan kolom kgb_berikutnya DB yang basi apabila tmt_kgb_terakhir tersedia.
+     */
+    public function resolveTanggalKgbBerikutnya(Pegawai $pegawai): ?Carbon
+    {
+        if (!$pegawai->isAsn()) {
+            return null;
+        }
+
+        if ($pegawai->tmt_kgb_terakhir) {
+            return Carbon::parse($pegawai->tmt_kgb_terakhir, 'Asia/Jakarta')->addYears(2)->startOfDay();
+        }
+
+        if ($pegawai->kgb_berikutnya) {
+            return Carbon::parse($pegawai->kgb_berikutnya, 'Asia/Jakarta')->startOfDay();
+        }
+
+        return null;
+    }
+
+    /**
      * Memeriksa apakah seorang pegawai sudah berhak mendapatkan KGB baru atau jatuh tempo dalam radar 6 bulan ke depan.
      */
     public function cekKelayakanKgb(Pegawai $pegawai, int $radarBulan = 6): bool
     {
-        if (!$pegawai->isAsn()) {
+        $tglKgb = $this->resolveTanggalKgbBerikutnya($pegawai);
+        if (!$tglKgb) {
             return false;
         }
 
-        // 1. Cek tanggal kgb_berikutnya
-        if ($pegawai->kgb_berikutnya) {
-            $tglKgb = Carbon::parse($pegawai->kgb_berikutnya);
-            if ($tglKgb->lte(Carbon::now()->addMonths($radarBulan)->endOfDay())) {
-                return true;
-            }
-        }
-
-        // 2. Cek selisih waktu dari TMT KGB terakhir
-        $tanggalAcuan = $pegawai->tmt_kgb_terakhir;
-        if (!$tanggalAcuan) {
-            return false;
-        }
-
-        $tglTmt = Carbon::parse($tanggalAcuan);
-        return $tglTmt->diffInMonths(Carbon::now()) >= (24 - $radarBulan);
+        return $tglKgb->lte(Carbon::now('Asia/Jakarta')->addMonths($radarBulan)->endOfDay());
     }
 
     /**

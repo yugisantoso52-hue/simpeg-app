@@ -9,7 +9,7 @@
         $currentSection = 'profil-karir';
     } elseif (request()->routeIs('presensi.*', 'admin.presensi.*', 'logbook.*', 'admin.logbook.*')) {
         $currentSection = 'presensi-kinerja';
-    } elseif (request()->routeIs('pengajuan-cuti.*', 'layanan-surat.*', 'regulasi-tata-naskah.*')) {
+    } elseif (request()->routeIs('pengajuan-cuti.*', 'layanan-surat.*', 'regulasi-tata-naskah.*', 'arsip-persuratan.*')) {
         $currentSection = 'tata-naskah';
     } elseif (request()->routeIs('pegawai.*', 'kepegawaian.*', 'duk.*', 'riwayat-*')) {
         $currentSection = 'kepegawaian';
@@ -32,7 +32,7 @@
 
     {{-- 2. ANALITIK EKSEKUTIF --}}
     @if(Auth::user()->canAccessExecutiveKepegawaianMenus())
-        <x-responsive-nav-link :href="route('pimpinan.analytics')" :active="request()->routeIs('pimpinan.analytics*')" class="flex items-center gap-2.5 rounded-xl font-bold">
+        <x-responsive-nav-link :href="route('pimpinan.analytics')" :active="request()->routeIs('pimpinan.analytics*', 'pimpinan.executive-brief')" class="flex items-center gap-2.5 rounded-xl font-bold">
             <x-icon name="chart" class="w-4 h-4 text-indigo-600" />
             <span>Analitik Eksekutif</span>
         </x-responsive-nav-link>

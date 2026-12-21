@@ -36,33 +36,24 @@ class KgbController extends Controller
 
         $filter = $request->query('filter', 'all');
 
-        $hariIni = \Carbon\Carbon::now()->startOfDay();
-        $hariTarget = \Carbon\Carbon::now()->addMonths(3)->endOfDay();
+        $hariIni = \Carbon\Carbon::now('Asia/Jakarta')->startOfDay();
+        $hariTarget = \Carbon\Carbon::now('Asia/Jakarta')->addMonths(3)->endOfDay();
 
-        // 1. Pegawai Jatuh Tempo 3 Bulan ke Depan (Sesuai Dashboard Reminder, tie-breaker DUK)
+        // 1. Pegawai Jatuh Tempo 3 Bulan ke Depan (Single Source of Truth = KgbService, tie-breaker DUK)
         $reminderKgb = $allPegawai->filter(function ($p) use ($hariIni, $hariTarget) {
-            if (!$p->kgb_berikutnya) return false;
-            $tgl = \Carbon\Carbon::parse($p->kgb_berikutnya);
-            return $tgl->between($hariIni, $hariTarget);
+            $tgl = $this->kgbService->resolveTanggalKgbBerikutnya($p);
+            return $tgl && $tgl->betweenIncluded($hariIni, $hariTarget);
         })->sortBy(fn ($p) => [
-            \Carbon\Carbon::parse($p->kgb_berikutnya)->format('Y-m-d'),
+            $this->kgbService->resolveTanggalKgbBerikutnya($p)?->format('Y-m-d') ?? '9999-12-31',
             ...\App\Support\DukOrdering::sortKey($p, true),
         ])->values();
 
         // 2. Pegawai Lewat Waktu (Overdue / Belum Diproses dari Periode Sebelumnya, tie-breaker DUK)
         $overdueKgb = $allPegawai->filter(function ($p) use ($hariIni) {
-            if ($p->kgb_berikutnya && \Carbon\Carbon::parse($p->kgb_berikutnya)->lt($hariIni)) {
-                return true;
-            }
-            if ($p->tmt_kgb_terakhir && \Carbon\Carbon::parse($p->tmt_kgb_terakhir)->diffInYears(\Carbon\Carbon::now()) >= 2) {
-                if ($p->kgb_berikutnya && \Carbon\Carbon::parse($p->kgb_berikutnya)->gt($hariIni)) {
-                    return false;
-                }
-                return true;
-            }
-            return false;
+            $tgl = $this->kgbService->resolveTanggalKgbBerikutnya($p);
+            return $tgl && $tgl->lt($hariIni);
         })->sortBy(fn ($p) => [
-            $p->kgb_berikutnya ? \Carbon\Carbon::parse($p->kgb_berikutnya)->format('Y-m-d') : '9999-12-31',
+            $this->kgbService->resolveTanggalKgbBerikutnya($p)?->format('Y-m-d') ?? '9999-12-31',
             ...\App\Support\DukOrdering::sortKey($p, true),
         ])->values();
 
@@ -70,7 +61,7 @@ class KgbController extends Controller
         $allLayakKgb = $allPegawai->filter(function ($pegawai) {
             return $this->kgbService->cekKelayakanKgb($pegawai);
         })->sortBy(fn ($pegawai) => [
-            $pegawai->kgb_berikutnya ? \Carbon\Carbon::parse($pegawai->kgb_berikutnya)->format('Y-m-d') : '9999-12-31',
+            $this->kgbService->resolveTanggalKgbBerikutnya($pegawai)?->format('Y-m-d') ?? '9999-12-31',
             ...\App\Support\DukOrdering::sortKey($pegawai, true),
         ])->values();
 

@@ -860,7 +860,7 @@ class TalentManagementController extends Controller
         if (!$mapping) {
             $mapping = $this->scoringService->syncIfEligibleAsn($pegawai, $tahun);
             if (!$mapping) {
-                return redirect()->route('manajemen-talenta.idp.index', ['tahun' => $tahun])
+                return redirect()->route('manajemen-talenta.idp', ['tahun' => $tahun])
                     ->with('error', "Pegawai {$pegawai->nama} bukan ASN aktif sehingga tidak termasuk populasi IDP & Matriks 9-Kotak Talenta ASN.");
             }
         }

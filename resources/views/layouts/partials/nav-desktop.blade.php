@@ -12,8 +12,8 @@
 {{-- ============================================================== --}}
 @if(Auth::user()->canAccessExecutiveKepegawaianMenus())
     <a href="{{ route('pimpinan.analytics') }}" 
-       class="inline-flex items-center gap-1 xl:gap-1.5 px-1.5 lg:px-2 xl:px-2.5 2xl:px-3 py-1.5 rounded-lg text-[11px] xl:text-xs 2xl:text-[13px] font-semibold transition whitespace-nowrap {{ request()->routeIs('pimpinan.analytics*') ? 'bg-indigo-50 text-indigo-700 font-bold shadow-2xs' : 'text-slate-600 hover:text-slate-900 hover:bg-slate-100' }}">
-        <x-icon name="chart" class="w-3.5 h-3.5 xl:w-4 xl:h-4 {{ request()->routeIs('pimpinan.analytics*') ? 'text-indigo-600' : 'text-slate-500' }}" />
+       class="inline-flex items-center gap-1 xl:gap-1.5 px-1.5 lg:px-2 xl:px-2.5 2xl:px-3 py-1.5 rounded-lg text-[11px] xl:text-xs 2xl:text-[13px] font-semibold transition whitespace-nowrap {{ request()->routeIs('pimpinan.analytics*', 'pimpinan.executive-brief') ? 'bg-indigo-50 text-indigo-700 font-bold shadow-2xs' : 'text-slate-600 hover:text-slate-900 hover:bg-slate-100' }}">
+        <x-icon name="chart" class="w-3.5 h-3.5 xl:w-4 xl:h-4 {{ request()->routeIs('pimpinan.analytics*', 'pimpinan.executive-brief') ? 'text-indigo-600' : 'text-slate-500' }}" />
         <span>Analitik Eksekutif</span>
     </a>
 @endif
@@ -311,8 +311,8 @@
 {{-- ============================================================== --}}
 <x-dropdown align="left" width="w-72">
     <x-slot name="trigger">
-        <button class="inline-flex items-center gap-1 xl:gap-1.5 px-1.5 lg:px-2 xl:px-2.5 2xl:px-3 py-1.5 rounded-lg text-[11px] xl:text-xs 2xl:text-[13px] font-semibold transition whitespace-nowrap {{ request()->routeIs('pengajuan-cuti.*', 'layanan-surat.*', 'regulasi-tata-naskah.*', 'pengajuan-karir.*') ? 'bg-purple-50 text-purple-700 font-bold shadow-2xs' : 'text-slate-600 hover:text-slate-900 hover:bg-slate-100' }}">
-            <x-icon name="file-text" class="w-3.5 h-3.5 xl:w-4 xl:h-4 {{ request()->routeIs('pengajuan-cuti.*', 'layanan-surat.*', 'regulasi-tata-naskah.*', 'pengajuan-karir.*') ? 'text-purple-600' : 'text-slate-500' }}" />
+        <button class="inline-flex items-center gap-1 xl:gap-1.5 px-1.5 lg:px-2 xl:px-2.5 2xl:px-3 py-1.5 rounded-lg text-[11px] xl:text-xs 2xl:text-[13px] font-semibold transition whitespace-nowrap {{ request()->routeIs('pengajuan-cuti.*', 'layanan-surat.*', 'regulasi-tata-naskah.*', 'pengajuan-karir.*', 'arsip-persuratan.*') ? 'bg-purple-50 text-purple-700 font-bold shadow-2xs' : 'text-slate-600 hover:text-slate-900 hover:bg-slate-100' }}">
+            <x-icon name="file-text" class="w-3.5 h-3.5 xl:w-4 xl:h-4 {{ request()->routeIs('pengajuan-cuti.*', 'layanan-surat.*', 'regulasi-tata-naskah.*', 'pengajuan-karir.*', 'arsip-persuratan.*') ? 'text-purple-600' : 'text-slate-500' }}" />
             <span>Tata Naskah & E-Layanan</span>
             <x-icon name="chevron-down" class="w-3 h-3 xl:w-3.5 xl:h-3.5 text-slate-400" />
         </button>

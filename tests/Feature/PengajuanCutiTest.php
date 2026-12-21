@@ -714,7 +714,7 @@ class PengajuanCutiTest extends TestCase
         $response = $this->actingAs($this->adminUser)->get(route('pengajuan-cuti.rekap-kuota', ['tahun' => 2026, 'jenis_pegawai' => 'Tendik']));
         $response->assertStatus(200);
         $response->assertSee('Peraturan BKN Nomor 7 Tahun 2022');
-        $response->assertSee('Pemisahan Hak PNS');
+        $response->assertSee('Pemisahan Hak Cuti ASN (PNS vs PPPK)');
 
         // Periksa data pegawai jika data seeding ada di DB lokal
         $dolli = Pegawai::where('nip', '197605212014092001')->first();
@@ -802,7 +802,7 @@ class PengajuanCutiTest extends TestCase
         $rekapRes = $this->actingAs($this->adminUser)->get(route('pengajuan-cuti.rekap-kuota'));
         $rekapRes->assertStatus(200);
         $rekapRes->assertSee('Ringkasan Syarat, Ketentuan & Pemisahan Hak Cuti ASN (PNS vs PPPK)');
-        $rekapRes->assertSee('Menampilkan');
+        $rekapRes->assertSee('REKAPITULASI KUOTA CUTI');
 
         $dukRes = $this->actingAs($this->adminUser)->get(route('duk.index'));
         $dukRes->assertStatus(200);
@@ -812,7 +812,7 @@ class PengajuanCutiTest extends TestCase
         $dukRes->assertSee('II. DAFTAR URUT KEPANGKATAN DOSEN PPPK', false);
         $dukRes->assertSee('III. DAFTAR URUT KEPANGKATAN TENAGA KEPENDIDIKAN (TENDIK) PNS', false);
         $dukRes->assertSee('IV. DAFTAR URUT KEPANGKATAN TENAGA KEPENDIDIKAN (TENDIK) PPPK', false);
-        $dukRes->assertSee('V. DAFTAR URUT PEGAWAI HARIAN LEPAS (PHL) & TENAGA KONTRAK', false);
+        $dukRes->assertSee('V. DAFTAR URUT PEGAWAI HARIAN LEPAS (PHL) &amp; TENAGA KONTRAK', false);
         $dukRes->assertSee('Menampilkan');
 
         // Akun Pegawai Biasa (PNS Dosen) hanya melihat tabel kategorinya sendiri (Dosen PNS) dan tidak melihat tabel kosong lainnya
@@ -824,7 +824,7 @@ class PengajuanCutiTest extends TestCase
         $dukPegawaiPnsRes->assertDontSee('DAFTAR URUT KEPANGKATAN DOSEN PPPK', false);
         $dukPegawaiPnsRes->assertDontSee('DAFTAR URUT KEPANGKATAN TENAGA KEPENDIDIKAN (TENDIK) PNS', false);
         $dukPegawaiPnsRes->assertDontSee('DAFTAR URUT KEPANGKATAN TENAGA KEPENDIDIKAN (TENDIK) PPPK', false);
-        $dukPegawaiPnsRes->assertDontSee('DAFTAR URUT PEGAWAI HARIAN LEPAS (PHL) & TENAGA KONTRAK', false);
+        $dukPegawaiPnsRes->assertDontSee('DAFTAR URUT PEGAWAI HARIAN LEPAS (PHL) &amp; TENAGA KONTRAK', false);
 
         // Akun Pegawai PPPK hanya melihat tabel kategorinya sendiri
         $userPppk = User::factory()->create([
@@ -838,7 +838,7 @@ class PengajuanCutiTest extends TestCase
         $dukPegawaiPppkRes->assertDontSee('DAFTAR URUT KEPANGKATAN DOSEN PNS', false);
         $dukPegawaiPppkRes->assertDontSee('DAFTAR URUT KEPANGKATAN DOSEN PPPK', false);
         $dukPegawaiPppkRes->assertDontSee('DAFTAR URUT KEPANGKATAN TENAGA KEPENDIDIKAN (TENDIK) PNS', false);
-        $dukPegawaiPppkRes->assertDontSee('DAFTAR URUT PEGAWAI HARIAN LEPAS (PHL) & TENAGA KONTRAK', false);
+        $dukPegawaiPppkRes->assertDontSee('DAFTAR URUT PEGAWAI HARIAN LEPAS (PHL) &amp; TENAGA KONTRAK', false);
 
         // Verifikasi seluruh menu tabel lainnya juga merender dengan paginasi 10 baris tanpa error
         $menuRoutes = [

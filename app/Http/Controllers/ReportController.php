@@ -183,7 +183,7 @@ class ReportController extends Controller
         $qrCodeDataUri = $isDisahkan ? \App\Services\QrCodeService::generateDataUri($verifyUrl) : null;
         $qrTteWd2Uri = $isDisahkan ? \App\Services\QrCodeService::generateDataUri($verifyUrl . '?tte=wd2&nip=' . ($pejabatWd2?->nip ?? '198509092014041001')) : null;
         
-        $tglDisahkan = $pengajuan?->paraf_wd2_at ?? $pengajuan?->ttd_wd2_at ?? $pengajuan?->ttd_dekan_at ?? $pengajuan?->updated_at;
+        $tglDisahkan = $pengajuan?->paraf_wd2_at ?? $pengajuan?->ttd_wd2_at ?? $pengajuan?->ttd_dekan_at ?? ($pengajuan?->updated_at ?? null);
         $disahkanAt = $isDisahkan ? ($tglDisahkan ? \Carbon\Carbon::parse($tglDisahkan)->format('d/m/Y H:i') . ' WIB' : now()->format('d/m/Y H:i') . ' WIB') : null;
 
         $nomorSuratFormatted = !empty($pengajuan?->nomor_surat) 
@@ -240,6 +240,11 @@ class ReportController extends Controller
                 'paraf_kapokja_at' => null,
                 'paraf_kabag_at'   => null,
                 'paraf_wd2_at'     => null,
+                'ttd_wd2_at'       => null,
+                'ttd_dekan_at'     => null,
+                'updated_at'       => null,
+                'nomor_surat'      => null,
+                'metode_ttd'       => 'elektronik',
             ];
         }
 
@@ -289,7 +294,7 @@ class ReportController extends Controller
         $qrCodeDataUri = $isDisahkan ? \App\Services\QrCodeService::generateDataUri($verifyUrl) : null;
         $qrTteWd2Uri = $isDisahkan ? \App\Services\QrCodeService::generateDataUri($verifyUrl . '?tte=wd2&nip=' . ($pejabatWd2?->nip ?? '198509092014041001')) : null;
         
-        $tglDisahkan = $pengajuan?->paraf_wd2_at ?? $pengajuan?->ttd_wd2_at ?? $pengajuan?->ttd_dekan_at ?? $pengajuan?->updated_at;
+        $tglDisahkan = $pengajuan?->paraf_wd2_at ?? $pengajuan?->ttd_wd2_at ?? $pengajuan?->ttd_dekan_at ?? ($pengajuan?->updated_at ?? null);
         $disahkanAt = $isDisahkan ? ($tglDisahkan ? Carbon::parse($tglDisahkan)->format('d/m/Y H:i') . ' WIB' : now()->format('d/m/Y H:i') . ' WIB') : null;
 
         $nomorSuratFormatted = !empty($pengajuan->nomor_surat)

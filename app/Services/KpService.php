@@ -11,32 +11,41 @@ use Carbon\Carbon;
 class KpService
 {
     /**
+     * Tentukan tanggal jatuh tempo Kenaikan Pangkat berikutnya secara tunggal (Single Source of Truth).
+     * Mengabaikan kolom kp_berikutnya DB yang basi apabila tmt_pangkat_terakhir tersedia.
+     */
+    public function resolveTanggalKpBerikutnya(Pegawai $pegawai): ?Carbon
+    {
+        if (!$pegawai->isPns()) {
+            return null;
+        }
+
+        if ($pegawai->tmt_pangkat_terakhir) {
+            return Carbon::parse($pegawai->tmt_pangkat_terakhir, 'Asia/Jakarta')->addYears(4)->startOfDay();
+        }
+
+        if ($pegawai->kp_berikutnya) {
+            return Carbon::parse($pegawai->kp_berikutnya, 'Asia/Jakarta')->startOfDay();
+        }
+
+        if ($pegawai->tanggal_masuk) {
+            return Carbon::parse($pegawai->tanggal_masuk, 'Asia/Jakarta')->addYears(4)->startOfDay();
+        }
+
+        return null;
+    }
+
+    /**
      * Cek apakah pegawai sudah layak naik pangkat (>= 4 tahun atau jatuh tempo dalam radar 6 bulan ke depan)
      */
     public function cekKelayakanKp(Pegawai $pegawai, int $radarBulan = 6): bool
     {
-        if (!$pegawai->isPns()) {
+        $tglKp = $this->resolveTanggalKpBerikutnya($pegawai);
+        if (!$tglKp) {
             return false;
         }
 
-        // 1. Cek jika tanggal kp_berikutnya sudah ada dan jatuh tempo dalam radar bulan ke depan atau sudah lewat
-        if ($pegawai->kp_berikutnya) {
-            $tglKp = Carbon::parse($pegawai->kp_berikutnya);
-            if ($tglKp->lte(Carbon::now()->addMonths($radarBulan)->endOfDay())) {
-                return true;
-            }
-        }
-
-        // 2. Cek selisih tahun dari TMT pangkat terakhir / tanggal masuk
-        $tanggalAcuan = $pegawai->tmt_pangkat_terakhir ?? $pegawai->tanggal_masuk;
-
-        if (!$tanggalAcuan) {
-            return false;
-        }
-
-        $tanggalStr = is_string($tanggalAcuan) ? $tanggalAcuan : $tanggalAcuan->format('Y-m-d');
-        $tglTmt = Carbon::parse($tanggalStr);
-        return $tglTmt->diffInMonths(Carbon::now()) >= (48 - $radarBulan);
+        return $tglKp->lte(Carbon::now('Asia/Jakarta')->addMonths($radarBulan)->endOfDay());
     }
 
     /**

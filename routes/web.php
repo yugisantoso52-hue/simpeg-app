@@ -196,8 +196,8 @@ Route::middleware(['auth', 'force.password.change'])->group(function () {
         Route::get('/export/pdf', [LogbookController::class, 'exportPdf'])->name('export.pdf');
         Route::get('/export/excel', [LogbookController::class, 'exportExcel'])->name('export.excel');
         Route::post('/submit-bulk', [LogbookController::class, 'submitBulk'])->name('submit-bulk');
-        Route::get('/{id}', [LogbookController::class, 'show'])->name('show');
-        Route::get('/{id}/edit', [LogbookController::class, 'edit'])->name('edit');
+        Route::get('/{id}', [LogbookController::class, 'show'])->whereNumber('id')->name('show');
+        Route::get('/{id}/edit', [LogbookController::class, 'edit'])->whereNumber('id')->name('edit');
         Route::put('/{id}', [LogbookController::class, 'update'])->name('update');
         Route::delete('/{id}', [LogbookController::class, 'destroy'])->name('destroy');
         Route::post('/{id}/submit', [LogbookController::class, 'submit'])->name('submit');
@@ -275,10 +275,10 @@ Route::middleware(['auth', 'force.password.change'])->group(function () {
     // ======================================================================
     Route::middleware(['role:admin'])->group(function () {
 
-        Route::resource('unit-kerja', UnitKerjaController::class)->parameters(['unit-kerja' => 'unit_kerja']);
-        Route::resource('jabatan', JabatanController::class)->parameters(['jabatan' => 'jabatan']);
-        Route::resource('golongan', GolonganController::class)->parameters(['golongan' => 'golongan']);
-        Route::resource('jenis-jabatan', JenisJabatanController::class)->parameters(['jenis-jabatan' => 'jenis_jabatan']);
+        Route::resource('unit-kerja', UnitKerjaController::class)->parameters(['unit-kerja' => 'unit_kerja'])->except(['show']);
+        Route::resource('jabatan', JabatanController::class)->parameters(['jabatan' => 'jabatan'])->except(['show']);
+        Route::resource('golongan', GolonganController::class)->parameters(['golongan' => 'golongan'])->except(['show']);
+        Route::resource('jenis-jabatan', JenisJabatanController::class)->parameters(['jenis-jabatan' => 'jenis_jabatan'])->except(['show']);
 
         // Mutasi Pegawai (Khusus Admin)
         Route::resource('mutasi-pegawai', MutasiPegawaiController::class)->parameters(['mutasi-pegawai' => 'mutasi_pegawai'])->except(['show']);
@@ -336,7 +336,7 @@ Route::middleware(['auth', 'force.password.change'])->group(function () {
         Route::get('/pengajuan-cuti/rekap-kuota/export-pdf', [PengajuanCutiController::class, 'exportRekapPdf'])->name('pengajuan-cuti.rekap-kuota.export-pdf');
         Route::get('/pengajuan-cuti/create', [PengajuanCutiController::class, 'create'])->name('pengajuan-cuti.create');
         Route::post('/pengajuan-cuti', [PengajuanCutiController::class, 'store'])->name('pengajuan-cuti.store');
-        Route::get('/pengajuan-cuti/{id}', [PengajuanCutiController::class, 'show'])->name('pengajuan-cuti.show');
+        Route::get('/pengajuan-cuti/{id}', [PengajuanCutiController::class, 'show'])->whereNumber('id')->name('pengajuan-cuti.show');
         Route::get('/pengajuan-cuti/{id}/lampiran', [PengajuanCutiController::class, 'previewLampiran'])->name('pengajuan-cuti.lampiran');
         Route::get('/pengajuan-cuti/{id}/arsip-final', [PengajuanCutiController::class, 'previewArsipFinal'])->name('pengajuan-cuti.arsip-final');
         Route::post('/pengajuan-cuti/{id}/cancel', [PengajuanCutiController::class, 'cancel'])->name('pengajuan-cuti.cancel');
@@ -347,7 +347,7 @@ Route::middleware(['auth', 'force.password.change'])->group(function () {
         Route::get('/pengajuan-karir', [\App\Http\Controllers\PengajuanKarirController::class, 'index'])->name('pengajuan-karir.index');
         Route::get('/pengajuan-karir/create', [\App\Http\Controllers\PengajuanKarirController::class, 'create'])->name('pengajuan-karir.create');
         Route::post('/pengajuan-karir', [\App\Http\Controllers\PengajuanKarirController::class, 'store'])->name('pengajuan-karir.store');
-        Route::get('/pengajuan-karir/{id}', [\App\Http\Controllers\PengajuanKarirController::class, 'show'])->name('pengajuan-karir.show');
+        Route::get('/pengajuan-karir/{id}', [\App\Http\Controllers\PengajuanKarirController::class, 'show'])->whereNumber('id')->name('pengajuan-karir.show');
         Route::get('/pengajuan-karir/{id}/dokumen/{jenis}', [\App\Http\Controllers\PengajuanKarirController::class, 'previewDokumen'])->name('pengajuan-karir.dokumen');
         Route::post('/pengajuan-karir/{id}/cancel', [\App\Http\Controllers\PengajuanKarirController::class, 'cancel'])->name('pengajuan-karir.cancel');
         Route::get('/reports/kgb/{id}/pdf', [ReportController::class, 'exportKgbPdf'])->name('reports.kgb.pdf');
@@ -356,8 +356,8 @@ Route::middleware(['auth', 'force.password.change'])->group(function () {
         /* Unduh Berkas Persyaratan & Cetak DRH Satyalancana Karya Satya */
         Route::get('/satyalancana/download-syarat', [SatyalancanaController::class, 'downloadSyarat'])->name('satyalancana.download-syarat');
         Route::get('/satyalancana/{pegawai}/cetak-drh', [SatyalancanaController::class, 'cetakDrh'])->name('satyalancana.cetak-drh');
-        Route::get('/satyalancana/{id}/pdf', [SatyalancanaController::class, 'cetakPdf'])->name('satyalancana.cetak-pdf');
-        Route::get('/satyalancana/{id}', [SatyalancanaController::class, 'show'])->name('satyalancana.show');
+        Route::get('/satyalancana/{id}/pdf', [SatyalancanaController::class, 'cetakPdf'])->whereNumber('id')->name('satyalancana.cetak-pdf');
+        Route::get('/satyalancana/{id}', [SatyalancanaController::class, 'show'])->whereNumber('id')->name('satyalancana.show');
         Route::post('/satyalancana/{id}/cancel', [SatyalancanaController::class, 'cancel'])->name('satyalancana.cancel');
 
         /* Modul Karir & Monitoring (Akses Cerdas: Admin memantau seluruh ASN, Pegawai diarahkan ke layanan mandiri) */

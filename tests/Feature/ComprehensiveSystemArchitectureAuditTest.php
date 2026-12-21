@@ -44,20 +44,23 @@ class ComprehensiveSystemArchitectureAuditTest extends TestCase
             'must_change_password' => false,
         ]);
 
-        $this->unitKerja = UnitKerja::create([
+        $this->unitKerja = UnitKerja::firstOrCreate([
             'kode_unit' => 'FKP-01',
+        ], [
             'nama_unit' => 'Bagian Keperawatan Medikal',
             'urutan'    => 1,
         ]);
 
-        $this->jabatan = Jabatan::create([
-            'kode_jabatan'  => 'JAB-001',
+        $this->jabatan = Jabatan::firstOrCreate([
+            'kode_jabatan' => 'JAB-001',
+        ], [
             'nama_jabatan'  => 'Dosen Asisten Ahli',
             'kelas_jabatan' => 9,
         ]);
 
-        $this->golongan = Golongan::create([
+        $this->golongan = Golongan::firstOrCreate([
             'nama_golongan' => 'III/b',
+        ], [
             'nama_pangkat'  => 'Penata Muda Tingkat I',
         ]);
 

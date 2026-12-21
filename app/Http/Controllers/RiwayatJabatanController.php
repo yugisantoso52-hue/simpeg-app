@@ -157,11 +157,6 @@ class RiwayatJabatanController extends Controller
     {
         $this->authorizeOwnerOrAdmin(['pegawai_id' => $pegawaiId]);
 
-        $data = $this->service->getByPegawai($pegawaiId);
-
-        return view(
-            'riwayat-jabatan.by-pegawai',
-            compact('data')
-        );
+        return redirect()->route('pegawai.show', $pegawaiId);
     }
 }
