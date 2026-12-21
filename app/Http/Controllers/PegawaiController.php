@@ -97,7 +97,10 @@ class PegawaiController extends Controller
             'golonganPppk'        => Golongan::pppk()->ordered()->get(),
             'jenisJabatan'        => JenisJabatan::orderBy('nama_jenis_jabatan')->get(),
             'canManageKepegawaian'=> true,
-            'atasanList'          => Pegawai::with('jabatan')->where('status_pegawai', 'Aktif')->orderBy('nama')->get(['id', 'nama', 'gelar_depan', 'gelar_belakang', 'nip', 'jabatan_id']),
+            'atasanList'          => \App\Support\DukOrdering::sort(
+                Pegawai::with(\App\Support\DukOrdering::LIGHT_RELATIONS)->where('status_pegawai', 'Aktif')->get(),
+                true
+            ),
         ]);
     }
 
@@ -167,10 +170,13 @@ class PegawaiController extends Controller
             'golonganPppk'        => Golongan::pppk()->ordered()->get(),
             'jenisJabatan'        => JenisJabatan::orderBy('nama_jenis_jabatan')->get(),
             'canManageKepegawaian'=> $canManageKepegawaian,
-            'atasanList'          => Pegawai::with('jabatan')->where('status_pegawai', 'Aktif')
-                ->where('id', '!=', $id)
-                ->orderBy('nama')
-                ->get(['id', 'nama', 'gelar_depan', 'gelar_belakang', 'nip', 'jabatan_id']),
+            'atasanList'          => \App\Support\DukOrdering::sort(
+                Pegawai::with(\App\Support\DukOrdering::LIGHT_RELATIONS)
+                    ->where('status_pegawai', 'Aktif')
+                    ->where('id', '!=', $id)
+                    ->get(),
+                true
+            ),
         ]);
     }
 
@@ -419,7 +425,7 @@ class PegawaiController extends Controller
     {
         $search = $request->get('search');
         $filter = strtolower(trim((string)$request->get('filter', '')));
-        $query = Pegawai::dosen()->with(['golongan', 'unitKerja', 'jabatan']);
+        $query = Pegawai::dosen()->with(\App\Support\DukOrdering::RELATIONS);
 
         if ($search) {
             $query->where(function($q) use ($search) {
@@ -439,7 +445,7 @@ class PegawaiController extends Controller
             $query->where('status_pegawai', 'Tugas Belajar');
         }
 
-        $pegawai = $query->latest('id')->paginate(10)->withQueryString();
+        $pegawai = \App\Support\DukOrdering::paginate($query->get(), 10, $request, 'page', true);
 
         $statistics = [
             'total' => Pegawai::dosen()->count(),
@@ -464,7 +470,7 @@ class PegawaiController extends Controller
     {
         $search = $request->get('search');
         $filter = strtolower(trim((string)$request->get('filter', '')));
-        $query = Pegawai::tendik()->with(['golongan', 'unitKerja', 'jabatan']);
+        $query = Pegawai::tendik()->with(\App\Support\DukOrdering::RELATIONS);
 
         if ($search) {
             $query->where(function($q) use ($search) {
@@ -483,7 +489,7 @@ class PegawaiController extends Controller
             $query->where('status_pegawai', 'Tugas Belajar');
         }
 
-        $pegawai = $query->latest('id')->paginate(10)->withQueryString();
+        $pegawai = \App\Support\DukOrdering::paginate($query->get(), 10, $request, 'page', true);
 
         $statistics = [
             'total' => Pegawai::tendik()->count(),
@@ -508,7 +514,7 @@ class PegawaiController extends Controller
     {
         $search = $request->get('search');
         $filter = strtolower(trim((string)$request->get('filter', '')));
-        $query = Pegawai::phl()->with(['golongan', 'unitKerja', 'jabatan']);
+        $query = Pegawai::phl()->with(\App\Support\DukOrdering::RELATIONS);
 
         if ($search) {
             $query->where(function($q) use ($search) {
@@ -527,7 +533,7 @@ class PegawaiController extends Controller
             $query->whereNotNull('jenis_kontrak');
         }
 
-        $pegawai = $query->latest('id')->paginate(10)->withQueryString();
+        $pegawai = \App\Support\DukOrdering::paginate($query->get(), 10, $request, 'page', true);
 
         $totalNonAsn = Pegawai::phl()->count();
         $statistics = [

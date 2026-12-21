@@ -2,7 +2,7 @@
     <x-slot name="header">
         <x-enterprise.page-header
             title="Daftar Urut Kepangkatan (DUK)"
-            subtitle="Urutan hierarki kepangkatan dan masa kerja Aparatur Sipil Negara & Tenaga Penunjang" />
+            :subtitle="'Dasar Hukum: ' . \App\Support\DukOrdering::legalBasisSummary()" />
     </x-slot>
 
     <div class="py-6">

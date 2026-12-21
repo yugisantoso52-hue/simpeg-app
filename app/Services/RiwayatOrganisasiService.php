@@ -29,10 +29,12 @@ class RiwayatOrganisasiService
 
     public function pegawai(?int $pegawaiId = null)
     {
-        return Pegawai::query()
-            ->when($pegawaiId, fn($q) => $q->where('id', $pegawaiId))
-            ->orderBy('nama')
-            ->get(['id', 'nama', 'nip']);
+        return \App\Support\DukOrdering::sort(
+            Pegawai::with(\App\Support\DukOrdering::LIGHT_RELATIONS)
+                ->when($pegawaiId, fn($q) => $q->where('id', $pegawaiId))
+                ->get(),
+            true
+        );
     }
 
     public function create(array $data): RiwayatOrganisasi

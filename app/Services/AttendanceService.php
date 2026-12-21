@@ -801,6 +801,7 @@ class AttendanceService
         $pegawaiQuery = Pegawai::with([
             'unitKerja',
             'jabatan',
+            'golongan',
             'user.attendances' => function ($q) use ($startOfMonth, $endOfMonth) {
                 $q->whereBetween('attendance_date', [$startOfMonth->toDateString(), $endOfMonth->toDateString()]);
             },
@@ -844,7 +845,7 @@ class AttendanceService
             });
         }
 
-        $paginator = $pegawaiQuery->orderBy('nama', 'asc')->paginate($perPage)->withQueryString();
+        $paginator = \App\Support\DukOrdering::paginate($pegawaiQuery->get(), $perPage, request(), 'page', true);
 
         // 3. Susun Timeline Harian Per Pegawai
         $pegawaiItems = [];
@@ -1006,6 +1007,7 @@ class AttendanceService
         $query = Pegawai::with([
             'unitKerja',
             'jabatan',
+            'golongan',
             'user.attendances' => function ($q) use ($startOfMonth, $endOfMonth) {
                 $q->whereBetween('attendance_date', [$startOfMonth->toDateString(), $endOfMonth->toDateString()]);
             },
@@ -1033,7 +1035,7 @@ class AttendanceService
             });
         }
 
-        $pegawaiList = $query->orderBy('nama', 'asc')->paginate($perPage)->withQueryString();
+        $pegawaiList = \App\Support\DukOrdering::paginate($query->get(), $perPage, request(), 'page', true);
 
         $matrixRows = [];
         foreach ($pegawaiList as $pegawai) {

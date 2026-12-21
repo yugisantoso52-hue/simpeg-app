@@ -66,11 +66,12 @@ class RiwayatDiklatService
      */
     public function pegawai(?int $pegawaiId = null)
     {
-        return Pegawai::query()
-            ->when($pegawaiId, fn($q) => $q->where('id', $pegawaiId))
-            ->orderByRaw("CASE WHEN status_pegawai = 'Aktif' THEN 0 ELSE 1 END")
-            ->orderBy('nama')
-            ->get();
+        return \App\Support\DukOrdering::sort(
+            Pegawai::with(\App\Support\DukOrdering::LIGHT_RELATIONS)
+                ->when($pegawaiId, fn($q) => $q->where('id', $pegawaiId))
+                ->get(),
+            true
+        );
     }
 
     /**

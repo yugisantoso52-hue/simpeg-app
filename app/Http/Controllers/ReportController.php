@@ -21,18 +21,11 @@ class ReportController extends Controller
             abort(403, 'Akses ekspor seluruh DUK dibatasi hanya untuk Pimpinan dan Administrator demi privasi ASN.');
         }
 
-        $query = Pegawai::with(['unitKerja', 'jabatan', 'golongan'])
-            ->where('status_pegawai', 'Aktif')
-            ->orderByDuk();
+        $search = $request->get('search');
+        $unitKerjaId = $request->filled('unit_kerja_id') ? (int) $request->input('unit_kerja_id') : null;
+        $dukData = app(\App\Services\PegawaiService::class)->getDukData($search, auth()->user(), false, $unitKerjaId);
 
-        if ($request->filled('unit_kerja_id')) {
-            $query->where('pegawai.unit_kerja_id', $request->unit_kerja_id);
-        }
-
-        // Fetch dan urutkan data pegawai menggunakan scope DUK standar BKN
-        $pegawais = $query->get();
-
-        $pdf = Pdf::loadView('exports.pdf.duk', compact('pegawais'))
+        $pdf = Pdf::loadView('exports.pdf.duk', $dukData)
             ->setPaper('a4', 'landscape');
 
         return $pdf->stream('DUK_Pegawai_' . date('Y-m-d') . '.pdf');
@@ -47,8 +40,9 @@ class ReportController extends Controller
             abort(403, 'Akses ekspor seluruh DUK dibatasi hanya untuk Pimpinan dan Administrator demi privasi ASN.');
         }
 
-        $unitKerjaId = $request->get('unit_kerja_id');
-        return Excel::download(new DukExport($unitKerjaId), 'DUK_Pegawai_' . date('Y-m-d') . '.xlsx');
+        $search = $request->get('search');
+        $unitKerjaId = $request->filled('unit_kerja_id') ? (int) $request->input('unit_kerja_id') : null;
+        return Excel::download(new DukExport($search, $unitKerjaId), 'DUK_Pegawai_' . date('Y-m-d') . '.xlsx');
     }
 
     /**

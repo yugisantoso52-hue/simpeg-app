@@ -1576,36 +1576,36 @@ class Pegawai extends Model
     }
 
     /**
-     * Local Scope: Pengurutan Daftar Urut Kepangkatan (DUK) Standar BKN
-     * Urutan: Golongan Tertinggi -> TMT Pangkat Terlama -> Tanggal Lahir Tertua (Usia Paling Senior)
+     * Local Scope: Pengurutan Daftar Urut Kepangkatan (DUK) Standar Regulasi
+     * PP No. 15/1979 (PNS), UU No. 20/2023 (ASN), PP No. 49/2018 & Perpres No. 11/2024 (PPPK).
+     * Kompatibel MySQL & SQLite (NULL selalu di akhir).
      */
     public function scopeOrderByDuk(Builder $query): Builder
     {
         return $query->leftJoin('golongan', 'pegawai.golongan_id', '=', 'golongan.id')
-            ->orderByDesc('golongan.urutan')
-            ->orderBy('pegawai.tmt_pangkat_terakhir')
-            ->orderBy('pegawai.tanggal_lahir')
+            ->leftJoin('jabatan', 'pegawai.jabatan_id', '=', 'jabatan.id')
+            ->orderByRaw("CASE WHEN pegawai.status_pegawai IN ('Non Aktif', 'Pensiun') THEN 1 ELSE 0 END ASC")
+            ->orderByRaw('COALESCE(golongan.urutan, 0) DESC')
+            ->orderByRaw('CASE WHEN pegawai.tmt_pangkat_terakhir IS NULL THEN 1 ELSE 0 END ASC')
+            ->orderBy('pegawai.tmt_pangkat_terakhir', 'asc')
+            ->orderByRaw('COALESCE(jabatan.kelas_jabatan, 0) DESC')
+            ->orderByDesc('pegawai.mkg_tahun')
+            ->orderByDesc('pegawai.mkg_bulan')
+            ->orderByRaw('CASE WHEN pegawai.tmt_sk_pertama IS NULL THEN 1 ELSE 0 END ASC')
+            ->orderBy('pegawai.tmt_sk_pertama', 'asc')
+            ->orderByRaw('CASE WHEN pegawai.tanggal_lahir IS NULL THEN 1 ELSE 0 END ASC')
+            ->orderBy('pegawai.tanggal_lahir', 'asc')
+            ->orderBy('pegawai.nip', 'asc')
+            ->orderBy('pegawai.nama', 'asc')
             ->select('pegawai.*');
     }
 
     /**
-     * Helper sentral: Urutkan Collection Pegawai sesuai kriteria DUK
+     * Helper sentral: Urutkan Collection Pegawai sesuai kriteria resmi DUK (\App\Support\DukOrdering)
      */
-    public static function sortDukCollection(\Illuminate\Support\Collection $collection): \Illuminate\Support\Collection
+    public static function sortDukCollection(\Illuminate\Support\Collection $collection, bool $groupByCategory = false): \Illuminate\Support\Collection
     {
-        return $collection->sort(function ($a, $b) {
-            $golA = $a->golongan->urutan ?? $a->golongan_id ?? 0;
-            $golB = $b->golongan->urutan ?? $b->golongan_id ?? 0;
-            if ($golA !== $golB) return $golB <=> $golA;
-
-            $tmtPangkatA = $a->tmt_pangkat_terakhir ? $a->tmt_pangkat_terakhir->timestamp : 0;
-            $tmtPangkatB = $b->tmt_pangkat_terakhir ? $b->tmt_pangkat_terakhir->timestamp : 0;
-            if ($tmtPangkatA !== $tmtPangkatB) return $tmtPangkatA <=> $tmtPangkatB;
-
-            $tglLahirA = $a->tanggal_lahir ? $a->tanggal_lahir->timestamp : 0;
-            $tglLahirB = $b->tanggal_lahir ? $b->tanggal_lahir->timestamp : 0;
-            return $tglLahirA <=> $tglLahirB;
-        })->values();
+        return \App\Support\DukOrdering::sort($collection, $groupByCategory);
     }
 
     /**

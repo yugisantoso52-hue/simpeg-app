@@ -79,8 +79,15 @@ class LogbookController extends Controller
             $pegawai = Pegawai::find((int) $request->input('pegawai_id'));
         }
 
+        $pegawaiList = $canSelectPegawai
+            ? \App\Support\DukOrdering::sort(
+                Pegawai::with(\App\Support\DukOrdering::LIGHT_RELATIONS)->where('status_pegawai', 'Aktif')->get(),
+                true
+            )
+            : collect();
+
         if (!$pegawai && $canSelectPegawai) {
-            $pegawai = Pegawai::where('status_pegawai', 'Aktif')->orderBy('nama')->first();
+            $pegawai = $pegawaiList->first();
         }
 
         if (!$pegawai) {
@@ -89,9 +96,6 @@ class LogbookController extends Controller
 
         $kategoriList = Logbook::KATEGORI_LIST;
         $defaultDate = Carbon::now()->toDateString();
-        $pegawaiList = $canSelectPegawai
-            ? Pegawai::where('status_pegawai', 'Aktif')->orderBy('nama')->get(['id', 'nama', 'nip', 'gelar_depan', 'gelar_belakang'])
-            : collect();
 
         return view('logbook.create', compact('pegawai', 'kategoriList', 'defaultDate', 'canSelectPegawai', 'pegawaiList'));
     }

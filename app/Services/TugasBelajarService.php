@@ -32,9 +32,10 @@ class TugasBelajarService
 
     public function pegawaiList()
     {
-        return Pegawai::orderByRaw("CASE WHEN status_pegawai = 'Aktif' THEN 0 ELSE 1 END")
-            ->orderBy('nama')
-            ->get();
+        return \App\Support\DukOrdering::sort(
+            Pegawai::with(\App\Support\DukOrdering::LIGHT_RELATIONS)->get(),
+            true
+        );
     }
 
     public function create(array $data, ?UploadedFile $fileSk = null, ?UploadedFile $fileProgress = null): TugasBelajar

@@ -43,7 +43,10 @@ class PengajuanJabatanController extends Controller
         $jabatanList = Jabatan::orderBy('nama_jabatan')->get();
         $unitKerjaList = UnitKerja::orderBy('urutan')->get();
         $pegawaiList = $user->hasRole('admin')
-            ? Pegawai::where('status_pegawai', 'Aktif')->orderBy('nama')->get(['id', 'nama', 'nip', 'gelar_depan', 'gelar_belakang'])
+            ? \App\Support\DukOrdering::sort(
+                Pegawai::with(\App\Support\DukOrdering::LIGHT_RELATIONS)->where('status_pegawai', 'Aktif')->get(),
+                true
+            )
             : collect();
 
         return view('kepegawaian.pengajuan_jabatan.index', compact(

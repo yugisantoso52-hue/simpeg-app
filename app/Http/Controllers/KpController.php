@@ -74,21 +74,36 @@ class KpController extends Controller
                 });
             });
 
-        $relations = ['unitKerja', 'jabatan', 'golongan', 'riwayatSkp', 'riwayatPangkat', 'pengajuanKarir'];
+        $relations = array_merge(\App\Support\DukOrdering::RELATIONS, ['riwayatSkp', 'pengajuanKarir']);
         $makeCountable = fn(int $n) => $n > 0 ? array_fill(0, $n, null) : [];
+        $paginateWithDuk = function ($query) use ($request, $relations) {
+            $sorted = $query->with($relations)->get()
+                ->sortBy(fn ($p) => [
+                    $p->kp_berikutnya ? \Carbon\Carbon::parse($p->kp_berikutnya)->format('Y-m-d') : '9999-12-31',
+                    ...\App\Support\DukOrdering::sortKey($p, true),
+                ])->values();
+            $page = max(1, (int) $request->input('page', 1));
+            return new \Illuminate\Pagination\LengthAwarePaginator(
+                $sorted->forPage($page, 10)->values(),
+                $sorted->count(),
+                10,
+                $page,
+                ['path' => $request->url(), 'query' => $request->query()]
+            );
+        };
 
         if ($filter === 'reminder') {
-            $layakKp = (clone $reminderQuery)->with($relations)->orderBy('kp_berikutnya')->paginate(10)->withQueryString();
+            $layakKp = $paginateWithDuk(clone $reminderQuery);
             $reminderKp = $makeCountable($layakKp->total());
             $overdueKp = $makeCountable((clone $overdueQuery)->count());
             $allLayakKp = $makeCountable((clone $allLayakQuery)->count());
         } elseif ($filter === 'overdue') {
-            $layakKp = (clone $overdueQuery)->with($relations)->orderBy('kp_berikutnya')->paginate(10)->withQueryString();
+            $layakKp = $paginateWithDuk(clone $overdueQuery);
             $overdueKp = $makeCountable($layakKp->total());
             $reminderKp = $makeCountable((clone $reminderQuery)->count());
             $allLayakKp = $makeCountable((clone $allLayakQuery)->count());
         } else {
-            $layakKp = (clone $allLayakQuery)->with($relations)->orderByRaw('COALESCE(kp_berikutnya, "9999-12-31") ASC')->paginate(10)->withQueryString();
+            $layakKp = $paginateWithDuk(clone $allLayakQuery);
             $allLayakKp = $makeCountable($layakKp->total());
             $reminderKp = $makeCountable((clone $reminderQuery)->count());
             $overdueKp = $makeCountable((clone $overdueQuery)->count());

@@ -39,14 +39,17 @@ class KgbController extends Controller
         $hariIni = \Carbon\Carbon::now()->startOfDay();
         $hariTarget = \Carbon\Carbon::now()->addMonths(3)->endOfDay();
 
-        // 1. Pegawai Jatuh Tempo 3 Bulan ke Depan (Sesuai Dashboard Reminder)
+        // 1. Pegawai Jatuh Tempo 3 Bulan ke Depan (Sesuai Dashboard Reminder, tie-breaker DUK)
         $reminderKgb = $allPegawai->filter(function ($p) use ($hariIni, $hariTarget) {
             if (!$p->kgb_berikutnya) return false;
             $tgl = \Carbon\Carbon::parse($p->kgb_berikutnya);
             return $tgl->between($hariIni, $hariTarget);
-        })->sortBy('kgb_berikutnya')->values();
+        })->sortBy(fn ($p) => [
+            \Carbon\Carbon::parse($p->kgb_berikutnya)->format('Y-m-d'),
+            ...\App\Support\DukOrdering::sortKey($p, true),
+        ])->values();
 
-        // 2. Pegawai Lewat Waktu (Overdue / Belum Diproses dari Periode Sebelumnya)
+        // 2. Pegawai Lewat Waktu (Overdue / Belum Diproses dari Periode Sebelumnya, tie-breaker DUK)
         $overdueKgb = $allPegawai->filter(function ($p) use ($hariIni) {
             if ($p->kgb_berikutnya && \Carbon\Carbon::parse($p->kgb_berikutnya)->lt($hariIni)) {
                 return true;
@@ -58,14 +61,18 @@ class KgbController extends Controller
                 return true;
             }
             return false;
-        })->sortBy('kgb_berikutnya')->values();
+        })->sortBy(fn ($p) => [
+            $p->kgb_berikutnya ? \Carbon\Carbon::parse($p->kgb_berikutnya)->format('Y-m-d') : '9999-12-31',
+            ...\App\Support\DukOrdering::sortKey($p, true),
+        ])->values();
 
-        // 3. Semua Pegawai Layak KGB
+        // 3. Semua Pegawai Layak KGB (urut jatuh tempo, lalu DUK)
         $allLayakKgb = $allPegawai->filter(function ($pegawai) {
             return $this->kgbService->cekKelayakanKgb($pegawai);
-        })->sortBy(function ($pegawai) {
-            return $pegawai->kgb_berikutnya ?? '9999-12-31';
-        })->values();
+        })->sortBy(fn ($pegawai) => [
+            $pegawai->kgb_berikutnya ? \Carbon\Carbon::parse($pegawai->kgb_berikutnya)->format('Y-m-d') : '9999-12-31',
+            ...\App\Support\DukOrdering::sortKey($pegawai, true),
+        ])->values();
 
         if ($filter === 'reminder') {
             $selectedKgb = $reminderKgb;

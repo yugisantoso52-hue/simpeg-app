@@ -33,9 +33,10 @@ class SatyalancanaController extends Controller
         $user = Auth::user();
         $allPegawai = Pegawai::pns()->with([
             'unitKerja', 'jabatan', 'golongan',
+            'riwayatPendidikan', 'riwayatDiklat',
             'riwayatSkp' => fn($q) => $q->orderBy('tahun', 'desc'),
-            'riwayatPangkat' => fn($q) => $q->orderBy('tmt', 'desc'),
-            'riwayatJabatan' => fn($q) => $q->orderBy('tmt_jabatan', 'desc'),
+            'riwayatPangkat' => fn($q) => $q->with('golongan')->orderBy('tmt', 'desc'),
+            'riwayatJabatan' => fn($q) => $q->with('jabatan')->orderBy('tmt_jabatan', 'desc'),
             'riwayatPenghargaan' => fn($q) => $q->orderBy('tanggal_terima', 'desc'),
         ])->get();
         $layakSlAll = collect();
@@ -55,6 +56,8 @@ class SatyalancanaController extends Controller
                 $layakSlAll->push($pegawai);
             }
         }
+
+        $layakSlAll = \App\Support\DukOrdering::sort($layakSlAll, true);
 
         $layakPage = max(1, (int) $request->input('layak_page', 1));
         $layakSatyalancana = new \Illuminate\Pagination\LengthAwarePaginator(

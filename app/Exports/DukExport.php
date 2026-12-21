@@ -19,35 +19,15 @@ class DukExport implements FromCollection, WithMapping, WithHeadings, ShouldAuto
     protected $phlList;
     protected $headerRows = [];
 
-    public function __construct(?string $search = null)
+    public function __construct(?string $search = null, ?int $unitKerjaId = null)
     {
-        $relations       = ['golongan', 'unitKerja', 'jabatan'];
-        $dosenPnsQuery   = Pegawai::dosenPns()->with($relations);
-        $dosenPppkQuery  = Pegawai::dosenPppk()->with($relations);
-        $tendikPnsQuery  = Pegawai::tendikPns()->with($relations);
-        $tendikPppkQuery = Pegawai::tendikPppk()->with($relations);
-        $phlQuery        = Pegawai::phl()->with($relations);
+        $dukData = app(\App\Services\PegawaiService::class)->getDukData($search, null, false, $unitKerjaId);
 
-        if ($search) {
-            $filterSearch = function($q) use ($search) {
-                $q->where(function($sq) use ($search) {
-                    $sq->where('nama', 'like', "%{$search}%")
-                       ->orWhere('nip', 'like', "%{$search}%")
-                       ->orWhere('nidn_nuptk', 'like', "%{$search}%");
-                });
-            };
-            $dosenPnsQuery->where($filterSearch);
-            $dosenPppkQuery->where($filterSearch);
-            $tendikPnsQuery->where($filterSearch);
-            $tendikPppkQuery->where($filterSearch);
-            $phlQuery->where($filterSearch);
-        }
-
-        $this->dosenPnsList   = Pegawai::sortDukCollection($dosenPnsQuery->get());
-        $this->dosenPppkList  = Pegawai::sortDukCollection($dosenPppkQuery->get());
-        $this->tendikPnsList  = Pegawai::sortDukCollection($tendikPnsQuery->get());
-        $this->tendikPppkList = Pegawai::sortDukCollection($tendikPppkQuery->get());
-        $this->phlList        = Pegawai::sortDukCollection($phlQuery->get());
+        $this->dosenPnsList   = $dukData['dosenPnsList'];
+        $this->dosenPppkList  = $dukData['dosenPppkList'];
+        $this->tendikPnsList  = $dukData['tendikPnsList'];
+        $this->tendikPppkList = $dukData['tendikPppkList'];
+        $this->phlList        = $dukData['phlList'];
     }
 
     public function collection()
@@ -162,7 +142,7 @@ class DukExport implements FromCollection, WithMapping, WithHeadings, ShouldAuto
         $tmtKgbKedepan      = $row->kgb_berikutnya_kalkulasi ? $row->kgb_berikutnya_kalkulasi->format('d/m/Y') : '-';
 
         return [
-            'no'                   => $no,
+            'no'                   => $row->official_duk_rank ?? $no,
             'nama'                 => $row->nama_lengkap ?? $row->nama,
             'nip'                  => "'" . $row->nip . ($row->nidn_nuptk ? ' (NIDN: ' . $row->nidn_nuptk . ')' : ''),
             'gol_pangkat'          => $golPangkat,

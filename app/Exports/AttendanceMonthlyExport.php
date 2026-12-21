@@ -51,6 +51,7 @@ class AttendanceMonthlyExport implements FromCollection, WithHeadings, WithMappi
         $query = Pegawai::with([
             'unitKerja',
             'jabatan',
+            'golongan',
             'user.attendances' => function ($q) use ($startOfMonth, $endOfMonth) {
                 $q->whereBetween('attendance_date', [$startOfMonth->toDateString(), $endOfMonth->toDateString()]);
             }
@@ -68,7 +69,7 @@ class AttendanceMonthlyExport implements FromCollection, WithHeadings, WithMappi
             });
         }
 
-        return $query->orderBy('nama', 'asc')->get();
+        return \App\Support\DukOrdering::sort($query->get(), true);
     }
 
     public function headings(): array

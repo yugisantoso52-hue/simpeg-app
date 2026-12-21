@@ -59,10 +59,10 @@ class PengajuanCutiService
 
     public function pegawaiList()
     {
-        return Pegawai::with(['pengajuanCuti', 'kuotaCuti'])
-            ->orderByRaw("CASE WHEN status_pegawai = 'Aktif' THEN 0 ELSE 1 END")
-            ->orderBy('nama')
-            ->get();
+        return \App\Support\DukOrdering::sort(
+            Pegawai::with(array_merge(\App\Support\DukOrdering::LIGHT_RELATIONS, ['pengajuanCuti', 'kuotaCuti']))->get(),
+            true
+        );
     }
 
     /**

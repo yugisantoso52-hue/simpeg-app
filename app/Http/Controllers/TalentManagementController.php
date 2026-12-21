@@ -241,8 +241,15 @@ class TalentManagementController extends Controller
             $pegawai = Pegawai::findOrFail((int) $request->input('pegawai_id'));
         }
 
+        $pegawaiList = $canSelectPegawai
+            ? \App\Support\DukOrdering::sort(
+                Pegawai::with(\App\Support\DukOrdering::LIGHT_RELATIONS)->where('status_pegawai', 'Aktif')->hanyaAsn()->get(),
+                true
+            )
+            : collect();
+
         if (!$pegawai && $canSelectPegawai) {
-            $pegawai = Pegawai::where('status_pegawai', 'Aktif')->hanyaAsn()->orderBy('nama')->first();
+            $pegawai = $pegawaiList->first();
         }
 
         if (!$pegawai) {
@@ -273,10 +280,6 @@ class TalentManagementController extends Controller
 
         $skpRecords = $pegawai->riwayatSkp()->orderBy('tahun', 'desc')->take(3)->get();
         $diklatRecords = $pegawai->riwayatDiklat()->orderBy('tanggal_selesai', 'desc')->take(5)->get();
-
-        $pegawaiList = $canSelectPegawai
-            ? Pegawai::where('status_pegawai', 'Aktif')->hanyaAsn()->orderBy('nama')->get(['id', 'nama', 'nip', 'gelar_depan', 'gelar_belakang'])
-            : collect();
 
         return view('talent.my-talent', compact('pegawai', 'mapping', 'tahun', 'historyMappings', 'assessments', 'skpRecords', 'diklatRecords', 'canSelectPegawai', 'pegawaiList'));
     }
@@ -318,10 +321,10 @@ class TalentManagementController extends Controller
             abort(403, 'Akses ditolak.');
         }
 
-        $pegawais = Pegawai::where('status_pegawai', 'Aktif')
-            ->hanyaAsn()
-            ->orderBy('nama')
-            ->get(['id', 'nip', 'nama', 'gelar_depan', 'gelar_belakang']);
+        $pegawais = \App\Support\DukOrdering::sort(
+            Pegawai::with(\App\Support\DukOrdering::LIGHT_RELATIONS)->where('status_pegawai', 'Aktif')->hanyaAsn()->get(),
+            true
+        );
 
         return view('talent.asesmen.create', compact('pegawais'));
     }
@@ -769,7 +772,7 @@ class TalentManagementController extends Controller
             });
         }
 
-        $allPegawais = $query->orderBy('nama')->get();
+        $allPegawais = \App\Support\DukOrdering::sort($query->get(), true);
 
         // Hitung pemenuhan 20 JP khusus untuk tahun evaluasi ($tahun) sesuai PP No. 11/2017 jo. PP No. 17/2020
         $pegawaiList = $allPegawais->map(function ($peg) use ($tahun) {

@@ -38,7 +38,10 @@ class MutasiPegawaiController extends Controller
 
     public function create(Request $request)
     {
-        $pegawai = Pegawai::orderByRaw("CASE WHEN status_pegawai = 'Aktif' THEN 0 ELSE 1 END")->orderBy('nama')->get();
+        $pegawai = \App\Support\DukOrdering::sort(
+            Pegawai::with(\App\Support\DukOrdering::LIGHT_RELATIONS)->get(),
+            true
+        );
         $unitKerja = UnitKerja::orderBy('urutan')->orderBy('nama_unit')->get();
         $jabatan = Jabatan::with('unitKerja')->orderByRaw("CASE 
             WHEN kelompok_jabatan = 'Pimpinan Fakultas' THEN 1
@@ -245,7 +248,10 @@ class MutasiPegawaiController extends Controller
         $mutasi = MutasiPegawai::findOrFail($id);
         $this->authorizeOwnerOrAdmin($mutasi);
 
-        $pegawai = Pegawai::orderByRaw("CASE WHEN status_pegawai = 'Aktif' THEN 0 ELSE 1 END")->orderBy('nama')->get();
+        $pegawai = \App\Support\DukOrdering::sort(
+            Pegawai::with(\App\Support\DukOrdering::LIGHT_RELATIONS)->get(),
+            true
+        );
         $unitKerja = UnitKerja::orderBy('urutan')->orderBy('nama_unit')->get();
         $jabatan = Jabatan::with('unitKerja')->orderByRaw("CASE 
             WHEN kelompok_jabatan = 'Pimpinan Fakultas' THEN 1

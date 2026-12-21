@@ -27,15 +27,8 @@ class PegawaiRepository extends BaseRepository implements PegawaiRepositoryInter
      */
     public function searchFiltered(?string $search, ?string $filter = null, int $perPage = 10): LengthAwarePaginator
     {
-        return $this->model
-            ->with([
-                'unitKerja',
-                'jabatan',
-                'golongan',
-                'riwayatJabatan.unitKerja',
-                'riwayatJabatan.jabatan',
-                'riwayatPangkat.golongan',
-            ])
+        $query = $this->model
+            ->with(\App\Support\DukOrdering::RELATIONS)
             ->when($search, function ($query) use ($search) {
                 $query->where(function ($q) use ($search) {
                     $q->where('nip', 'like', "%{$search}%")
@@ -87,10 +80,9 @@ class PegawaiRepository extends BaseRepository implements PegawaiRepositoryInter
                         $query->where('status_pegawai', 'Pensiun');
                         break;
                 }
-            })
-            ->latest()
-            ->paginate($perPage)
-            ->withQueryString();
+            });
+
+        return \App\Support\DukOrdering::paginate($query->get(), $perPage, request(), 'page', true);
     }
 
     /**

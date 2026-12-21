@@ -196,11 +196,18 @@ class PengajuanKarirController extends Controller
             $jenis = 'KGB';
         }
 
+        $pegawaiList = $canSelectPegawai
+            ? \App\Support\DukOrdering::sort(
+                ($jenis === 'KP' ? Pegawai::pns() : Pegawai::hanyaAsn())
+                    ->with(\App\Support\DukOrdering::LIGHT_RELATIONS)
+                    ->where('status_pegawai', 'Aktif')
+                    ->get(),
+                true
+            )
+            : collect();
+
         if (!$pegawai && $canSelectPegawai) {
-            $pegawai = ($jenis === 'KP' ? Pegawai::pns() : Pegawai::hanyaAsn())
-                ->where('status_pegawai', 'Aktif')
-                ->orderBy('nama')
-                ->first();
+            $pegawai = $pegawaiList->first();
         }
 
         if (!$pegawai) {
@@ -238,13 +245,6 @@ class PengajuanKarirController extends Controller
             'Oktober'   => 'Oktober (Pengusulan: 1 s.d. 31 Ags)',
             'Desember'  => 'Desember (Pengusulan: 1 s.d. 31 Okt)',
         ];
-
-        $pegawaiList = $canSelectPegawai
-            ? ($jenis === 'KP' ? Pegawai::pns() : Pegawai::hanyaAsn())
-                ->where('status_pegawai', 'Aktif')
-                ->orderBy('nama')
-                ->get(['id', 'nama', 'nip', 'gelar_depan', 'gelar_belakang', 'jenis_pegawai', 'status_asn'])
-            : collect();
 
         return view('pengajuan-karir.create', compact('pegawai', 'jenis', 'golongans', 'syaratKp', 'periodeKpList', 'isPns', 'canSelectPegawai', 'pegawaiList'));
     }

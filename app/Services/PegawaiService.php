@@ -711,18 +711,14 @@ class PegawaiService
 
     /**
      * Ambil & susun data Daftar Urut Kepangkatan (DUK) terkelompok berdasarkan kategori ASN
-     * beserta kalkulasi ranking resmi dan pembatasan privasi ASN.
+     * beserta kalkulasi ranking resmi (dihitung sebelum filter search & privasi) dan pembatasan privasi ASN.
      */
-    public function getDukData(?string $search = null, ?User $user = null, bool $enforcePrivacy = true): array
+    public function getDukData(?string $search = null, ?User $user = null, bool $enforcePrivacy = true, ?int $unitKerjaId = null): array
     {
-        $query = Pegawai::with(['golongan', 'unitKerja', 'jabatan', 'riwayatPendidikan', 'riwayatDiklat']);
+        $query = Pegawai::with(\App\Support\DukOrdering::RELATIONS);
 
-        if ($search) {
-            $query->where(function ($sq) use ($search) {
-                $sq->where('nama', 'like', "%{$search}%")
-                   ->orWhere('nip', 'like', "%{$search}%")
-                   ->orWhere('nidn_nuptk', 'like', "%{$search}%");
-            });
+        if ($unitKerjaId) {
+            $query->where('unit_kerja_id', $unitKerjaId);
         }
 
         $allPegawai = $query->get();
@@ -747,15 +743,29 @@ class PegawaiService
         $tendikPppkList = $assignRank(Pegawai::sortDukCollection($tendikPppkRaw));
         $phlList        = $assignRank(Pegawai::sortDukCollection($phlListRaw));
 
+        if ($search !== null && trim($search) !== '') {
+            $needle = mb_strtolower(trim($search));
+            $matchesSearch = fn ($p) => str_contains(mb_strtolower((string) ($p->nama ?? '')), $needle)
+                || str_contains(mb_strtolower((string) ($p->nama_lengkap ?? '')), $needle)
+                || str_contains(mb_strtolower((string) ($p->nip ?? '')), $needle)
+                || str_contains(mb_strtolower((string) ($p->nidn_nuptk ?? '')), $needle);
+
+            $dosenPnsList   = $dosenPnsList->filter($matchesSearch)->values();
+            $dosenPppkList  = $dosenPppkList->filter($matchesSearch)->values();
+            $tendikPnsList  = $tendikPnsList->filter($matchesSearch)->values();
+            $tendikPppkList = $tendikPppkList->filter($matchesSearch)->values();
+            $phlList        = $phlList->filter($matchesSearch)->values();
+        }
+
         $isExecutive = $user && $user->canAccessExecutiveKepegawaianMenus();
         $pegawaiId   = $user?->pegawai_id;
 
         if ($enforcePrivacy && !$isExecutive) {
-            $dosenPnsList   = $dosenPnsList->filter(fn ($p) => (int) $p->id === (int) $pegawaiId);
-            $dosenPppkList  = $dosenPppkList->filter(fn ($p) => (int) $p->id === (int) $pegawaiId);
-            $tendikPnsList  = $tendikPnsList->filter(fn ($p) => (int) $p->id === (int) $pegawaiId);
-            $tendikPppkList = $tendikPppkList->filter(fn ($p) => (int) $p->id === (int) $pegawaiId);
-            $phlList        = $phlList->filter(fn ($p) => (int) $p->id === (int) $pegawaiId);
+            $dosenPnsList   = $dosenPnsList->filter(fn ($p) => (int) $p->id === (int) $pegawaiId)->values();
+            $dosenPppkList  = $dosenPppkList->filter(fn ($p) => (int) $p->id === (int) $pegawaiId)->values();
+            $tendikPnsList  = $tendikPnsList->filter(fn ($p) => (int) $p->id === (int) $pegawaiId)->values();
+            $tendikPppkList = $tendikPppkList->filter(fn ($p) => (int) $p->id === (int) $pegawaiId)->values();
+            $phlList        = $phlList->filter(fn ($p) => (int) $p->id === (int) $pegawaiId)->values();
         }
 
         $statistics = [

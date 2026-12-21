@@ -88,6 +88,7 @@
     <div class="header">
         <h2 style="font-size: 11px;">DAFTAR URUT KEPANGKATAN (DUK) PEGAWAI</h2>
         <h3 style="font-size: 8.5px;">FAKULTAS KEPERAWATAN UNIVERSITAS RIAU</h3>
+        <div style="font-size: 6.5px; color: #475569; margin-top: 2px;">{{ \App\Support\DukOrdering::legalBasisSummary() }}</div>
     </div>
 
     {{-- ========================================================================= --}}
@@ -123,7 +124,7 @@
                     $tmtKgbDepan     = $row->kgb_berikutnya_kalkulasi ? $row->kgb_berikutnya_kalkulasi->format('d/m/Y') : '-';
                 @endphp
                 <tr>
-                    <td class="text-center">{{ $loop->iteration }}</td>
+                    <td class="text-center">{{ $row->official_duk_rank ?? $loop->iteration }}</td>
                     <td>
                         <strong>{{ $row->nama_lengkap ?? $row->nama }}</strong><br>
                         NIP. {{ $row->nip ?? '-' }}
@@ -192,7 +193,7 @@
                     $tmtKgbDepan     = $row->kgb_berikutnya_kalkulasi ? $row->kgb_berikutnya_kalkulasi->format('d/m/Y') : '-';
                 @endphp
                 <tr>
-                    <td class="text-center">{{ $loop->iteration }}</td>
+                    <td class="text-center">{{ $row->official_duk_rank ?? $loop->iteration }}</td>
                     <td>
                         <strong>{{ $row->nama_lengkap ?? $row->nama }}</strong><br>
                         NIP. {{ $row->nip ?? '-' }}
@@ -261,7 +262,7 @@
                     $tmtKgbDepan     = $row->kgb_berikutnya_kalkulasi ? $row->kgb_berikutnya_kalkulasi->format('d/m/Y') : '-';
                 @endphp
                 <tr>
-                    <td class="text-center">{{ $loop->iteration }}</td>
+                    <td class="text-center">{{ $row->official_duk_rank ?? $loop->iteration }}</td>
                     <td>
                         <strong>{{ $row->nama_lengkap ?? $row->nama }}</strong><br>
                         NIP. {{ $row->nip ?? '-' }}
@@ -327,7 +328,7 @@
                     $tmtKgbDepan     = $row->kgb_berikutnya_kalkulasi ? $row->kgb_berikutnya_kalkulasi->format('d/m/Y') : '-';
                 @endphp
                 <tr>
-                    <td class="text-center">{{ $loop->iteration }}</td>
+                    <td class="text-center">{{ $row->official_duk_rank ?? $loop->iteration }}</td>
                     <td>
                         <strong>{{ $row->nama_lengkap ?? $row->nama }}</strong><br>
                         NIP. {{ $row->nip ?? '-' }}
@@ -386,7 +387,7 @@
                     $kontrakSelesai = $row->tanggal_kontrak_selesai ? $row->tanggal_kontrak_selesai->format('d/m/Y') : 'Aktif';
                 @endphp
                 <tr>
-                    <td class="text-center">{{ $loop->iteration }}</td>
+                    <td class="text-center">{{ $row->official_duk_rank ?? $loop->iteration }}</td>
                     <td>
                         <strong>{{ $row->nama_lengkap ?? $row->nama }}</strong><br>
                         ID: {{ $row->nip ?? '-' }}

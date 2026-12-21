@@ -907,7 +907,7 @@ class PengajuanCutiController extends Controller
             elseif ($jenisPegawai === 'Tendik' && $statusAsn === 'PPPK') $filter = 'tendik_pppk';
         }
 
-        $baseQuery = Pegawai::with(['unitKerja', 'jabatan', 'kuotaCuti', 'pengajuanCuti'])
+        $baseQuery = Pegawai::with(array_merge(\App\Support\DukOrdering::RELATIONS, ['kuotaCuti', 'pengajuanCuti']))
             ->where('status_pegawai', 'Aktif')
             ->hanyaAsn();
 
@@ -923,13 +923,13 @@ class PengajuanCutiController extends Controller
             $baseQuery->where('unit_kerja_id', $unitKerjaId);
         }
 
-        $allAsn = $baseQuery->orderBy('nama')->get();
+        $allAsn = $baseQuery->get();
 
-        // Pengelompokan 4 kategori ASN gaya DUK
-        $dosenPnsAll   = $allAsn->filter(fn($p) => $p->kategori_kepegawaian === 'Dosen' && !$p->isPppk())->values();
-        $dosenPppkAll  = $allAsn->filter(fn($p) => $p->kategori_kepegawaian === 'Dosen' && $p->isPppk())->values();
-        $tendikPnsAll  = $allAsn->filter(fn($p) => $p->kategori_kepegawaian !== 'Dosen' && !$p->isPppk())->values();
-        $tendikPppkAll = $allAsn->filter(fn($p) => $p->kategori_kepegawaian !== 'Dosen' && $p->isPppk())->values();
+        // Pengelompokan 4 kategori ASN gaya DUK & urut sesuai regulasi resmi DUK
+        $dosenPnsAll   = Pegawai::sortDukCollection($allAsn->filter(fn($p) => $p->kategori_kepegawaian === 'Dosen' && !$p->isPppk()));
+        $dosenPppkAll  = Pegawai::sortDukCollection($allAsn->filter(fn($p) => $p->kategori_kepegawaian === 'Dosen' && $p->isPppk()));
+        $tendikPnsAll  = Pegawai::sortDukCollection($allAsn->filter(fn($p) => $p->kategori_kepegawaian !== 'Dosen' && !$p->isPppk()));
+        $tendikPppkAll = Pegawai::sortDukCollection($allAsn->filter(fn($p) => $p->kategori_kepegawaian !== 'Dosen' && $p->isPppk()));
 
         $statistics = [
             'total_asn'   => $allAsn->count(),
@@ -1245,7 +1245,7 @@ class PengajuanCutiController extends Controller
             elseif ($jenisPegawai === 'Tendik' && $statusAsn === 'PPPK') $filter = 'tendik_pppk';
         }
 
-        $query = Pegawai::with(['unitKerja', 'jabatan', 'kuotaCuti', 'pengajuanCuti'])
+        $query = Pegawai::with(array_merge(\App\Support\DukOrdering::RELATIONS, ['kuotaCuti', 'pengajuanCuti']))
             ->where('status_pegawai', 'Aktif')
             ->hanyaAsn();
 
@@ -1261,13 +1261,13 @@ class PengajuanCutiController extends Controller
             $query->where('unit_kerja_id', $unitKerjaId);
         }
 
-        $allAsn = $query->orderBy('nama')->get();
+        $allAsn = $query->get();
 
         $groups = [
-            'dosen_pns'   => ['label' => 'I. DOSEN PNS', 'items' => $allAsn->filter(fn($p) => $p->kategori_kepegawaian === 'Dosen' && !$p->isPppk())->values()],
-            'dosen_pppk'  => ['label' => 'II. DOSEN PPPK', 'items' => $allAsn->filter(fn($p) => $p->kategori_kepegawaian === 'Dosen' && $p->isPppk())->values()],
-            'tendik_pns'  => ['label' => 'III. TENAGA KEPENDIDIKAN (TENDIK) PNS', 'items' => $allAsn->filter(fn($p) => $p->kategori_kepegawaian !== 'Dosen' && !$p->isPppk())->values()],
-            'tendik_pppk' => ['label' => 'IV. TENAGA KEPENDIDIKAN (TENDIK) PPPK', 'items' => $allAsn->filter(fn($p) => $p->kategori_kepegawaian !== 'Dosen' && $p->isPppk())->values()],
+            'dosen_pns'   => ['label' => 'I. DOSEN PNS', 'items' => Pegawai::sortDukCollection($allAsn->filter(fn($p) => $p->kategori_kepegawaian === 'Dosen' && !$p->isPppk()))],
+            'dosen_pppk'  => ['label' => 'II. DOSEN PPPK', 'items' => Pegawai::sortDukCollection($allAsn->filter(fn($p) => $p->kategori_kepegawaian === 'Dosen' && $p->isPppk()))],
+            'tendik_pns'  => ['label' => 'III. TENAGA KEPENDIDIKAN (TENDIK) PNS', 'items' => Pegawai::sortDukCollection($allAsn->filter(fn($p) => $p->kategori_kepegawaian !== 'Dosen' && !$p->isPppk()))],
+            'tendik_pppk' => ['label' => 'IV. TENAGA KEPENDIDIKAN (TENDIK) PPPK', 'items' => Pegawai::sortDukCollection($allAsn->filter(fn($p) => $p->kategori_kepegawaian !== 'Dosen' && $p->isPppk()))],
         ];
 
         if ($filter && isset($groups[$filter])) {
@@ -1456,11 +1456,14 @@ class PengajuanCutiController extends Controller
         }
 
         $pegawaiList = $canSelectPegawai
-            ? Pegawai::where('status_pegawai', 'Aktif')
-                ->hanyaAsn()
-                ->when($scopedIds !== null, fn($q) => $q->whereIn('id', $scopedIds))
-                ->orderBy('nama')
-                ->get(['id', 'nama', 'nip', 'gelar_depan', 'gelar_belakang', 'status_asn', 'jenis_pegawai'])
+            ? \App\Support\DukOrdering::sort(
+                Pegawai::with(\App\Support\DukOrdering::LIGHT_RELATIONS)
+                    ->where('status_pegawai', 'Aktif')
+                    ->hanyaAsn()
+                    ->when($scopedIds !== null, fn($q) => $q->whereIn('id', $scopedIds))
+                    ->get(),
+                true
+            )
             : collect();
 
         $yearFilter = function ($q) use ($tahun) {

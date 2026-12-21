@@ -22,11 +22,27 @@ class PetaJabatanController extends Controller
             'jabatan.analisisJabatan.uraianTugas',
             'jabatan.pegawai' => function ($q) {
                 $q->where('status_pegawai', 'Aktif')
-                  ->select('id', 'nama', 'gelar_depan', 'gelar_belakang', 'nip', 'jabatan_id', 'unit_kerja_id', 'foto', 'status_pegawai');
+                  ->with(\App\Support\DukOrdering::LIGHT_RELATIONS);
             }
         ])->whereNull('parent_id')
           ->orderBy('urutan')
           ->get();
+
+        $sortUnitPegawai = function ($units) use (&$sortUnitPegawai) {
+            foreach ($units as $unit) {
+                if ($unit->relationLoaded('jabatan')) {
+                    foreach ($unit->jabatan as $jab) {
+                        if ($jab->relationLoaded('pegawai')) {
+                            $jab->setRelation('pegawai', \App\Support\DukOrdering::sort($jab->pegawai, false));
+                        }
+                    }
+                }
+                if ($unit->relationLoaded('children')) {
+                    $sortUnitPegawai($unit->children);
+                }
+            }
+        };
+        $sortUnitPegawai($unitKerjas);
 
         // Data ringkasan bezetting & kebutuhan tersinkronisasi penuh dengan tabel ABK & Data Kepegawaian
         $allAnjabs = AnalisisJabatan::with(['jabatan', 'unitKerja', 'uraianTugas'])->get();
@@ -52,9 +68,19 @@ class PetaJabatanController extends Controller
         $kelompokPenugasan = \App\Models\KelompokPenugasan::with([
             'penugasan.pegawai' => function ($q) {
                 $q->where('status_pegawai', 'Aktif')
-                  ->select('id', 'nama', 'gelar_depan', 'gelar_belakang', 'nip', 'foto', 'status_pegawai');
+                  ->with(\App\Support\DukOrdering::LIGHT_RELATIONS);
             }
         ])->orderBy('urutan')->get();
+
+        foreach ($kelompokPenugasan as $kel) {
+            if ($kel->relationLoaded('penugasan')) {
+                $sortedPen = $kel->penugasan->sortBy(fn ($pen) => $pen->pegawai
+                    ? \App\Support\DukOrdering::sortKey($pen->pegawai, false)
+                    : [PHP_INT_MAX]
+                )->values();
+                $kel->setRelation('penugasan', $sortedPen);
+            }
+        }
 
         $kelompokMap = $kelompokPenugasan->keyBy(fn($k) => strtolower(trim($k->nama)));
         $kelompokByKategori = $kelompokPenugasan
@@ -108,8 +134,9 @@ class PetaJabatanController extends Controller
         $skj = $jabatan->standarKompetensi;
 
         $pegawaiList = $anjab
-            ? $anjab->pegawaiAktif()->loadMissing(['unitKerja'])
-            : $jabatan->pegawai;
+            ? $anjab->pegawaiAktif()->loadMissing(array_merge(['unitKerja'], \App\Support\DukOrdering::LIGHT_RELATIONS))
+            : $jabatan->pegawai->loadMissing(\App\Support\DukOrdering::LIGHT_RELATIONS);
+        $pegawaiList = \App\Support\DukOrdering::sort($pegawaiList, false);
 
         // Hitung pegawai yang memasuki BUP <= 12 bulan
         $now = \Carbon\Carbon::now();
