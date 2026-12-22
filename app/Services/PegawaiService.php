@@ -203,8 +203,8 @@ class PegawaiService
             // 4b. Simpan penugasan / keanggotaan non-struktural (KJFD, Unit Fungsional, Laboratorium)
             $this->syncPenugasan($pegawaiUpdated, $data);
 
-            // 5. Sinkronisasi data induk dari riwayat aktif
-            $this->syncPegawaiFromHistories($pegawaiUpdated);
+            // 5. Sinkronisasi data induk dari riwayat aktif (hargai pembaruan langsung dari form utama bila tabel riwayat tidak ikut dikirim)
+            $this->syncPegawaiFromHistories($pegawaiUpdated, $data);
             $this->clearCrossMenuCaches($pegawaiUpdated, $oldSupervisorIds);
 
             return $pegawaiUpdated;
@@ -466,9 +466,11 @@ class PegawaiService
     /**
      * Menyelaraskan data induk Pegawai berdasarkan riwayat aktif
      */
-    public function syncPegawaiFromHistories(Pegawai $pegawai): void
+    public function syncPegawaiFromHistories(Pegawai $pegawai, array $data = []): void
     {
         $columns = $this->getPegawaiColumns();
+        $riwayatJabatanSubmitted = !empty($data['riwayat_jabatan_submitted']) || !empty($data['riwayat_jabatan']);
+        $riwayatPangkatSubmitted = !empty($data['riwayat_pangkat_submitted']) || !empty($data['riwayat_pangkat']);
 
         // 1. Sinkronisasi Jabatan Terakhir
         $activeJabatan = $pegawai->riwayatJabatan()
@@ -478,6 +480,23 @@ class PegawaiService
             ?? $pegawai->riwayatJabatan()->orderByDesc('tmt_jabatan')->first();
 
         if ($activeJabatan) {
+            // Bila user memperbarui unit_kerja_id / jabatan_id langsung di form utama tanpa mengirim tabel riwayat_jabatan,
+            // sinkronkan balik ke baris riwayat aktif agar perubahan self-service / form utama tidak tertimpa nilai lama.
+            if (!$riwayatJabatanSubmitted) {
+                $jabatanDirty = false;
+                if (array_key_exists('jabatan_id', $data) && $pegawai->jabatan_id && (int) $activeJabatan->jabatan_id !== (int) $pegawai->jabatan_id) {
+                    $activeJabatan->jabatan_id = $pegawai->jabatan_id;
+                    $jabatanDirty = true;
+                }
+                if (array_key_exists('unit_kerja_id', $data) && $pegawai->unit_kerja_id && (int) $activeJabatan->unit_kerja_id !== (int) $pegawai->unit_kerja_id) {
+                    $activeJabatan->unit_kerja_id = $pegawai->unit_kerja_id;
+                    $jabatanDirty = true;
+                }
+                if ($jabatanDirty) {
+                    $activeJabatan->save();
+                }
+            }
+
             $pegawai->jabatan_id = $activeJabatan->jabatan_id;
             $pegawai->unit_kerja_id = $activeJabatan->unit_kerja_id;
             if (!empty($activeJabatan->tmt_jabatan)) {
@@ -534,6 +553,33 @@ class PegawaiService
                 ?? $pegawai->riwayatPangkat()->orderByDesc('tmt')->first();
 
             if ($activePangkat) {
+                if (!$riwayatPangkatSubmitted) {
+                    $pangkatDirty = false;
+                    if (array_key_exists('golongan_id', $data) && $pegawai->golongan_id && (int) $activePangkat->golongan_id !== (int) $pegawai->golongan_id) {
+                        $activePangkat->golongan_id = $pegawai->golongan_id;
+                        $pangkatDirty = true;
+                    }
+                    if (array_key_exists('tmt_pangkat_terakhir', $data) && !empty($pegawai->tmt_pangkat_terakhir)) {
+                        $activePangkat->tmt = $pegawai->tmt_pangkat_terakhir;
+                        $pangkatDirty = true;
+                    }
+                    if (array_key_exists('nomor_sk_pangkat_terakhir', $data) && !empty($pegawai->nomor_sk_pangkat_terakhir)) {
+                        $activePangkat->nomor_sk = $pegawai->nomor_sk_pangkat_terakhir;
+                        $pangkatDirty = true;
+                    }
+                    if (array_key_exists('tanggal_sk_pangkat_terakhir', $data) && !empty($pegawai->tanggal_sk_pangkat_terakhir)) {
+                        $activePangkat->tanggal_sk = $pegawai->tanggal_sk_pangkat_terakhir;
+                        $pangkatDirty = true;
+                    }
+                    if (array_key_exists('file_sk_pangkat_terakhir', $data) && !empty($pegawai->file_sk_pangkat_terakhir)) {
+                        $activePangkat->file_sk = $pegawai->file_sk_pangkat_terakhir;
+                        $pangkatDirty = true;
+                    }
+                    if ($pangkatDirty) {
+                        $activePangkat->save();
+                    }
+                }
+
                 $pegawai->golongan_id = $activePangkat->golongan_id;
                 $pegawai->tmt_pangkat_terakhir = $activePangkat->tmt;
                 if (!empty($activePangkat->nomor_sk) && $this->hasPegawaiColumn('nomor_sk_pangkat_terakhir', $columns)) {

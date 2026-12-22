@@ -165,7 +165,7 @@
                 </div>
             </div>
             <div class="text-[11px] text-slate-600 bg-white px-3 py-1.5 rounded-lg border border-slate-200">
-                Kategori, NIP, Unit Kerja, Golongan &amp; SK resmi dikelola oleh Administrator Kepegawaian.
+                NIP, Kategori/Status ASN, Status Pegawai &amp; Jabatan Struktural (Pimpinan) dikelola oleh Administrator Kepegawaian / Verifikasi SK.
             </div>
         </div>
     @endif

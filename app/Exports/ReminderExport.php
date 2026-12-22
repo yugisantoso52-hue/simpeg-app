@@ -45,9 +45,9 @@ class ReminderExport implements FromCollection, WithHeadings, WithStyles, Should
                         'kategori'        => $catLabel,
                         'nip'             => "'" . ($item->nip ?? '-'),
                         'nama'            => $item->nama_lengkap ?? $item->nama,
-                        'unit_kerja'      => $item->unitKerja->nama_unit ?? '-',
-                        'jabatan'         => $item->jabatan->nama_jabatan ?? '-',
-                        'golongan'        => $item->golongan->nama_golongan ?? '-',
+                        'unit_kerja'      => $item->unit_kerja_nama ?? ($item->unitKerja->nama_unit ?? '-'),
+                        'jabatan'         => $item->jabatan_nama ?? ($item->jabatan->nama_jabatan ?? '-'),
+                        'golongan'        => $item->golongan_nama ?? ($item->golongan->nama_golongan ?? '-'),
                         'tanggal_jatuh'   => $item->tanggal_kegiatan ?? '-',
                         'status'          => $item->status_pegawai ?? 'Aktif',
                     ]);

@@ -69,7 +69,14 @@ class DashboardRepository implements DashboardRepositoryInterface
             ->where('pendidikan_terakhir', '!=', '')
             ->groupBy('pendidikan_terakhir')
             ->orderBy('pendidikan_terakhir')
-            ->get();
+            ->get()
+            ->map(function ($item) {
+                return (object) [
+                    'pendidikan_terakhir' => (string) $item->pendidikan_terakhir,
+                    'total'               => (int) $item->total,
+                ];
+            })
+            ->values();
     }
 
     /**
@@ -118,6 +125,7 @@ class DashboardRepository implements DashboardRepositoryInterface
 
         // 1. KGB (Khusus ASN PNS/PPPK — Single Source of Truth = KgbService, 3 Bulan ke Depan)
         $kgb = Pegawai::hanyaAsn()
+            ->with(['unitKerja', 'jabatan', 'golongan'])
             ->where('status_pegawai', 'Aktif')
             ->get()
             ->map(function ($pegawai) use ($kgbService) {
@@ -133,10 +141,14 @@ class DashboardRepository implements DashboardRepositoryInterface
             ->map(function ($row) {
                 $pegawai = $row['pegawai'];
                 return (object) [
-                    'id'               => $pegawai->id,
-                    'nama'             => $pegawai->nama,
-                    'nama_lengkap'     => $pegawai->nama_lengkap ?? $pegawai->nama,
-                    'nip'              => $pegawai->nip,
+                    'id'               => (int) $pegawai->id,
+                    'nama'             => (string) $pegawai->nama,
+                    'nama_lengkap'     => (string) ($pegawai->nama_lengkap ?? $pegawai->nama),
+                    'nip'              => (string) ($pegawai->nip ?? '-'),
+                    'unit_kerja_nama'  => (string) ($pegawai->unitKerja->nama_unit ?? '-'),
+                    'jabatan_nama'     => (string) ($pegawai->jabatan->nama_jabatan ?? '-'),
+                    'golongan_nama'    => (string) ($pegawai->golongan->nama_golongan ?? '-'),
+                    'status_pegawai'   => (string) ($pegawai->status_pegawai ?? 'Aktif'),
                     'tanggal_kegiatan' => $row['tgl']->format('d-m-Y'),
                 ];
             })
@@ -144,6 +156,7 @@ class DashboardRepository implements DashboardRepositoryInterface
 
         // 2. Kenaikan Pangkat (KP - Khusus PNS — Single Source of Truth = KpService, 3 Bulan ke Depan)
         $kp = Pegawai::pns()
+            ->with(['unitKerja', 'jabatan', 'golongan'])
             ->where('status_pegawai', 'Aktif')
             ->get()
             ->map(function ($pegawai) use ($kpService) {
@@ -159,10 +172,14 @@ class DashboardRepository implements DashboardRepositoryInterface
             ->map(function ($row) {
                 $pegawai = $row['pegawai'];
                 return (object) [
-                    'id'               => $pegawai->id,
-                    'nama'             => $pegawai->nama,
-                    'nama_lengkap'     => $pegawai->nama_lengkap ?? $pegawai->nama,
-                    'nip'              => $pegawai->nip,
+                    'id'               => (int) $pegawai->id,
+                    'nama'             => (string) $pegawai->nama,
+                    'nama_lengkap'     => (string) ($pegawai->nama_lengkap ?? $pegawai->nama),
+                    'nip'              => (string) ($pegawai->nip ?? '-'),
+                    'unit_kerja_nama'  => (string) ($pegawai->unitKerja->nama_unit ?? '-'),
+                    'jabatan_nama'     => (string) ($pegawai->jabatan->nama_jabatan ?? '-'),
+                    'golongan_nama'    => (string) ($pegawai->golongan->nama_golongan ?? '-'),
+                    'status_pegawai'   => (string) ($pegawai->status_pegawai ?? 'Aktif'),
                     'tanggal_kegiatan' => $row['tgl']->format('d-m-Y'),
                 ];
             })
@@ -172,7 +189,7 @@ class DashboardRepository implements DashboardRepositoryInterface
         $analyticsService = app(\App\Services\ExecutiveAnalyticsService::class);
 
         $pensiun = Pegawai::hanyaAsn()
-            ->with('jabatan')
+            ->with(['unitKerja', 'jabatan', 'golongan'])
             ->where('status_pegawai', 'Aktif')
             ->where(function ($q) {
                 $q->whereNotNull('tanggal_lahir')->orWhereNotNull('tanggal_pensiun');
@@ -184,23 +201,32 @@ class DashboardRepository implements DashboardRepositoryInterface
                     ? Carbon::parse($pegawai->tanggal_pensiun)->startOfDay()
                     : Carbon::parse($pegawai->tanggal_lahir)->addYears($bup)->startOfDay();
 
-                return (object) [
-                    'id'               => $pegawai->id,
-                    'nama'             => $pegawai->nama,
-                    'nama_lengkap'     => $pegawai->nama_lengkap ?? $pegawai->nama,
-                    'nip'              => $pegawai->nip,
-                    'bup'              => $bup,
-                    'tgl_pensiun_raw'  => $tglPensiun,
-                    'tanggal_kegiatan' => $tglPensiun->format('d-m-Y'),
+                return [
+                    'tgl_pensiun_carbon' => $tglPensiun,
+                    'item'               => (object) [
+                        'id'               => (int) $pegawai->id,
+                        'nama'             => (string) $pegawai->nama,
+                        'nama_lengkap'     => (string) ($pegawai->nama_lengkap ?? $pegawai->nama),
+                        'nip'              => (string) ($pegawai->nip ?? '-'),
+                        'unit_kerja_nama'  => (string) ($pegawai->unitKerja->nama_unit ?? '-'),
+                        'jabatan_nama'     => (string) ($pegawai->jabatan->nama_jabatan ?? '-'),
+                        'golongan_nama'    => (string) ($pegawai->golongan->nama_golongan ?? '-'),
+                        'status_pegawai'   => (string) ($pegawai->status_pegawai ?? 'Aktif'),
+                        'bup'              => (int) $bup,
+                        'tgl_pensiun_sort' => $tglPensiun->format('Y-m-d'),
+                        'tanggal_kegiatan' => $tglPensiun->format('d-m-Y'),
+                    ],
                 ];
             })
-            ->filter(fn ($item) => $item->tgl_pensiun_raw->betweenIncluded($nowStart, $hariTarget1Tahun))
-            ->sortBy('tgl_pensiun_raw')
+            ->filter(fn ($row) => $row['tgl_pensiun_carbon']->betweenIncluded($nowStart, $hariTarget1Tahun))
+            ->sortBy(fn ($row) => $row['item']->tgl_pensiun_sort)
             ->take(20)
+            ->map(fn ($row) => $row['item'])
             ->values();
 
         // 4. Satyalancana (Khusus PNS - Filter SQL Direct)
         $satyalancana = Pegawai::pns()
+            ->with(['unitKerja', 'jabatan', 'golongan'])
             ->where('status_pegawai', 'Aktif')
             ->whereBetween('satyalancana_berikutnya', [$hariIni, $hariTarget])
             ->orderBy('satyalancana_berikutnya', 'asc')
@@ -208,13 +234,18 @@ class DashboardRepository implements DashboardRepositoryInterface
             ->get()
             ->map(function ($pegawai) {
                 return (object) [
-                    'id'               => $pegawai->id,
-                    'nama'             => $pegawai->nama,
-                    'nama_lengkap'     => $pegawai->nama_lengkap ?? $pegawai->nama,
-                    'nip'              => $pegawai->nip,
+                    'id'               => (int) $pegawai->id,
+                    'nama'             => (string) $pegawai->nama,
+                    'nama_lengkap'     => (string) ($pegawai->nama_lengkap ?? $pegawai->nama),
+                    'nip'              => (string) ($pegawai->nip ?? '-'),
+                    'unit_kerja_nama'  => (string) ($pegawai->unitKerja->nama_unit ?? '-'),
+                    'jabatan_nama'     => (string) ($pegawai->jabatan->nama_jabatan ?? '-'),
+                    'golongan_nama'    => (string) ($pegawai->golongan->nama_golongan ?? '-'),
+                    'status_pegawai'   => (string) ($pegawai->status_pegawai ?? 'Aktif'),
                     'tanggal_kegiatan' => $pegawai->satyalancana_berikutnya ? Carbon::parse($pegawai->satyalancana_berikutnya)->format('d-m-Y') : '-',
                 ];
-            });
+            })
+            ->values();
 
         // 5. Legalitas Profesi (STR & SIP - Radar 6 Bulan ke Depan, Khusus Pegawai Aktif)
         $strSip = collect();
@@ -229,16 +260,17 @@ class DashboardRepository implements DashboardRepositoryInterface
                 ->take(20)
                 ->get()
                 ->map(function ($item) {
-                    $nama = $item->pegawai->nama_lengkap ?? $item->pegawai->nama ?? '-';
+                    $nama = (string) ($item->pegawai->nama_lengkap ?? $item->pegawai->nama ?? '-');
                     return (object) [
-                        'id'               => $item->id,
-                        'pegawai_id'       => $item->pegawai_id,
+                        'id'               => (int) $item->id,
+                        'pegawai_id'       => (int) $item->pegawai_id,
                         'nama'             => $nama,
                         'nama_lengkap'     => $nama,
-                        'jenis_dokumen'    => $item->jenis_dokumen ?? 'STR/SIP',
+                        'jenis_dokumen'    => (string) ($item->jenis_dokumen ?? 'STR/SIP'),
                         'tanggal_kegiatan' => $item->tanggal_berakhir ? Carbon::parse($item->tanggal_berakhir)->format('d-m-Y') : '-',
                     ];
-                });
+                })
+                ->values();
         } catch (\Throwable $e) {
             // Silently fallback if table doesn't exist
             $strSip = collect();

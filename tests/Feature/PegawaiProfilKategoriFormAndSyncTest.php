@@ -463,18 +463,22 @@ class PegawaiProfilKategoriFormAndSyncTest extends TestCase
             'must_change_password' => false,
         ]);
 
-        // Self-service mencoba memanipulasi unit_kerja_id, nidn, mkg, status_asn, riwayat_pangkat, tugas_belajar
+        // Self-service memperbarui kolom yang diizinkan (no_hp, unit_kerja_id, karpeg, mkg, tanggal_masuk)
+        // sembari mencoba memanipulasi kolom terproteksi (nip, jenis_pegawai, status_asn, status_pegawai,
+        // nidn pada Tendik, create_user_account, riwayat_pangkat, tugas_belajar)
         $resSelf = $this->actingAs($pegawaiUser)->put(route('pegawai.update', $pegawai->id), [
             '_profile_form_submitted' => '1',
-            'nip'                     => '199301012020011007',
+            'nip'                     => '999999999999999999',
             'nama'                    => 'Staf Self Service',
             'no_hp'                   => '081234567890',
             'unit_kerja_id'           => $this->unitDosen->id,
             'nidn_nuptk'              => '9999999999',
-            'karpeg_karis_karsu'      => 'PALSU-KPG',
-            'mkg_tahun'               => 30,
-            'mkg_bulan'               => 11,
-            'tanggal_masuk'           => '1995-01-01',
+            'karpeg_karis_karsu'      => 'UPD-KPG-01',
+            'mkg_mode'                => 'manual',
+            'mkg_tahun'               => 8,
+            'mkg_bulan'               => 4,
+            'tanggal_masuk'           => '2018-01-01',
+            'status_pegawai'          => 'Pensiun',
             'jenis_pegawai'           => 'Dosen',
             'status_asn'              => 'PPPK',
             'create_user_account'     => '1',
@@ -489,13 +493,17 @@ class PegawaiProfilKategoriFormAndSyncTest extends TestCase
         $resSelf->assertSessionHasNoErrors();
 
         $pegawai->refresh();
+        // Kolom self-service tersimpan sesuai pembaruan pegawai
         $this->assertSame('081234567890', $pegawai->no_hp);
-        $this->assertSame($this->unitTendik->id, (int) $pegawai->unit_kerja_id);
-        $this->assertNull($pegawai->nidn_nuptk);
-        $this->assertSame('ASLI-KPG', $pegawai->karpeg_karis_karsu);
-        $this->assertSame(5, (int) $pegawai->mkg_tahun);
-        $this->assertSame(0, (int) $pegawai->mkg_bulan);
-        $this->assertSame('2020-01-01', $pegawai->tanggal_masuk->toDateString());
+        $this->assertSame($this->unitDosen->id, (int) $pegawai->unit_kerja_id);
+        $this->assertSame('UPD-KPG-01', $pegawai->karpeg_karis_karsu);
+        $this->assertSame(8, (int) $pegawai->mkg_tahun);
+        $this->assertSame(4, (int) $pegawai->mkg_bulan);
+        $this->assertSame('2018-01-01', $pegawai->tanggal_masuk->toDateString());
+        // Kolom terproteksi & anti-eskalasi tetap tidak dapat dimanipulasi pegawai biasa
+        $this->assertSame('199301012020011007', $pegawai->nip);
+        $this->assertNull($pegawai->nidn_nuptk); // Tendik tetap dinetralkan meski mengirim forged jenis_pegawai=Dosen
+        $this->assertSame('Aktif', $pegawai->status_pegawai);
         $this->assertSame('PNS', $pegawai->jenis_pegawai);
         $this->assertSame('PNS', $pegawai->status_asn);
         $this->assertSame($this->golPnsIIIc->id, (int) $pegawai->golongan_id);

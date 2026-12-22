@@ -113,32 +113,42 @@ trait NormalizesPegawaiProfilInput
         }
 
         // 7. Evaluasi profil target untuk netralisasi field tersembunyi / tidak relevan
-        $explicitJenisUpper = strtoupper(trim((string) $this->input('jenis_pegawai', '')));
-        $explicitProfilKat  = strtolower(trim((string) $this->input('profil_kategori', '')));
-        $isExplicitNonDosenJenis = $explicitProfilKat === 'tendik'
-            || in_array($explicitProfilKat, ['non_asn', 'phl'], true)
-            || in_array($explicitJenisUpper, ['PNS', 'PPPK', 'TENDIK', 'PHL', 'ULP'], true);
+        // Untuk mode Self-Service (!$canManageKepegawaian), profil kategori & status ASN selalu
+        // terkunci mengikuti data $existingPegawai agar input ilegal (mis. forged status_asn/jenis_pegawai)
+        // tidak dapat merusak atau menghapus field sah milik pegawai tersebut.
+        $isSelfServiceExisting = !$canManageKepegawaian && $existingPegawai !== null;
 
-        $probe = new Pegawai([
-            'nip'           => $this->input('nip') ?? $existingPegawai?->nip,
-            'jenis_pegawai' => $this->input('jenis_pegawai') ?? $existingPegawai?->jenis_pegawai,
-            'status_asn'    => $this->input('status_asn') ?? $existingPegawai?->status_asn,
-            'jabatan_id'    => $this->input('jabatan_id') ?? $existingPegawai?->jabatan_id,
-            'nidn_nuptk'    => $isExplicitNonDosenJenis
-                ? $this->input('nidn_nuptk')
-                : ($this->exists('nidn_nuptk') ? $this->input('nidn_nuptk') : $existingPegawai?->nidn_nuptk),
-        ]);
+        $explicitJenisUpper = $isSelfServiceExisting ? '' : strtoupper(trim((string) $this->input('jenis_pegawai', '')));
+        $explicitProfilKat  = $isSelfServiceExisting ? '' : strtolower(trim((string) $this->input('profil_kategori', '')));
+        $isExplicitNonDosenJenis = !$isSelfServiceExisting && (
+            $explicitProfilKat === 'tendik'
+            || in_array($explicitProfilKat, ['non_asn', 'phl'], true)
+            || in_array($explicitJenisUpper, ['PNS', 'PPPK', 'TENDIK', 'PHL', 'ULP'], true)
+        );
+
+        $probe = $isSelfServiceExisting
+            ? $existingPegawai
+            : new Pegawai([
+                'nip'           => $this->input('nip') ?? $existingPegawai?->nip,
+                'jenis_pegawai' => $this->input('jenis_pegawai') ?? $existingPegawai?->jenis_pegawai,
+                'status_asn'    => $this->input('status_asn') ?? $existingPegawai?->status_asn,
+                'jabatan_id'    => $this->input('jabatan_id') ?? $existingPegawai?->jabatan_id,
+                'nidn_nuptk'    => $isExplicitNonDosenJenis
+                    ? $this->input('nidn_nuptk')
+                    : ($this->exists('nidn_nuptk') ? $this->input('nidn_nuptk') : $existingPegawai?->nidn_nuptk),
+            ]);
 
         $targetIsNonAsn = $probe->isNonAsn();
         $targetIsPppk   = $probe->isPppk();
         $targetIsDosen  = match (true) {
-            $explicitProfilKat === 'dosen' => true,
-            $isExplicitNonDosenJenis       => false,
-            $explicitJenisUpper === 'DOSEN'=> true,
-            default                        => $probe->isDosen(),
+            $isSelfServiceExisting          => $existingPegawai->isDosen(),
+            $explicitProfilKat === 'dosen'  => true,
+            $isExplicitNonDosenJenis        => false,
+            $explicitJenisUpper === 'DOSEN' => true,
+            default                         => $probe->isDosen(),
         };
 
-        $statusChanged = $existingPegawai !== null && (
+        $statusChanged = !$isSelfServiceExisting && $existingPegawai !== null && (
             $targetIsNonAsn !== $existingPegawai->isNonAsn()
             || $targetIsPppk !== $existingPegawai->isPppk()
             || $targetIsDosen !== $existingPegawai->isDosen()

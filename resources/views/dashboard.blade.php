@@ -707,6 +707,10 @@
                         
                         {{-- KGB Saya (Khusus ASN: PNS & PPPK) --}}
                         @if($p->isAsn())
+                        @php
+                            $targetKgbPersonal = $p->kgb_berikutnya_kalkulasi;
+                            $targetKpPersonal  = $p->kp_berikutnya_kalkulasi;
+                        @endphp
                         <div class="p-4 rounded-xl border border-amber-200 bg-amber-50/60 flex flex-col justify-between hover:shadow-md transition duration-150">
                             <div>
                                 <div class="flex items-center justify-between mb-2">
@@ -715,13 +719,13 @@
                                 </div>
                                 <div class="text-xs space-y-1 text-slate-700">
                                     <p>TMT Terakhir: <strong class="font-mono text-slate-900">{{ isset($p->tmt_kgb_terakhir) ? \Carbon\Carbon::parse($p->tmt_kgb_terakhir)->format('d-m-Y') : '-' }}</strong></p>
-                                    <p>Target KGB: <strong class="font-mono text-amber-800">{{ isset($p->kgb_berikutnya) ? \Carbon\Carbon::parse($p->kgb_berikutnya)->format('d-m-Y') : '-' }}</strong></p>
+                                    <p>Target KGB: <strong class="font-mono text-amber-800">{{ $targetKgbPersonal ? $targetKgbPersonal->format('d-m-Y') : '-' }}</strong></p>
                                 </div>
                             </div>
                             <div>
-                                @if(isset($p->kgb_berikutnya))
+                                @if($targetKgbPersonal)
                                     @php
-                                        $diffKgb = (int) round(\Carbon\Carbon::now('Asia/Jakarta')->diffInMonths(\Carbon\Carbon::parse($p->kgb_berikutnya), false));
+                                        $diffKgb = (int) round(\Carbon\Carbon::now('Asia/Jakarta')->diffInMonths($targetKgbPersonal, false));
                                         $urlAjukanKgb = auth()->user()->hasRole('admin')
                                             ? route('kgb.index')
                                             : route('pengajuan-karir.index', ['tab' => 'kgb', 'jenis' => 'KGB']);
@@ -762,13 +766,13 @@
                                 </div>
                                 <div class="text-xs space-y-1 text-slate-700">
                                     <p>TMT Terakhir: <strong class="font-mono text-slate-900">{{ isset($p->tmt_pangkat_terakhir) ? \Carbon\Carbon::parse($p->tmt_pangkat_terakhir)->format('d-m-Y') : '-' }}</strong></p>
-                                    <p>Target KP: <strong class="font-mono text-emerald-800">{{ isset($p->kp_berikutnya) ? \Carbon\Carbon::parse($p->kp_berikutnya)->format('d-m-Y') : '-' }}</strong></p>
+                                    <p>Target KP: <strong class="font-mono text-emerald-800">{{ $targetKpPersonal ? $targetKpPersonal->format('d-m-Y') : '-' }}</strong></p>
                                 </div>
                             </div>
                             <div>
-                                @if(isset($p->kp_berikutnya))
+                                @if($targetKpPersonal)
                                     @php
-                                        $diffKp = (int) round(\Carbon\Carbon::now('Asia/Jakarta')->diffInMonths(\Carbon\Carbon::parse($p->kp_berikutnya), false));
+                                        $diffKp = (int) round(\Carbon\Carbon::now('Asia/Jakarta')->diffInMonths($targetKpPersonal, false));
                                         $urlAjukanKp = auth()->user()->hasRole('admin')
                                             ? route('kp.index')
                                             : route('pengajuan-karir.index', ['tab' => 'kp', 'jenis' => 'KP']);
@@ -806,7 +810,7 @@
                                     <span class="px-2 py-0.5 text-[10px] font-bold rounded-md bg-indigo-200 text-indigo-900">10/20/30 Thn</span>
                                 </div>
                                 <div class="text-xs space-y-1 text-slate-700">
-                                    <p>Terakhir: <strong class="text-slate-900">{{ $p->satyalancana_terakhir ?? '-' }}</strong></p>
+                                    <p>Terakhir: <strong class="text-slate-900">{{ $p->satyalancana_tampil }}</strong></p>
                                     <p>Prediksi: <strong class="font-mono text-indigo-800">{{ isset($p->satyalancana_berikutnya) ? \Carbon\Carbon::parse($p->satyalancana_berikutnya)->format('d-m-Y') : '-' }}</strong></p>
                                 </div>
                             </div>

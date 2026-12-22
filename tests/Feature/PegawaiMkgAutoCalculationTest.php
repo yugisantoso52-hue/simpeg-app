@@ -268,7 +268,7 @@ class PegawaiMkgAutoCalculationTest extends TestCase
             'mkg_bulan' => 0,
         ]);
 
-        // 3. Self-service pegawai biasa tidak boleh mengubah mkg_tahun/mkg_bulan meski mengirim mkg_mode=auto
+        // 3. Self-service pegawai dapat menghitung ulang MKG otomatis dari TMT SK Pertama (2012-01-01 -> 2026-12-18 = 14 Thn 11 Bln)
         $pegawaiSelf = Pegawai::create([
             'nip'            => '199101012020011008',
             'nama'           => 'Pegawai Self Service',
@@ -294,6 +294,7 @@ class PegawaiMkgAutoCalculationTest extends TestCase
             'nip'                     => '199101012020011008',
             'nama'                    => 'Pegawai Self Service',
             'no_hp'                   => '081122334455',
+            'tmt_sk_pertama'          => '2012-01-01',
             'mkg_mode'                => 'auto',
             'mkg_tahun'               => 30,
             'mkg_bulan'               => 9,
@@ -301,7 +302,7 @@ class PegawaiMkgAutoCalculationTest extends TestCase
 
         $pegawaiSelf->refresh();
         $this->assertSame('081122334455', $pegawaiSelf->no_hp);
-        $this->assertSame(4, (int) $pegawaiSelf->mkg_tahun);
-        $this->assertSame(2, (int) $pegawaiSelf->mkg_bulan);
+        $this->assertSame(14, (int) $pegawaiSelf->mkg_tahun);
+        $this->assertSame(11, (int) $pegawaiSelf->mkg_bulan);
     }
 }

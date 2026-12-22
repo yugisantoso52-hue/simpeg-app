@@ -2,6 +2,11 @@
     $pnsGolonganList = $golonganPns ?? ($golongan ?? collect())->filter(fn ($g) => !$g->isPppk());
     $pppkGolonganList = $golonganPppk ?? ($golongan ?? collect())->filter(fn ($g) => $g->isPppk());
     $selectedGolId = (int) old('golongan_id', $pegawai->golongan_id ?? 0);
+    $isAdminUser = (bool) (auth()->user()?->hasRole('admin'));
+    $currentPegawaiJabatan = isset($pegawai) && $pegawai->jabatan_id
+        ? ($pegawai->relationLoaded('jabatan') ? $pegawai->jabatan : ($jabatan ?? collect())->firstWhere('id', $pegawai->jabatan_id))
+        : null;
+    $lockJabatanSelect = !$isAdminUser && $currentPegawaiJabatan && $currentPegawaiJabatan->isStructuralPimpinan();
 @endphp
 
 <x-enterprise.forms.section
@@ -12,7 +17,7 @@
     <x-enterprise.forms.row cols="3">
         <x-enterprise.forms.field>
             <x-enterprise.form-group label="Unit Kerja / Program Studi" :required="$canManage">
-                <x-enterprise.select name="unit_kerja_id" id="field_unit_kerja_id" onchange="syncActiveRiwayatJabatan()" :disabled="!$canManage" :required="$canManage">
+                <x-enterprise.select name="unit_kerja_id" id="field_unit_kerja_id" onchange="syncActiveRiwayatJabatan()" :required="$canManage">
                     <option value="">-- Pilih Unit Kerja --</option>
                     @foreach($unitKerja as $item)
                         <option value="{{ $item->id }}" @selected(old('unit_kerja_id', $pegawai->unit_kerja_id ?? '')==$item->id)>
@@ -25,8 +30,8 @@
 
         <x-enterprise.forms.field>
             <x-enterprise.form-group label="Jabatan Struktural / Fungsional / Pelaksana"
-                :hint="auth()->user()?->hasRole('admin') ? null : 'Jabatan ditetapkan melalui pengajuan + verifikasi SK resmi.'">
-                <x-enterprise.select name="jabatan_id" id="field_jabatan_id" onchange="autoSyncUnitKerja(this)" :disabled="!auth()->user()?->hasRole('admin')">
+                :hint="$isAdminUser ? null : ($lockJabatanSelect ? 'Jabatan struktural/pimpinan dikelola melalui verifikasi SK oleh Admin / Ka Pokja Keu-Kepeg.' : 'Jabatan fungsional/pelaksana dapat diperbarui mandiri. Jabatan struktural/pimpinan memerlukan verifikasi SK.')">
+                <x-enterprise.select name="jabatan_id" id="field_jabatan_id" onchange="autoSyncUnitKerja(this)" :disabled="$lockJabatanSelect">
                     <option value="">-- Pilih Jabatan --</option>
                     @php
                         $groupedJabatan = $jabatan->groupBy(fn($j) => $j->kelompok_jabatan ?: 'Jabatan Lainnya');
@@ -34,10 +39,15 @@
                     @foreach($groupedJabatan as $kelompok => $items)
                         <optgroup label="📂 {{ strtoupper($kelompok) }}">
                             @foreach($items as $item)
+                                @php
+                                    $isSelectedJab = (string) old('jabatan_id', $pegawai->jabatan_id ?? '') === (string) $item->id;
+                                    $disableStructuralOption = !$isAdminUser && $item->isStructuralPimpinan() && !$isSelectedJab;
+                                @endphp
                                 <option value="{{ $item->id }}"
                                         data-unit-id="{{ $item->unit_kerja_id }}"
-                                        @selected(old('jabatan_id', $pegawai->jabatan_id ?? '')==$item->id)>
-                                    {{ $item->nama_jabatan ?? $item->nama }} @if($item->kelas_jabatan)(Grade {{ $item->kelas_jabatan }})@endif
+                                        @selected($isSelectedJab)
+                                        @disabled($disableStructuralOption)>
+                                    {{ $item->nama_jabatan ?? $item->nama }} @if($item->kelas_jabatan)(Grade {{ $item->kelas_jabatan }})@endif @if($disableStructuralOption)[Khusus Verifikasi SK]@endif
                                 </option>
                             @endforeach
                         </optgroup>
@@ -53,7 +63,7 @@
                 <div x-show="isPns">
                     <x-enterprise.form-group label="Golongan / Pangkat (PNS)">
                         <x-enterprise.select name="golongan_id" id="field_golongan_id_pns"
-                            x-bind:disabled="!isPns || {{ $canManage ? 'false' : 'true' }}">
+                            x-bind:disabled="!isPns">
                             <option value="">-- Pilih Golongan PNS (I/a – IV/e) --</option>
                             @foreach($pnsGolonganList as $item)
                                 <option value="{{ $item->id }}" @selected($selectedGolId === (int) $item->id)>
@@ -68,7 +78,7 @@
                 <div x-show="isPppk">
                     <x-enterprise.form-group label="Golongan PPPK (Perpres No. 11/2024)">
                         <x-enterprise.select name="golongan_id" id="field_golongan_id_pppk"
-                            x-bind:disabled="!isPppk || {{ $canManage ? 'false' : 'true' }}">
+                            x-bind:disabled="!isPppk">
                             <option value="">-- Pilih Golongan PPPK (I – XVII) --</option>
                             @foreach($pppkGolonganList as $item)
                                 <option value="{{ $item->id }}" @selected($selectedGolId === (int) $item->id)>
@@ -99,7 +109,7 @@
             <span class="text-xs text-slate-500 font-normal">*Digunakan untuk modul Logbook Kinerja &amp; E-Cuti</span>
         </div>
 
-        <fieldset {{ $canManage ? '' : 'disabled' }} class="border-0 p-0 m-0 min-w-0 w-full">
+        <fieldset class="border-0 p-0 m-0 min-w-0 w-full">
             <x-enterprise.forms.row cols="3">
                 <x-enterprise.forms.field>
                     <x-enterprise.form-group label="Atasan Langsung Utama" hint="Atasan umum struktural pegawai">
@@ -239,7 +249,7 @@
 
     {{-- Jenis Jabatan ASN (Menggunakan Klasifikasi Baku agar selaras dengan BUP & Anjab) --}}
     <div x-show="isAsn" class="my-4">
-        <fieldset x-bind:disabled="!isAsn || {{ $canManage ? 'false' : 'true' }}" class="border-0 p-0 m-0 min-w-0 w-full">
+        <fieldset x-bind:disabled="!isAsn" class="border-0 p-0 m-0 min-w-0 w-full">
             <x-enterprise.forms.row cols="1">
                 <x-enterprise.forms.field>
                     <x-enterprise.form-group label="Klasifikasi Jenis Jabatan ASN">
@@ -280,7 +290,7 @@
         </div>
 
         <div x-show="isDosen || (isTendik && showPakTendik)">
-            <fieldset x-bind:disabled="isNonAsn || (isTendik && !showPakTendik) || {{ $canManage ? 'false' : 'true' }}" class="border-0 p-0 m-0 min-w-0 w-full">
+            <fieldset x-bind:disabled="isNonAsn || (isTendik && !showPakTendik)" class="border-0 p-0 m-0 min-w-0 w-full">
                 <div class="p-4 bg-blue-50/50 rounded-xl border border-blue-200 space-y-4">
                     <div class="font-bold text-blue-900 text-sm flex flex-wrap items-center justify-between gap-2">
                         <span class="flex items-center gap-2">📊 Penilaian Angka Kredit (PAK) — Dosen &amp; Pranata Laboratorium Pendidikan (PLP)</span>
@@ -380,7 +390,7 @@
 
     {{-- Masa Kerja Golongan (MKG) - Khusus ASN (PNS & PPPK) --}}
     <div x-show="isAsn" class="mt-4">
-        <fieldset x-bind:disabled="!isAsn || {{ $canManage ? 'false' : 'true' }}" class="border-0 p-0 m-0 min-w-0 w-full space-y-2">
+        <fieldset x-bind:disabled="!isAsn" class="border-0 p-0 m-0 min-w-0 w-full space-y-2">
             <input type="hidden" name="mkg_mode" x-bind:value="mkgMode">
 
             <div class="flex flex-wrap items-center justify-between gap-2 rounded-xl border px-3.5 py-2.5 text-xs"
@@ -404,16 +414,14 @@
                     </span>
                 </div>
 
-                @if($canManage)
-                    <button type="button"
-                            @click="resetMkgToAuto()"
-                            class="shrink-0 inline-flex items-center gap-1 rounded-lg px-2.5 py-1 text-[11px] font-semibold transition border"
-                            :class="mkgMode === 'manual'
-                                ? 'bg-amber-600 hover:bg-amber-700 text-white border-amber-600 shadow-xs'
-                                : 'bg-white hover:bg-emerald-50 text-emerald-700 border-emerald-300'">
-                        <span>↺</span> Hitung ulang dari TMT
-                    </button>
-                @endif
+                <button type="button"
+                        @click="resetMkgToAuto()"
+                        class="shrink-0 inline-flex items-center gap-1 rounded-lg px-2.5 py-1 text-[11px] font-semibold transition border"
+                        :class="mkgMode === 'manual'
+                            ? 'bg-amber-600 hover:bg-amber-700 text-white border-amber-600 shadow-xs'
+                            : 'bg-white hover:bg-emerald-50 text-emerald-700 border-emerald-300'">
+                    <span>↺</span> Hitung ulang dari TMT
+                </button>
             </div>
 
             <x-enterprise.forms.row cols="2">

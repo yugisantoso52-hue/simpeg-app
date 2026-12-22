@@ -3,6 +3,7 @@
 namespace App\Http\Requests\Pegawai;
 
 use App\Http\Requests\Pegawai\Concerns\NormalizesPegawaiProfilInput;
+use App\Models\Jabatan;
 use App\Models\KelompokPenugasan;
 use App\Models\Pegawai;
 use Illuminate\Foundation\Http\FormRequest;
@@ -43,59 +44,52 @@ class UpdatePegawaiRequest extends FormRequest
         $data = parent::validated($key, $default);
 
         // Keamanan: Cegah privilege escalation untuk pegawai biasa (Employee Self-Service)
-        // Admin dan Pimpinan Struktural (Executive Kepegawaian) diizinkan mengelola data kepegawaian
+        // Pegawai diizinkan memperbarui data profil, unit kerja, golongan, jabatan fungsional/pelaksana,
+        // hirarki atasan (selain dirinya sendiri), MKG, PAK, NIDN, KARPEG, dan data SK/TMT.
+        // Bidang yang tetap terkunci (Admin/Pengelola saja): NIP, kategori/status ASN, status pegawai,
+        // override manual tanggal pensiun, akun login, riwayat pangkat/jabatan/tugas belajar, serta
+        // jabatan struktural/pimpinan (harus melalui pengajuan + verifikasi SK).
         $user = auth()->user();
-        $canManageKepegawaian = $user && ($user->hasRole('admin') || $user->canAccessExecutiveKepegawaianMenus());
-        // Jabatan struktural hanya boleh ditetapkan lewat verifikasi (Admin / Ka Pokja Keu-Kepeg) berdasarkan SK.
-        // Tabel riwayat_jabatan di form tidak boleh dipakai pegawai biasa untuk menetapkan jabatan sendiri.
-        if (!($user && $user->hasRole('admin'))) {
-            unset($data['riwayat_jabatan'], $data['riwayat_jabatan_submitted'], $data['jabatan_id']);
+        $isAdmin = (bool) ($user && $user->hasRole('admin'));
+        $canManageKepegawaian = (bool) ($user && ($isAdmin || $user->canAccessExecutiveKepegawaianMenus()));
+        $existingPegawai = $this->resolveRoutePegawai();
+
+        if (!$isAdmin) {
+            unset($data['riwayat_jabatan'], $data['riwayat_jabatan_submitted']);
+
+            // Proteksi jabatan struktural/pimpinan:
+            // - Pegawai yang sedang memegang jabatan struktural tidak boleh mengubah/melepas jabatannya sendiri.
+            // - Pegawai non-struktural boleh memperbarui jabatan fungsional/pelaksana sendiri,
+            //   tetapi dilarang memilih jabatan struktural/pimpinan secara langsung (harus via Pengajuan Jabatan + SK).
+            if (is_array($data) && array_key_exists('jabatan_id', $data)) {
+                $currentJabatan = $existingPegawai?->jabatan_id
+                    ? ($existingPegawai->relationLoaded('jabatan') ? $existingPegawai->jabatan : Jabatan::find($existingPegawai->jabatan_id))
+                    : null;
+                $targetJabatan = !empty($data['jabatan_id'])
+                    ? Jabatan::find($data['jabatan_id'])
+                    : null;
+
+                $currentIsStructural = $currentJabatan ? $currentJabatan->isStructuralPimpinan() : false;
+                $targetIsStructural  = $targetJabatan ? $targetJabatan->isStructuralPimpinan() : false;
+
+                if ($currentIsStructural || $targetIsStructural) {
+                    unset($data['jabatan_id']);
+                }
+            }
         }
 
         if (!$canManageKepegawaian) {
             unset(
                 $data['nip'],
-                $data['unit_kerja_id'],
-                $data['jabatan_id'],
-                $data['golongan_id'],
-                $data['atasan_id'],
-                $data['pejabat_penilai_id'],
-                $data['atasan_cuti_id'],
-                $data['nidn_nuptk'],
-                $data['karpeg_karis_karsu'],
-                $data['file_karpeg'],
-                $data['mkg_tahun'],
-                $data['mkg_bulan'],
-                $data['mkg_mode'],
-                $data['tanggal_masuk'],
                 $data['status_pegawai'],
                 $data['status_asn'],
                 $data['jenis_pegawai'],
-                $data['jenis_jabatan'],
                 $data['profil_kategori'],
                 $data['sub_status'],
                 $data['create_user_account'],
-                $data['angka_kredit'],
-                $data['batas_usia_pensiun'],
                 $data['tanggal_pensiun'],
                 $data['no_sk_pensiun'],
                 $data['tmt_pensiun'],
-                $data['jenis_kontrak'],
-                $data['tanggal_kontrak_mulai'],
-                $data['tanggal_kontrak_selesai'],
-                $data['tmt_sk_pertama'],
-                $data['tmt_pangkat_terakhir'],
-                $data['tmt_kgb_terakhir'],
-                $data['nomor_sk_pertama'],
-                $data['tanggal_sk_pertama'],
-                $data['nomor_sk_pangkat_terakhir'],
-                $data['tanggal_sk_pangkat_terakhir'],
-                $data['nomor_pak'],
-                $data['tanggal_pak'],
-                $data['file_sk_pertama'],
-                $data['file_sk_pangkat_terakhir'],
-                $data['file_sk_kgb_terakhir'],
-                $data['file_pak'],
                 $data['riwayat_pangkat'],
                 $data['riwayat_pangkat_submitted'],
                 $data['tugas_belajar'],
@@ -104,7 +98,6 @@ class UpdatePegawaiRequest extends FormRequest
         }
 
         if ($key === null && is_array($data)) {
-            $existingPegawai = $this->resolveRoutePegawai();
             $targetIsDosen = $canManageKepegawaian
                 ? $this->resolveTargetIsDosen($existingPegawai)
                 : ($existingPegawai ? $existingPegawai->isDosen() : false);
@@ -196,12 +189,12 @@ class UpdatePegawaiRequest extends FormRequest
             'tanggal_kontrak_mulai'    => 'nullable|date',
             'tanggal_kontrak_selesai'  => 'nullable|date|after_or_equal:tanggal_kontrak_mulai',
 
-            // Relasi Utama & Alur Persetujuan (Approval Flow)
+            // Relasi Utama & Alur Persetujuan (Approval Flow — dilarang menunjuk diri sendiri sebagai atasan)
             'unit_kerja_id'        => 'nullable|exists:unit_kerja,id',
             'jabatan_id'           => 'nullable|exists:jabatan,id',
-            'atasan_id'            => 'nullable|exists:pegawai,id',
-            'pejabat_penilai_id'   => 'nullable|exists:pegawai,id',
-            'atasan_cuti_id'       => 'nullable|exists:pegawai,id',
+            'atasan_id'            => array_filter(['nullable', 'exists:pegawai,id', $pegawaiId ? Rule::notIn([$pegawaiId]) : null]),
+            'pejabat_penilai_id'   => array_filter(['nullable', 'exists:pegawai,id', $pegawaiId ? Rule::notIn([$pegawaiId]) : null]),
+            'atasan_cuti_id'       => array_filter(['nullable', 'exists:pegawai,id', $pegawaiId ? Rule::notIn([$pegawaiId]) : null]),
             'golongan_id'          => 'nullable|exists:golongan,id',
 
             // Legalitas Profesi Kesehatan (STR & SIP Dosen/Nakes)

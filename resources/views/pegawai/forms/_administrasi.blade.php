@@ -7,7 +7,7 @@
     title="Administrasi Kepegawaian & Legalitas"
     description="Data tanggal masuk, TMT, upload SK, masa perjanjian kerja / kontrak, dan pensiun">
 
-    <fieldset {{ $canManage ? '' : 'disabled' }} class="border-0 p-0 m-0 min-w-0 w-full space-y-4">
+    <div class="w-full space-y-4">
         <x-enterprise.forms.row cols="2">
             <x-enterprise.forms.field>
                 <x-enterprise.form-group label="Tanggal Masuk / TMT Awal">
@@ -16,8 +16,9 @@
             </x-enterprise.forms.field>
 
             <x-enterprise.forms.field>
-                <x-enterprise.form-group label="Status Pegawai">
-                    <x-enterprise.select name="status_pegawai">
+                <x-enterprise.form-group label="Status Pegawai"
+                    :hint="$canManage ? null : 'Status aktif/non-aktif/pensiun dikelola oleh Administrator Kepegawaian.'">
+                    <x-enterprise.select name="status_pegawai" :disabled="!$canManage">
                         <option value="Aktif"         @selected(old('status_pegawai', $pegawai->status_pegawai ?? 'Aktif') == 'Aktif')>Aktif</option>
                         <option value="Tugas Belajar" @selected(old('status_pegawai', $pegawai->status_pegawai ?? '') == 'Tugas Belajar')>Tugas Belajar</option>
                         <option value="Non Aktif"     @selected(old('status_pegawai', $pegawai->status_pegawai ?? '') == 'Non Aktif')>Non Aktif</option>
@@ -71,7 +72,7 @@
 
         {{-- MASA PERJANJIAN KERJA (PPPK) & MASA KONTRAK KERJA (NON-ASN PHL/ULP) --}}
         <div x-show="isPppk || isNonAsn">
-            <fieldset x-bind:disabled="isPns || {{ $canManage ? 'false' : 'true' }}" class="border-0 p-0 m-0 min-w-0 w-full">
+            <fieldset x-bind:disabled="isPns" class="border-0 p-0 m-0 min-w-0 w-full">
                 <div :class="isPppk ? 'bg-teal-50/70 border-teal-200' : 'bg-amber-50 border-amber-200'"
                      class="p-4 rounded-xl border my-2 space-y-4">
                     <div :class="isPppk ? 'text-teal-900' : 'text-amber-900'"
@@ -120,7 +121,7 @@
 
         {{-- KHUSUS PNS: Pangkat Terakhir & Detail SK Pangkat (Tidak berlaku untuk PPPK & Non-ASN) --}}
         <div x-show="isPns">
-            <fieldset x-bind:disabled="!isPns || {{ $canManage ? 'false' : 'true' }}" class="border-0 p-0 m-0 min-w-0 w-full space-y-4">
+            <fieldset x-bind:disabled="!isPns" class="border-0 p-0 m-0 min-w-0 w-full space-y-4">
                 <x-enterprise.forms.row cols="2">
                     <x-enterprise.forms.field>
                         <x-enterprise.form-group label="TMT Pangkat Terakhir (Khusus PNS)">
@@ -156,7 +157,7 @@
 
         {{-- KHUSUS ASN (PNS & PPPK): KGB Terakhir & Batas Usia Pensiun (BUP) --}}
         <div x-show="isAsn">
-            <fieldset x-bind:disabled="!isAsn || {{ $canManage ? 'false' : 'true' }}" class="border-0 p-0 m-0 min-w-0 w-full space-y-4">
+            <fieldset x-bind:disabled="!isAsn" class="border-0 p-0 m-0 min-w-0 w-full space-y-4">
                 <x-enterprise.forms.row cols="2">
                     <x-enterprise.forms.field>
                         <x-enterprise.form-group label="TMT KGB Terakhir (PNS & PPPK)">
@@ -190,14 +191,15 @@
                     </x-enterprise.forms.field>
 
                     <x-enterprise.forms.field>
-                        <x-enterprise.form-group label="Tanggal Pensiun (Manual Override)">
-                            <x-enterprise.date-picker name="tanggal_pensiun" :value="old('tanggal_pensiun', (isset($pegawai->tanggal_pensiun) && $pegawai->tanggal_pensiun) ? \Carbon\Carbon::parse($pegawai->tanggal_pensiun)->format('Y-m-d') : '')"/>
+                        <x-enterprise.form-group label="Tanggal Pensiun (Manual Override)"
+                            :hint="$canManage ? null : 'Override manual tanggal pensiun dikelola oleh Administrator Kepegawaian.'">
+                            <x-enterprise.date-picker name="tanggal_pensiun" :disabled="!$canManage" :value="old('tanggal_pensiun', (isset($pegawai->tanggal_pensiun) && $pegawai->tanggal_pensiun) ? \Carbon\Carbon::parse($pegawai->tanggal_pensiun)->format('Y-m-d') : '')"/>
                         </x-enterprise.form-group>
                     </x-enterprise.forms.field>
                 </x-enterprise.forms.row>
             </fieldset>
         </div>
-    </fieldset>
+    </div>
 
     {{-- Baris Foto Pegawai (Dapat diunggah oleh Admin maupun Pegawai Self-Service) --}}
     <div class="mt-4">

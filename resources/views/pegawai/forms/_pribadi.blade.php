@@ -35,7 +35,7 @@
         {{-- NIDN / NUPTK (Khusus Dosen PNS & Dosen PPPK) --}}
         <x-enterprise.forms.field>
             <div x-show="isDosen">
-                <fieldset x-bind:disabled="!isDosen || {{ $canManage ? 'false' : 'true' }}" class="border-0 p-0 m-0 min-w-0 w-full">
+                <fieldset x-bind:disabled="!isDosen" class="border-0 p-0 m-0 min-w-0 w-full">
                     <x-enterprise.form-group label="NIDN / NUPTK">
                         <x-enterprise.input name="nidn_nuptk"
                             :value="old('nidn_nuptk', $pegawai->nidn_nuptk ?? '')"
@@ -139,7 +139,7 @@
         {{-- Kartu Pegawai ASN (Khusus PNS: Dosen PNS & Tendik PNS) --}}
         <x-enterprise.forms.field>
             <div x-show="isPns">
-                <fieldset x-bind:disabled="!isPns || {{ $canManage ? 'false' : 'true' }}" class="border-0 p-0 m-0 min-w-0 w-full">
+                <fieldset x-bind:disabled="!isPns" class="border-0 p-0 m-0 min-w-0 w-full">
                     <x-enterprise.form-group label="KARPEG / KARIS / KARSU (Khusus PNS)">
                         <x-enterprise.input name="karpeg_karis_karsu"
                             :value="old('karpeg_karis_karsu', $pegawai->karpeg_karis_karsu ?? '')"

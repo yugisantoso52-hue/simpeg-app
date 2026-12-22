@@ -270,6 +270,10 @@ class DashboardController extends Controller
 
             // Ringkasan Eksekutif Analisis Jabatan & Formasi Beban Kerja (Anjab & ABK) - Bebas N+1
             try {
+                $existingAbk = Cache::get('dashboard_abk_summary_v2');
+                if (is_array($existingAbk) && isset($existingAbk['prioritasDefisit']) && !is_array($existingAbk['prioritasDefisit'])) {
+                    Cache::forget('dashboard_abk_summary_v2');
+                }
                 $data['abkSummary'] = Cache::remember('dashboard_abk_summary_v2', 600, function () {
                     $anjabs = AnalisisJabatan::with(['jabatan', 'unitKerja', 'uraianTugas'])
                         ->get()
@@ -388,7 +392,7 @@ class DashboardController extends Controller
                         'totalLebih'         => $totalLebih,
                         'totalDokumen'       => $anjabs->count(),
                         'totalMasterJabatan' => Jabatan::count(),
-                        'prioritasDefisit'   => collect(),
+                        'prioritasDefisit'   => [],
                         'items'              => $allAnjabsFormatted,
                     ];
                 });
@@ -403,33 +407,37 @@ class DashboardController extends Controller
                     'totalLebih'         => 0,
                     'totalDokumen'       => 0,
                     'totalMasterJabatan' => 0,
-                    'prioritasDefisit'   => collect(),
+                    'prioritasDefisit'   => [],
                     'items'              => [],
                 ];
             }
 
             // 🎯 Ringkasan Eksekutif Manajemen Talenta ASN (PermenPAN-RB No. 3/2020)
+            // Cache sebagai array primitif murni agar aman terhadap serializable_classes=false,
+            // lalu hidrasi ke objek/Collection untuk tampilan Blade.
             $currentYear = (int) $now->year;
             $talentCacheKey = "talent_summary_{$currentYear}";
             try {
                 $cachedTalent = Cache::get($talentCacheKey);
-                $isIncomplete = false;
-                if (is_array($cachedTalent)) {
-                    foreach ($cachedTalent['boxes'] ?? [] as $box) {
-                        $boxItems = $box['items'] ?? null;
-                        if (is_object($boxItems) && get_class($boxItems) === '__PHP_Incomplete_Class') {
-                            $isIncomplete = true;
+                $isValidPrimitiveTalent = is_array($cachedTalent) && isset($cachedTalent['boxes']) && is_array($cachedTalent['boxes']);
+                if ($isValidPrimitiveTalent) {
+                    foreach ($cachedTalent['boxes'] as $box) {
+                        if (!is_array($box) || !isset($box['items']) || !is_array($box['items'])) {
+                            $isValidPrimitiveTalent = false;
                             break;
+                        }
+                        foreach ($box['items'] as $boxItem) {
+                            if (!is_array($boxItem)) {
+                                $isValidPrimitiveTalent = false;
+                                break 2;
+                            }
                         }
                     }
                 }
-                if ($isIncomplete) {
-                    Cache::forget($talentCacheKey);
-                    $cachedTalent = null;
-                }
 
-                $talentScoringService = app(TalentScoringService::class);
-                if (!$cachedTalent) {
+                if (!$isValidPrimitiveTalent) {
+                    Cache::forget($talentCacheKey);
+                    $talentScoringService = app(TalentScoringService::class);
                     if (!TalentMapping::where('tahun', $currentYear)->exists()) {
                         try {
                             \App\Jobs\BatchCalculateTalentJob::dispatch($currentYear);
@@ -437,9 +445,88 @@ class DashboardController extends Controller
                             \Illuminate\Support\Facades\Log::warning('Dispatch BatchCalculateTalentJob error: ' . $e->getMessage());
                         }
                     }
-                    $cachedTalent = Cache::remember($talentCacheKey, 600, fn () => $talentScoringService->getNineBoxDistribution($currentYear));
+                    $freshTalent = $talentScoringService->getNineBoxDistribution($currentYear);
+                    $primitiveBoxes = [];
+                    foreach (($freshTalent['boxes'] ?? []) as $boxNum => $boxData) {
+                        $primitiveItems = [];
+                        foreach (($boxData['items'] ?? []) as $item) {
+                            $peg = $item->pegawai ?? null;
+                            $primitiveItems[] = [
+                                'id'                  => (int) ($item->id ?? 0),
+                                'pegawai_id'          => (int) ($item->pegawai_id ?? 0),
+                                'kuadran_box'         => (int) ($item->kuadran_box ?? $boxNum),
+                                'box_name'            => (string) ($item->box_name ?? ''),
+                                'sumbu_kinerja_nilai' => (float) ($item->sumbu_kinerja_nilai ?? 0),
+                                'sumbu_potensi_nilai' => (float) ($item->sumbu_potensi_nilai ?? 0),
+                                'is_suksesi_eligible' => (bool) ($item->is_suksesi_eligible ?? false),
+                                'pegawai'             => $peg ? [
+                                    'id'           => (int) ($peg->id ?? 0),
+                                    'nama'         => (string) ($peg->nama ?? '-'),
+                                    'nama_lengkap' => (string) ($peg->nama_lengkap ?? $peg->nama ?? '-'),
+                                    'nip'          => (string) ($peg->nip ?? '-'),
+                                    'foto_url'     => $peg->foto_url ?? null,
+                                    'unit_kerja'   => isset($peg->unit_kerja) && $peg->unit_kerja ? [
+                                        'id'        => (int) ($peg->unit_kerja->id ?? 0),
+                                        'nama_unit' => (string) ($peg->unit_kerja->nama_unit ?? '-'),
+                                    ] : null,
+                                    'jabatan'      => isset($peg->jabatan) && $peg->jabatan ? [
+                                        'id'           => (int) ($peg->jabatan->id ?? 0),
+                                        'nama_jabatan' => (string) ($peg->jabatan->nama_jabatan ?? 'Pegawai'),
+                                    ] : null,
+                                ] : null,
+                            ];
+                        }
+                        $primitiveBoxes[$boxNum] = [
+                            'box'   => (int) ($boxData['box'] ?? $boxNum),
+                            'count' => (int) ($boxData['count'] ?? count($primitiveItems)),
+                            'items' => $primitiveItems,
+                        ];
+                    }
+                    $cachedTalent = [
+                        'tahun'            => (int) ($freshTalent['tahun'] ?? $currentYear),
+                        'total'            => (int) ($freshTalent['total'] ?? 0),
+                        'eligible_suksesi' => (int) ($freshTalent['eligible_suksesi'] ?? 0),
+                        'boxes'            => $primitiveBoxes,
+                    ];
+                    Cache::put($talentCacheKey, $cachedTalent, 600);
                 }
-                $data['talentSummary'] = $cachedTalent;
+
+                // Hidrasi items ke Collection of stdClass agar kompatibel dengan view dashboard.blade.php
+                $hydratedBoxes = [];
+                foreach (($cachedTalent['boxes'] ?? []) as $boxNum => $boxData) {
+                    $hydratedBoxes[$boxNum] = [
+                        'box'   => (int) ($boxData['box'] ?? $boxNum),
+                        'count' => (int) ($boxData['count'] ?? 0),
+                        'items' => collect($boxData['items'] ?? [])->map(function ($item) {
+                            $peg = $item['pegawai'] ?? null;
+                            return (object) [
+                                'id'                  => $item['id'] ?? 0,
+                                'pegawai_id'          => $item['pegawai_id'] ?? 0,
+                                'kuadran_box'         => $item['kuadran_box'] ?? 0,
+                                'box_name'            => $item['box_name'] ?? '',
+                                'sumbu_kinerja_nilai' => $item['sumbu_kinerja_nilai'] ?? 0,
+                                'sumbu_potensi_nilai' => $item['sumbu_potensi_nilai'] ?? 0,
+                                'is_suksesi_eligible' => $item['is_suksesi_eligible'] ?? false,
+                                'pegawai'             => is_array($peg) ? (object) [
+                                    'id'           => $peg['id'] ?? 0,
+                                    'nama'         => $peg['nama'] ?? '-',
+                                    'nama_lengkap' => $peg['nama_lengkap'] ?? $peg['nama'] ?? '-',
+                                    'nip'          => $peg['nip'] ?? '-',
+                                    'foto_url'     => $peg['foto_url'] ?? null,
+                                    'unit_kerja'   => is_array($peg['unit_kerja'] ?? null) ? (object) $peg['unit_kerja'] : null,
+                                    'jabatan'      => is_array($peg['jabatan'] ?? null) ? (object) $peg['jabatan'] : null,
+                                ] : null,
+                            ];
+                        })->values(),
+                    ];
+                }
+
+                $data['talentSummary'] = [
+                    'tahun'            => (int) ($cachedTalent['tahun'] ?? $currentYear),
+                    'total'            => (int) ($cachedTalent['total'] ?? 0),
+                    'eligible_suksesi' => (int) ($cachedTalent['eligible_suksesi'] ?? 0),
+                    'boxes'            => $hydratedBoxes,
+                ];
                 $data['totalSuccessionPlans'] = Cache::remember('total_succession_plans', 600, fn () => SuccessionPlan::count());
             } catch (\Throwable $e) {
                 \Illuminate\Support\Facades\Log::warning('Dashboard talent summary error: ' . $e->getMessage());

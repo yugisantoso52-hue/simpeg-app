@@ -84,7 +84,7 @@ class PegawaiUnitKerjaPersistenceTest extends TestCase
     }
 
     /**
-     * Test proteksi Unit Kerja agar tidak dapat dimodifikasi oleh akun Pegawai mandiri (Employee Self-Service).
+     * Test persistensi Unit Kerja saat diedit mandiri oleh akun Pegawai (Employee Self-Service).
      */
     public function test_unit_kerja_persists_when_edited_by_pegawai_user(): void
     {
@@ -98,7 +98,7 @@ class PegawaiUnitKerjaPersistenceTest extends TestCase
         $response->assertRedirect();
 
         $this->pegawaiModel->refresh();
-        $this->assertEquals($this->uk1->id, $this->pegawaiModel->unit_kerja_id);
+        $this->assertEquals($this->uk2->id, $this->pegawaiModel->unit_kerja_id);
     }
 
     /**
