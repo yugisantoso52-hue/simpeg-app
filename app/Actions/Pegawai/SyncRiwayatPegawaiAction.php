@@ -458,35 +458,56 @@ class SyncRiwayatPegawaiAction
         $incoming = $data['riwayat_skp'] ?? [];
         if (!is_array($incoming)) return;
 
+        $currentYear = \App\Support\SkpPeriodResolver::currentYear();
+
         foreach ($incoming as $index => $row) {
             $hasRencanaFile = isset($files['riwayat_skp'][$index]['file_rencana_skp']);
             $hasEvaluasiFile = isset($files['riwayat_skp'][$index]['file_evaluasi_skp']);
 
-            if (empty($row['predikat_kinerja']) && empty($row['pejabat_penilai']) && !$hasRencanaFile && !$hasEvaluasiFile && empty($row['id'])) {
+            $predikat = isset($row['predikat_kinerja']) ? trim((string) $row['predikat_kinerja']) : '';
+            $pejabatPenilai = isset($row['pejabat_penilai']) ? trim((string) $row['pejabat_penilai']) : '';
+            if ($pejabatPenilai === '__manual__') {
+                $pejabatPenilai = '';
+            }
+
+            // Jangan buat baris SKP kosong baru hanya karena tahun default atau dropdown penilai tidak diisi berkas/predikat
+            if ($predikat === '' && $pejabatPenilai === '' && !$hasRencanaFile && !$hasEvaluasiFile && empty($row['id'])) {
+                continue;
+            }
+            if (empty($row['id']) && $predikat === '' && !$hasRencanaFile && !$hasEvaluasiFile) {
                 continue;
             }
 
-            $tahunSkp = !empty($row['tahun']) ? (int)$row['tahun'] : ((int)date('Y') - ($index + 1));
+            $tahunSkp = !empty($row['tahun']) ? (int)$row['tahun'] : ($currentYear - ((int)$index + 1));
+
+            // Resolusi target record yang aman:
+            // Jika user mengubah angka Tahun SKP secara manual di slot form yang sebelumnya berisi tahun lain,
+            // JANGAN menimpa arsip tahun lama; lakukan upsert berdasarkan (pegawai_id, tahun) agar arsip lama aman!
+            $targetRecord = null;
+            if ($isUpdate && !empty($row['id'])) {
+                $byId = $pegawai->riwayatSkp()->where('id', $row['id'])->first();
+                if ($byId && (int) $byId->tahun === $tahunSkp) {
+                    $targetRecord = $byId;
+                }
+            }
+            if (!$targetRecord) {
+                $targetRecord = $pegawai->riwayatSkp()->where('tahun', $tahunSkp)->first();
+            }
+
             $fileRencana = null;
             $fileEvaluasi = null;
 
             if ($hasRencanaFile) {
-                if ($isUpdate && !empty($row['id'])) {
-                    $old = $pegawai->riwayatSkp()->where('id', $row['id'])->first();
-                    if ($old?->file_rencana_skp) {
-                        PegawaiStorageService::delete($old->file_rencana_skp);
-                    }
+                if ($targetRecord?->file_rencana_skp) {
+                    PegawaiStorageService::delete($targetRecord->file_rencana_skp);
                 }
                 $fileRencana = PegawaiStorageService::store($files['riwayat_skp'][$index]['file_rencana_skp'], $pegawai, 'skp', 'rencana_skp_' . $tahunSkp);
                 $this->syncFileToDrive($pegawai, $files['riwayat_skp'][$index]['file_rencana_skp'], 'RENCANA SKP ' . $tahunSkp, '08_SKP');
             }
 
             if ($hasEvaluasiFile) {
-                if ($isUpdate && !empty($row['id'])) {
-                    $old = $pegawai->riwayatSkp()->where('id', $row['id'])->first();
-                    if ($old?->file_evaluasi_skp) {
-                        PegawaiStorageService::delete($old->file_evaluasi_skp);
-                    }
+                if ($targetRecord?->file_evaluasi_skp) {
+                    PegawaiStorageService::delete($targetRecord->file_evaluasi_skp);
                 }
                 $fileEvaluasi = PegawaiStorageService::store($files['riwayat_skp'][$index]['file_evaluasi_skp'], $pegawai, 'skp', 'skp_' . $tahunSkp);
                 $this->syncFileToDrive($pegawai, $files['riwayat_skp'][$index]['file_evaluasi_skp'], 'EVALUASI SKP ' . $tahunSkp, '08_SKP');
@@ -494,8 +515,8 @@ class SyncRiwayatPegawaiAction
 
             $payload = [
                 'tahun'            => $tahunSkp,
-                'predikat_kinerja' => $row['predikat_kinerja'] ?? null,
-                'pejabat_penilai'  => $row['pejabat_penilai'] ?? null,
+                'predikat_kinerja' => $predikat !== '' ? $predikat : null,
+                'pejabat_penilai'  => $pejabatPenilai !== '' ? $pejabatPenilai : null,
                 'keterangan'       => $isUpdate ? 'Update dari formulir profil pegawai' : 'Input otomatis dari formulir pegawai',
             ];
             if ($fileRencana) {
@@ -505,15 +526,10 @@ class SyncRiwayatPegawaiAction
                 $payload['file_evaluasi_skp'] = $fileEvaluasi;
             }
 
-            if ($isUpdate && !empty($row['id'])) {
-                $pegawai->riwayatSkp()->where('id', $row['id'])->update($payload);
+            if ($targetRecord) {
+                $targetRecord->update($payload);
             } else {
-                $existing = $pegawai->riwayatSkp()->where('tahun', $tahunSkp)->first();
-                if ($existing) {
-                    $existing->update($payload);
-                } else {
-                    $pegawai->riwayatSkp()->create($payload);
-                }
+                $pegawai->riwayatSkp()->create($payload);
             }
         }
     }

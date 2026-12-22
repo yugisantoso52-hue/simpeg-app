@@ -925,25 +925,43 @@
                         {{-- 11. PENGARSIPAN SKP (SASARAN KINERJA PEGAWAI - 2 TAHUN)                   --}}
                         {{-- ========================================================================= --}}
                         @if($isAsn || ($pegawai->riwayatSkp && $pegawai->riwayatSkp->count() > 0))
+                        @php
+                            $skpWindow = \App\Support\SkpPeriodResolver::resolveWindow($pegawai);
+                            $currentSkpYear = $skpWindow['current_year'];
+                            $primaryYear1 = $skpWindow['periode_1_year'];
+                            $primaryYear2 = $skpWindow['periode_2_year'];
+                            $skpN = $skpWindow['skp_periode_1'];
+                            $skpN1 = $skpWindow['skp_periode_2'];
+                            $skpRunning = $skpWindow['skp_running_year'];
+                            $showRunningCard = $skpWindow['show_running_year_slot'];
+                            $skpLainnya = $skpWindow['arsip_lainnya'];
+                            $isAdminSkp = auth()->user()?->hasRole('admin') ?? false;
+                            $addSkpUrl = fn (?int $targetYear = null) => $isAdminSkp
+                                ? route('riwayat-skp.create', array_filter(['pegawai_id' => $pegawai->id, 'tahun' => $targetYear]))
+                                : route('pegawai.edit', $pegawai->id) . '#section-penghargaan-skp';
+                        @endphp
                         <div>
-                            <div class="flex items-center justify-between border-b pb-1 mb-3">
+                            <div class="flex flex-wrap items-center justify-between gap-2 border-b pb-1 mb-2">
                                 <h4 class="text-xs font-bold uppercase text-blue-600 tracking-wider">11. Pengarsipan SKP (Sasaran Kinerja Pegawai - 2 Tahun)</h4>
                                 @can('update', $pegawai)
-                                    <a href="{{ route('riwayat-skp.create', ['pegawai_id' => $pegawai->id]) }}"
+                                    <a href="{{ $addSkpUrl() }}"
                                        class="text-[11px] text-blue-600 hover:text-blue-800 font-semibold">
                                         + Tambah Arsip SKP
                                     </a>
                                 @endcan
                             </div>
 
-                            @php
-                                $hasCurrentYearSkp = $pegawai->getSkpTahun(now()->year) !== null;
-                                $primaryYear1 = $hasCurrentYearSkp ? now()->year : (now()->year - 1);
-                                $primaryYear2 = $hasCurrentYearSkp ? (now()->year - 1) : (now()->year - 2);
-                                $skpN = $pegawai->getSkpTahun($primaryYear1);
-                                $skpN1 = $pegawai->getSkpTahun($primaryYear2);
-                                $skpLainnya = $pegawai->riwayatSkp->filter(fn($s) => !in_array($s->tahun, [$primaryYear1, $primaryYear2]));
-                            @endphp
+                            <div class="mb-3 rounded-lg bg-slate-50 border border-slate-200 px-3 py-2 text-[11px] text-slate-600 flex flex-wrap items-center justify-between gap-2">
+                                <span>
+                                    📌 <strong>Jendela Evaluasi 2 Tahun Aktif (PermenPAN-RB No. 6/2022):</strong>
+                                    <span class="font-bold text-slate-800">{{ $primaryYear1 }} &amp; {{ $primaryYear2 }}</span>.
+                                    @if($showRunningCard)
+                                        Otomatis bergeser ke <strong>{{ $currentSkpYear }} &amp; {{ $currentSkpYear - 1 }}</strong> saat Evaluasi SKP {{ $currentSkpYear }} selesai atau memasuki <strong>1 Januari {{ $skpWindow['next_rollover_year'] }}</strong>.
+                                    @else
+                                        Evaluasi SKP {{ $currentSkpYear }} sudah final sehingga jendela aktif memakai <strong>{{ $primaryYear1 }} &amp; {{ $primaryYear2 }}</strong>.
+                                    @endif
+                                </span>
+                            </div>
 
                             <div class="grid grid-cols-1 md:grid-cols-2 gap-4 mb-4">
                                 {{-- KARTU PERIODE 1 --}}
@@ -951,13 +969,13 @@
                                     <div class="flex items-center justify-between border-b border-gray-200/70 pb-2">
                                         <div class="flex items-center gap-2">
                                             <span class="text-base font-extrabold text-gray-900">Tahun {{ $primaryYear1 }}</span>
-                                            <span class="text-[11px] font-semibold text-blue-700 bg-blue-100 px-2 py-0.5 rounded">{{ $primaryYear1 == now()->year ? 'Tahun Berjalan' : 'Periode N-1' }}</span>
+                                            <span class="text-[11px] font-semibold text-blue-700 bg-blue-100 px-2 py-0.5 rounded">{{ $skpWindow['periode_1_label'] }}</span>
                                         </div>
                                         @can('update', $pegawai)
                                             @if($skpN)
                                                 <a href="{{ route('riwayat-skp.edit', $skpN->id) }}" class="text-xs text-yellow-700 hover:underline font-semibold">Edit</a>
                                             @else
-                                                <a href="{{ route('riwayat-skp.create', ['pegawai_id' => $pegawai->id, 'tahun' => $primaryYear1]) }}" class="text-xs text-blue-600 font-semibold hover:underline">+ Unggah SKP {{ $primaryYear1 }}</a>
+                                                <a href="{{ $addSkpUrl($primaryYear1) }}" class="text-xs text-blue-600 font-semibold hover:underline">+ Unggah SKP {{ $primaryYear1 }}</a>
                                             @endif
                                         @endcan
                                     </div>
@@ -1010,13 +1028,13 @@
                                     <div class="flex items-center justify-between border-b border-gray-200/70 pb-2">
                                         <div class="flex items-center gap-2">
                                             <span class="text-base font-extrabold text-gray-900">Tahun {{ $primaryYear2 }}</span>
-                                            <span class="text-[11px] font-semibold text-indigo-700 bg-indigo-100 px-2 py-0.5 rounded">{{ $primaryYear2 == (now()->year - 1) ? 'Tahun Sebelumnya' : 'Periode N-2' }}</span>
+                                            <span class="text-[11px] font-semibold text-indigo-700 bg-indigo-100 px-2 py-0.5 rounded">{{ $skpWindow['periode_2_label'] }}</span>
                                         </div>
                                         @can('update', $pegawai)
                                             @if($skpN1)
                                                 <a href="{{ route('riwayat-skp.edit', $skpN1->id) }}" class="text-xs text-yellow-700 hover:underline font-semibold">Edit</a>
                                             @else
-                                                <a href="{{ route('riwayat-skp.create', ['pegawai_id' => $pegawai->id, 'tahun' => $primaryYear2]) }}" class="text-xs text-indigo-600 font-semibold hover:underline">+ Unggah SKP {{ $primaryYear2 }}</a>
+                                                <a href="{{ $addSkpUrl($primaryYear2) }}" class="text-xs text-indigo-600 font-semibold hover:underline">+ Unggah SKP {{ $primaryYear2 }}</a>
                                             @endif
                                         @endcan
                                     </div>
@@ -1064,6 +1082,35 @@
                                     @endif
                                 </div>
                             </div>
+
+                            {{-- KARTU TAHUN BERJALAN (RENCANA AWAL / MENUNGGU EVALUASI AKHIR TAHUN) --}}
+                            @if($showRunningCard)
+                                <div class="rounded-xl border {{ $skpRunning ? 'border-emerald-200 bg-emerald-50/40' : 'border-dashed border-emerald-300 bg-emerald-50/20' }} p-3.5 mb-4">
+                                    <div class="flex flex-wrap items-center justify-between gap-2">
+                                        <div class="flex flex-wrap items-center gap-2 text-xs">
+                                            <span class="text-sm font-extrabold text-emerald-950">Tahun {{ $currentSkpYear }}</span>
+                                            <span class="text-[11px] font-semibold text-emerald-800 bg-emerald-100 px-2 py-0.5 rounded">Tahun Berjalan (Rencana / Evaluasi)</span>
+                                            @if($skpRunning)
+                                                <span class="text-slate-600">Pejabat Penilai: <strong>{{ $skpRunning->pejabat_penilai ?: '-' }}</strong></span>
+                                                @if($skpRunning->file_rencana_skp_url)
+                                                    <a href="{{ $skpRunning->file_rencana_skp_url }}" target="_blank" class="font-bold text-blue-600 hover:underline">📄 Rencana SKP</a>
+                                                @else
+                                                    <span class="text-amber-600 italic">Rencana belum diunggah</span>
+                                                @endif
+                                            @else
+                                                <span class="text-slate-500 italic">Belum ada Rencana/Evaluasi SKP Tahun {{ $currentSkpYear }}.</span>
+                                            @endif
+                                        </div>
+                                        @can('update', $pegawai)
+                                            @if($skpRunning)
+                                                <a href="{{ route('riwayat-skp.edit', $skpRunning->id) }}" class="text-xs text-yellow-700 hover:underline font-semibold">Edit / Lengkapi Evaluasi</a>
+                                            @else
+                                                <a href="{{ $addSkpUrl($currentSkpYear) }}" class="text-xs text-emerald-700 font-semibold hover:underline">+ Unggah Rencana / Evaluasi SKP {{ $currentSkpYear }}</a>
+                                            @endif
+                                        @endcan
+                                    </div>
+                                </div>
+                            @endif
 
                             @if($skpLainnya->count() > 0)
                                 <div class="mt-3">

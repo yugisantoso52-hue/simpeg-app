@@ -9,7 +9,7 @@ class UpdateRiwayatSkpRequest extends FormRequest
 {
     public function authorize(): bool
     {
-        return $this->user()->hasRole(['admin', 'pegawai']);
+        return $this->user()?->hasRole(['admin', 'pimpinan', 'pegawai']) ?? false;
     }
 
     public function rules(): array

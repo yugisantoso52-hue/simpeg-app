@@ -593,9 +593,11 @@
                         <td>{{ $skp->pejabat_penilai ?: '-' }}</td>
                         <td class="text-center">
                             @if($skp->file_rencana_skp && $skp->file_evaluasi_skp)
-                                Lengkap (Rencana & Evaluasi)
+                                Lengkap (Rencana &amp; Evaluasi)
                             @elseif($skp->file_rencana_skp)
                                 Rencana Terunggah
+                            @elseif($skp->file_evaluasi_skp)
+                                Evaluasi Terunggah
                             @else
                                 Belum Lengkap
                             @endif

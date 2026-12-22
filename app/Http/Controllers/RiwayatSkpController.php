@@ -44,9 +44,17 @@ class RiwayatSkpController extends Controller
 
         $isExecutive = $user->canAccessExecutiveKepegawaianMenus();
         $targetPegawaiId = $isExecutive ? null : $user->pegawai_id;
+        $pegawaiList = $this->service->pegawaiList($targetPegawaiId);
+
+        $defaultPenilaiByPegawai = [];
+        foreach ($pegawaiList as $peg) {
+            $defaultPenilaiByPegawai[$peg->id] = \App\Support\SkpPeriodResolver::resolveDefaultPejabatPenilai($peg);
+        }
 
         return view('riwayat-skp.create', [
-            'pegawai' => $this->service->pegawaiList($targetPegawaiId),
+            'pegawai'                 => $pegawaiList,
+            'penilaiOptions'          => \App\Support\SkpPeriodResolver::pejabatPenilaiOptions(),
+            'defaultPenilaiByPegawai' => $defaultPenilaiByPegawai,
         ]);
     }
 
@@ -80,8 +88,10 @@ class RiwayatSkpController extends Controller
         $this->authorizeOwnerOrAdmin($existing);
 
         return view('riwayat-skp.edit', [
-            'data'    => $existing,
-            'pegawai' => $this->service->pegawaiList(),
+            'data'               => $existing,
+            'pegawai'            => $this->service->pegawaiList(),
+            'penilaiOptions'     => \App\Support\SkpPeriodResolver::pejabatPenilaiOptions((int) $existing->pegawai_id),
+            'defaultPenilaiNama' => \App\Support\SkpPeriodResolver::resolveDefaultPejabatPenilai($existing->pegawai),
         ]);
     }
 

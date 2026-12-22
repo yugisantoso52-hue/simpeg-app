@@ -31,7 +31,34 @@
                     </div>
                 @endif
 
-                <form action="{{ route('riwayat-skp.store') }}" method="POST" enctype="multipart/form-data" class="space-y-6">
+                @php
+                    $skpCurrentYear = \App\Support\SkpPeriodResolver::currentYear();
+                    $penilaiOptions = $penilaiOptions ?? \App\Support\SkpPeriodResolver::pejabatPenilaiOptions();
+                    $penilaiPimpinan = $penilaiOptions->where('is_pimpinan', true)->values();
+                    $penilaiLainnya = $penilaiOptions->where('is_pimpinan', false)->values();
+                    $defaultPenilaiByPegawai = $defaultPenilaiByPegawai ?? [];
+                    $initPegawaiId = (string) old('pegawai_id', auth()->user()->hasRole('pegawai') && auth()->user()->pegawai_id ? auth()->user()->pegawai_id : request('pegawai_id', ''));
+                    $initPenilaiRaw = (string) old('pejabat_penilai', $defaultPenilaiByPegawai[$initPegawaiId] ?? '');
+                    $matchedPenilai = \App\Support\SkpPeriodResolver::matchPejabatPenilaiOption($initPenilaiRaw, $penilaiOptions);
+                @endphp
+
+                <form action="{{ route('riwayat-skp.store') }}" method="POST" enctype="multipart/form-data" class="space-y-6"
+                      x-data="{
+                          selectedPegawaiId: @js($initPegawaiId),
+                          defaultMap: @js($defaultPenilaiByPegawai),
+                          penilaiSelect: @js($matchedPenilai['selected']),
+                          penilaiManual: @js($matchedPenilai['manual']),
+                          get effectivePenilai() {
+                              return this.penilaiSelect === '__manual__' ? this.penilaiManual : this.penilaiSelect;
+                          },
+                          syncPenilaiFromPegawai(force = false) {
+                              const suggested = this.defaultMap[this.selectedPegawaiId] || '';
+                              if (suggested && (force || !this.effectivePenilai)) {
+                                  this.penilaiSelect = suggested;
+                                  this.penilaiManual = '';
+                              }
+                          }
+                      }">
                     @csrf
 
                     {{-- Pegawai --}}
@@ -43,6 +70,8 @@
                                 Pilih Pegawai <span class="text-red-500">*</span>
                             </label>
                             <select name="pegawai_id" id="pegawai_id" required
+                                    x-model="selectedPegawaiId"
+                                    @change="syncPenilaiFromPegawai(true)"
                                     class="w-full rounded-lg border-gray-300 text-sm focus:ring-blue-500 focus:border-blue-500">
                                 <option value="">-- Pilih Pegawai --</option>
                                 @foreach($pegawai as $p)
@@ -60,9 +89,11 @@
                             <label for="tahun" class="block text-sm font-semibold text-gray-700 mb-1">
                                 Tahun SKP <span class="text-red-500">*</span>
                             </label>
-                            <input type="number" name="tahun" id="tahun" value="{{ old('tahun', request('tahun', now()->year)) }}" min="1990" max="2099" required
+                            <input type="number" name="tahun" id="tahun" value="{{ old('tahun', request('tahun', $skpCurrentYear)) }}" min="1990" max="2099" required
                                    class="w-full rounded-lg border-gray-300 font-mono text-sm focus:ring-blue-500 focus:border-blue-500">
-                            <span class="text-[11px] text-gray-500 mt-1 block">Tahun berjalan: {{ now()->year }}, Tahun sebelumnya: {{ now()->year - 1 }}</span>
+                            <span class="text-[11px] text-gray-500 mt-1 block">
+                                Tahun berjalan: <strong>{{ $skpCurrentYear }}</strong> &bull; Jendela 2 tahun evaluasi: <strong>{{ $skpCurrentYear - 1 }} &amp; {{ $skpCurrentYear - 2 }}</strong> (dapat diisi tahun manual berapapun).
+                            </span>
                         </div>
 
                         <div>
@@ -83,12 +114,42 @@
 
                     {{-- Pejabat Penilai --}}
                     <div>
-                        <label for="pejabat_penilai" class="block text-sm font-semibold text-gray-700 mb-1">
-                            Nama Pejabat Penilai Kinerja / Atasan Langsung
-                        </label>
-                        <input type="text" name="pejabat_penilai" id="pejabat_penilai" value="{{ old('pejabat_penilai') }}"
-                               placeholder="Contoh: Dekan Fakultas Keperawatan / Wakil Dekan II / KTU"
-                               class="w-full rounded-lg border-gray-300 text-sm focus:ring-blue-500 focus:border-blue-500">
+                        <div class="flex items-center justify-between gap-2 mb-1">
+                            <label for="pejabat_penilai_select" class="block text-sm font-semibold text-gray-700">
+                                Nama Pejabat Penilai Kinerja / Atasan Langsung
+                            </label>
+                            <button type="button"
+                                    x-show="defaultMap[selectedPegawaiId]"
+                                    @click="syncPenilaiFromPegawai(true)"
+                                    class="text-xs font-semibold text-blue-600 hover:underline">
+                                ✨ Isi otomatis sesuai Profil Pegawai
+                            </button>
+                        </div>
+                        <input type="hidden" name="pejabat_penilai" x-bind:value="effectivePenilai">
+                        <select id="pejabat_penilai_select" x-model="penilaiSelect"
+                                class="w-full rounded-lg border-gray-300 text-sm focus:ring-blue-500 focus:border-blue-500">
+                            <option value="">-- Pilih Pejabat Penilai Kinerja --</option>
+                            @if($penilaiPimpinan->isNotEmpty())
+                                <optgroup label="🏛️ Pimpinan / Pejabat Struktural FKp UNRI">
+                                    @foreach($penilaiPimpinan as $opt)
+                                        <option value="{{ $opt['value'] }}">{{ $opt['label'] }}</option>
+                                    @endforeach
+                                </optgroup>
+                            @endif
+                            @if($penilaiLainnya->isNotEmpty())
+                                <optgroup label="👤 Pegawai Aktif Lainnya">
+                                    @foreach($penilaiLainnya as $opt)
+                                        <option value="{{ $opt['value'] }}">{{ $opt['label'] }}</option>
+                                    @endforeach
+                                </optgroup>
+                            @endif
+                            <option value="__manual__">✍️ Pejabat Lainnya / Terdahulu (Ketik Manual)...</option>
+                        </select>
+                        <div x-show="penilaiSelect === '__manual__'" x-cloak class="mt-2">
+                            <input type="text" x-model="penilaiManual"
+                                   placeholder="Ketik Nama &amp; Gelar Pejabat Penilai terdahulu/eksternal..."
+                                   class="w-full rounded-lg border-amber-300 bg-amber-50/40 text-sm focus:ring-blue-500 focus:border-blue-500">
+                        </div>
                     </div>
 
                     {{-- AREA UPLOAD 2 BERKAS UTAMA --}}

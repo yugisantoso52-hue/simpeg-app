@@ -44,7 +44,7 @@ class RiwayatSkpRepository extends BaseRepository implements RiwayatSkpRepositor
 
     public function getStatistics(?int $pegawaiId = null): array
     {
-        $currentYear = now()->year;
+        $currentYear = \App\Support\SkpPeriodResolver::currentYear();
         $prevYear = $currentYear - 1;
 
         $stats = $this->model->when($pegawaiId, function ($q) use ($pegawaiId) {

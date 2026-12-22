@@ -1,16 +1,62 @@
 @php
-    $tahunIni = (int)date('Y');
-    $tahunLalu = $tahunIni - 1;
-    $duaTahunLalu = $tahunIni - 2;
+    $skpWindow = \App\Support\SkpPeriodResolver::resolveWindow($pegawai ?? null);
+    $tahunIni = $skpWindow['current_year'];
+    $tahunPeriode1 = $skpWindow['periode_1_year'];
+    $tahunPeriode2 = $skpWindow['periode_2_year'];
+    $skp1 = $skpWindow['skp_periode_1'];
+    $skp2 = $skpWindow['skp_periode_2'];
+    $skpBerjalan = $skpWindow['skp_running_year'];
+    $showRunningYearSlot = $skpWindow['show_running_year_slot'];
 
-    $skp1 = isset($pegawai) ? $pegawai->riwayatSkp->firstWhere('tahun', $tahunLalu) : null;
-    $skp2 = isset($pegawai) ? $pegawai->riwayatSkp->firstWhere('tahun', $duaTahunLalu) : null;
+    $penilaiOptions = \App\Support\SkpPeriodResolver::pejabatPenilaiOptions(isset($pegawai) ? (int) $pegawai->id : null);
+    $penilaiPimpinan = $penilaiOptions->where('is_pimpinan', true)->values();
+    $penilaiLainnya = $penilaiOptions->where('is_pimpinan', false)->values();
+    $defaultPenilaiNama = \App\Support\SkpPeriodResolver::resolveDefaultPejabatPenilai($pegawai ?? null);
 
-    // Fallback jika ada data riwayat SKP terbaru lainnya
-    if (!$skp1 && isset($pegawai) && $pegawai->riwayatSkp->isNotEmpty()) {
-        $skp1 = $pegawai->riwayatSkp->get(0);
-        $skp2 = $pegawai->riwayatSkp->get(1);
+    $skpSlots = [
+        [
+            'index'          => 0,
+            'badge'          => '1',
+            'title_prefix'   => 'Penilaian Kinerja / SKP Periode I',
+            'period_tag'     => $skpWindow['periode_1_label'],
+            'default_year'   => $tahunPeriode1,
+            'record'         => $skp1,
+            'is_running'     => false,
+            'card_classes'   => 'bg-slate-50/70 border-slate-200',
+            'badge_classes'  => 'bg-blue-600 text-white',
+        ],
+        [
+            'index'          => 1,
+            'badge'          => '2',
+            'title_prefix'   => 'Penilaian Kinerja / SKP Periode II',
+            'period_tag'     => $skpWindow['periode_2_label'],
+            'default_year'   => $tahunPeriode2,
+            'record'         => $skp2,
+            'is_running'     => false,
+            'card_classes'   => 'bg-slate-50/70 border-slate-200',
+            'badge_classes'  => 'bg-indigo-600 text-white',
+        ],
+    ];
+
+    if ($showRunningYearSlot) {
+        $skpSlots[] = [
+            'index'          => 2,
+            'badge'          => '★',
+            'title_prefix'   => 'SKP Tahun Berjalan (Rencana Awal / Evaluasi Akhir Tahun)',
+            'period_tag'     => 'Tahun Berjalan',
+            'default_year'   => $tahunIni,
+            'record'         => $skpBerjalan,
+            'is_running'     => true,
+            'card_classes'   => 'bg-emerald-50/40 border-emerald-200',
+            'badge_classes'  => 'bg-emerald-600 text-white',
+        ];
     }
+
+    $initOpenRunningSkp = (bool) (
+        $skpBerjalan
+        || old('riwayat_skp.2.predikat_kinerja')
+        || old('riwayat_skp.2.pejabat_penilai')
+    );
 
     $piagamTerakhir = isset($pegawai) 
         ? $pegawai->riwayatPenghargaan->where('jenis_penghargaan', 'Satyalancana')->first() 
@@ -26,169 +72,181 @@
     title="Pengarsipan SKP (2 Tahun) & Riwayat Penghargaan / Satyalancana"
     description="Basis data penilaian SKP, Piagam Satyalancana (PNS), dan penghargaan/tanda jasa lainnya">
 
-    <div x-show="isAsn" x-cloak>
+    <div x-show="isAsn" x-cloak x-data="{ showRunningSkp: @js($initOpenRunningSkp) }">
         <fieldset x-bind:disabled="!isAsn" class="border-0 p-0 m-0 min-w-0">
     <div class="mb-4 text-xs text-blue-800 bg-blue-50/80 p-3.5 rounded-xl border border-blue-200 leading-relaxed">
-        <span class="font-bold block mb-1">📌 Regulasi Berkas Satyalancana Karya Satya & Layanan Kepegawaian (KP/KGB):</span>
+        <span class="font-bold block mb-1">📌 Regulasi SKP 2 Tahun (PermenPAN-RB No. 6/2022) &amp; Layanan Kepegawaian (KP/KGB/Satyalancana):</span>
         <ul class="list-disc list-inside space-y-0.5 text-blue-900">
-            <li><strong>SKP 2 Tahun:</strong> Penilaian prestasi kerja sekurang-kurangnya bernilai <em>"Baik"</em> berturut-turut dalam 2 tahun terakhir tanpa catatan kinerja buruk.</li>
-            <li><strong>Piagam Satyalancana Sebelumnya:</strong> Diperlukan bagi ASN yang mengusulkan Satyalancana 20 Tahun (wajib scan Piagam 10 Tahun) atau usulan 30 Tahun (wajib scan Piagam 20 Tahun). Bagi usulan perdana (10 Tahun), biarkan opsi <em>"Tidak Ada / Usulan Perdana"</em>.</li>
+            <li><strong>Perhitungan Otomatis 2 Tahun Evaluasi:</strong> Sistem otomatis menampilkan 2 tahun evaluasi final terakhir (<strong>{{ $tahunPeriode1 }} &amp; {{ $tahunPeriode2 }}</strong>). @if($showRunningYearSlot) Begitu Evaluasi SKP <strong>{{ $tahunIni }}</strong> diisi atau memasuki <strong>1 Januari {{ $tahunIni + 1 }}</strong>, jendela otomatis bergeser menjadi <strong>{{ $tahunIni }} &amp; {{ $tahunIni - 1 }}</strong> tanpa menghapus arsip lama. @else Evaluasi SKP {{ $tahunIni }} telah tercatat sehingga jendela aktif menggunakan <strong>{{ $tahunPeriode1 }} &amp; {{ $tahunPeriode2 }}</strong>. @endif Tahun pada setiap kotak tetap dapat diubah manual bila perlu.</li>
+            <li><strong>Syarat Predikat &amp; Satyalancana:</strong> Penilaian prestasi kerja sekurang-kurangnya bernilai <em>"Baik"</em> berturut-turut dalam 2 tahun terakhir. Untuk Satyalancana 20/30 Tahun, unggah scan Piagam sebelumnya; untuk usulan perdana (10 Tahun), biarkan opsi <em>"Tidak Ada / Usulan Perdana"</em>.</li>
         </ul>
     </div>
 
-    {{-- ========================================================================= --}}
-    {{-- 1. PENILAIAN SKP PERIODE I (TAHUN TERBARU / N-1)                          --}}
-    {{-- ========================================================================= --}}
-    <div class="p-4 bg-slate-50/70 rounded-xl border border-slate-200 mb-4 space-y-3">
-        <div class="flex items-center justify-between">
-            <span class="font-bold text-slate-800 text-xs uppercase tracking-wider flex items-center gap-2">
-                <span class="w-5 h-5 rounded-full bg-blue-600 text-white flex items-center justify-center text-[10px] font-bold">1</span>
-                Penilaian Kinerja / SKP Periode I (Tahun {{ $skp1->tahun ?? $tahunLalu }})
-            </span>
-            <span class="text-[11px] text-slate-500 font-medium">Tahun Evaluasi: {{ $skp1->tahun ?? $tahunLalu }}</span>
+    @foreach($skpSlots as $slot)
+        @php
+            $idx = $slot['index'];
+            $rec = $slot['record'];
+            $initTahun = (int) old("riwayat_skp.{$idx}.tahun", $rec->tahun ?? $slot['default_year']);
+            $initPredikat = (string) old("riwayat_skp.{$idx}.predikat_kinerja", $rec->predikat_kinerja ?? '');
+            $storedPenilai = (string) old("riwayat_skp.{$idx}.pejabat_penilai", $rec->pejabat_penilai ?? '');
+            $matchedPenilai = \App\Support\SkpPeriodResolver::matchPejabatPenilaiOption($storedPenilai, $penilaiOptions);
+        @endphp
+
+        @if($slot['is_running'])
+            <div x-show="!showRunningSkp" class="mb-4 p-3.5 rounded-xl border border-dashed border-emerald-300 bg-emerald-50/40 flex flex-wrap items-center justify-between gap-2">
+                <div class="text-xs text-emerald-900">
+                    <strong>📅 SKP Tahun Berjalan ({{ $tahunIni }} — Opsional):</strong> Unggah <em>Rencana SKP {{ $tahunIni }}</em> di awal tahun atau lengkapi <em>Evaluasi SKP {{ $tahunIni }}</em> di akhir tahun.
+                </div>
+                <button type="button" @click="showRunningSkp = true"
+                        class="px-3 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-semibold transition shadow-2xs">
+                    + Input SKP Tahun Berjalan {{ $tahunIni }}
+                </button>
+            </div>
+        @endif
+
+        <div @if($slot['is_running']) x-show="showRunningSkp" @endif
+             x-data="{
+                 tahunVal: @js((string) $initTahun),
+                 predikatVal: @js($initPredikat),
+                 penilaiSelect: @js($matchedPenilai['selected']),
+                 penilaiManual: @js($matchedPenilai['manual']),
+                 defaultPenilai: @js($defaultPenilaiNama),
+                 get effectivePenilai() {
+                     return this.penilaiSelect === '__manual__' ? this.penilaiManual : this.penilaiSelect;
+                 },
+                 autoFillDefaultPenilai() {
+                     if (!this.effectivePenilai && this.defaultPenilai) {
+                         this.penilaiSelect = this.defaultPenilai;
+                         this.penilaiManual = '';
+                     }
+                 },
+                 applyProfilePenilai() {
+                     if (this.defaultPenilai) {
+                         this.penilaiSelect = this.defaultPenilai;
+                         this.penilaiManual = '';
+                     }
+                 }
+             }"
+             class="p-4 rounded-xl border mb-4 space-y-3 {{ $slot['card_classes'] }}">
+            <fieldset @if($slot['is_running']) x-bind:disabled="!showRunningSkp" @endif class="border-0 p-0 m-0 min-w-0 w-full space-y-3">
+                <div class="flex flex-wrap items-center justify-between gap-2">
+                    <span class="font-bold text-slate-800 text-xs uppercase tracking-wider flex items-center gap-2">
+                        <span class="w-5 h-5 rounded-full flex items-center justify-center text-[10px] font-bold {{ $slot['badge_classes'] }}">{{ $slot['badge'] }}</span>
+                        <span>{{ $slot['title_prefix'] }} (Tahun <span x-text="tahunVal || '{{ $slot['default_year'] }}'">{{ $initTahun }}</span>)</span>
+                    </span>
+                    <div class="flex items-center gap-2">
+                        <span class="px-2 py-0.5 rounded-full text-[10px] font-semibold bg-white border border-slate-200 text-slate-600">
+                            {{ $slot['period_tag'] }} &bull; Tahun <span x-text="tahunVal || '{{ $slot['default_year'] }}'">{{ $initTahun }}</span>
+                        </span>
+                        @if($slot['is_running'] && !$rec)
+                            <button type="button" @click="showRunningSkp = false" class="text-[11px] text-slate-500 hover:underline">Sembunyikan</button>
+                        @endif
+                    </div>
+                </div>
+
+                <input type="hidden" name="riwayat_skp[{{ $idx }}][id]" value="{{ $rec->id ?? '' }}">
+                <input type="hidden" name="riwayat_skp[{{ $idx }}][pejabat_penilai]" x-bind:value="effectivePenilai">
+
+                <x-enterprise.forms.row cols="3">
+                    <x-enterprise.forms.field>
+                        <x-enterprise.form-group label="Tahun SKP" hint="Otomatis sesuai periode; boleh ubah manual jika diperlukan">
+                            <x-enterprise.input
+                                type="number"
+                                min="1990"
+                                max="2099"
+                                name="riwayat_skp[{{ $idx }}][tahun]"
+                                x-model="tahunVal"
+                                :value="$initTahun"
+                                placeholder="{{ $slot['default_year'] }}"
+                            />
+                        </x-enterprise.form-group>
+                    </x-enterprise.forms.field>
+
+                    <x-enterprise.forms.field>
+                        <x-enterprise.form-group label="Predikat Kinerja SKP">
+                            <x-enterprise.select name="riwayat_skp[{{ $idx }}][predikat_kinerja]"
+                                x-model="predikatVal"
+                                @change="if (predikatVal) autoFillDefaultPenilai()">
+                                <option value="">{{ $slot['is_running'] ? '-- Belum Ada Predikat (Rencana / Berjalan) --' : '-- Pilih Predikat Kinerja --' }}</option>
+                                @foreach(['Sangat Baik', 'Baik', 'Butuh Perbaikan', 'Kurang', 'Sangat Kurang'] as $predikat)
+                                    <option value="{{ $predikat }}" @selected($initPredikat === $predikat)>
+                                        {{ $predikat }}
+                                    </option>
+                                @endforeach
+                            </x-enterprise.select>
+                        </x-enterprise.form-group>
+                    </x-enterprise.forms.field>
+
+                    <x-enterprise.forms.field>
+                        <div class="w-full">
+                            <div class="flex items-center justify-between gap-2 mb-2">
+                                <label class="block text-sm font-medium text-slate-700">Pejabat Penilai Kinerja</label>
+                                @if($defaultPenilaiNama !== '')
+                                    <button type="button"
+                                            @click="applyProfilePenilai()"
+                                            class="text-[11px] font-semibold text-blue-600 hover:text-blue-800 hover:underline">
+                                        ✨ Sesuai Profil
+                                    </button>
+                                @endif
+                            </div>
+                            <select x-model="penilaiSelect"
+                                    class="w-full rounded-xl border border-slate-300 bg-white px-4 py-2.5 text-sm text-slate-800 focus:border-blue-500 focus:outline-none focus:ring-2 focus:ring-blue-500/20">
+                                <option value="">-- Pilih Pejabat Penilai Kinerja --</option>
+                                @if($penilaiPimpinan->isNotEmpty())
+                                    <optgroup label="🏛️ Pimpinan / Pejabat Struktural FKp UNRI">
+                                        @foreach($penilaiPimpinan as $opt)
+                                            <option value="{{ $opt['value'] }}">{{ $opt['label'] }}</option>
+                                        @endforeach
+                                    </optgroup>
+                                @endif
+                                @if($penilaiLainnya->isNotEmpty())
+                                    <optgroup label="👤 Pegawai Aktif Lainnya">
+                                        @foreach($penilaiLainnya as $opt)
+                                            <option value="{{ $opt['value'] }}">{{ $opt['label'] }}</option>
+                                        @endforeach
+                                    </optgroup>
+                                @endif
+                                <option value="__manual__">✍️ Pejabat Lainnya / Terdahulu (Ketik Manual)...</option>
+                            </select>
+
+                            <div x-show="penilaiSelect === '__manual__'" x-cloak class="mt-2">
+                                <input type="text"
+                                       x-model="penilaiManual"
+                                       placeholder="Ketik Nama &amp; Gelar Pejabat Penilai terdahulu/eksternal..."
+                                       class="w-full rounded-xl border border-amber-300 bg-amber-50/40 px-3.5 py-2 text-sm text-slate-800 focus:border-blue-500 focus:outline-none focus:ring-2 focus:ring-blue-500/20">
+                            </div>
+                        </div>
+                    </x-enterprise.forms.field>
+                </x-enterprise.forms.row>
+
+                <x-enterprise.forms.row cols="2">
+                    <x-enterprise.forms.field>
+                        <x-enterprise.form-group label="Upload 1. Rencana SKP (PDF/Gambar)">
+                            <x-enterprise.file-upload name="riwayat_skp[{{ $idx }}][file_rencana_skp]" accept=".pdf,.jpg,.jpeg,.png" @change="autoFillDefaultPenilai()"/>
+                            @if(isset($rec) && $rec->file_rencana_skp && $rec->file_rencana_skp !== '-')
+                                <p class="text-xs text-blue-700 mt-1 flex items-center gap-1 font-semibold">
+                                    <span>📄 Rencana SKP saat ini:</span>
+                                    <a href="{{ route('document.preview', ['path' => $rec->file_rencana_skp]) }}" target="_blank" class="underline hover:text-blue-900">Lihat Rencana SKP {{ $rec->tahun }}</a>
+                                </p>
+                            @endif
+                        </x-enterprise.form-group>
+                    </x-enterprise.forms.field>
+
+                    <x-enterprise.forms.field>
+                        <x-enterprise.form-group label="Upload 2. Evaluasi SKP (PDF/Gambar)">
+                            <x-enterprise.file-upload name="riwayat_skp[{{ $idx }}][file_evaluasi_skp]" accept=".pdf,.jpg,.jpeg,.png" @change="autoFillDefaultPenilai()"/>
+                            @if(isset($rec) && $rec->file_evaluasi_skp && $rec->file_evaluasi_skp !== '-')
+                                <p class="text-xs text-emerald-700 mt-1 flex items-center gap-1 font-semibold">
+                                    <span>📑 Evaluasi SKP saat ini:</span>
+                                    <a href="{{ route('document.preview', ['path' => $rec->file_evaluasi_skp]) }}" target="_blank" class="underline hover:text-emerald-900">Lihat Evaluasi SKP {{ $rec->tahun }}</a>
+                                </p>
+                            @endif
+                        </x-enterprise.form-group>
+                    </x-enterprise.forms.field>
+                </x-enterprise.forms.row>
+            </fieldset>
         </div>
-
-        <input type="hidden" name="riwayat_skp[0][id]" value="{{ $skp1->id ?? '' }}">
-
-        <x-enterprise.forms.row cols="3">
-            <x-enterprise.forms.field>
-                <x-enterprise.form-group label="Tahun SKP">
-                    <x-enterprise.input
-                        type="number"
-                        name="riwayat_skp[0][tahun]"
-                        :value="old('riwayat_skp.0.tahun', $skp1->tahun ?? $tahunLalu)"
-                        placeholder="{{ $tahunLalu }}"
-                    />
-                </x-enterprise.form-group>
-            </x-enterprise.forms.field>
-
-            <x-enterprise.forms.field>
-                <x-enterprise.form-group label="Predikat Kinerja SKP">
-                    <x-enterprise.select name="riwayat_skp[0][predikat_kinerja]">
-                        <option value="">-- Pilih Predikat Kinerja --</option>
-                        @foreach(['Sangat Baik', 'Baik', 'Butuh Perbaikan', 'Kurang', 'Sangat Kurang'] as $predikat)
-                            <option value="{{ $predikat }}" @selected(old('riwayat_skp.0.predikat_kinerja', $skp1->predikat_kinerja ?? '') == $predikat)>
-                                {{ $predikat }}
-                            </option>
-                        @endforeach
-                    </x-enterprise.select>
-                </x-enterprise.form-group>
-            </x-enterprise.forms.field>
-
-            <x-enterprise.forms.field>
-                <x-enterprise.form-group label="Pejabat Penilai Kinerja">
-                    <x-enterprise.input 
-                        name="riwayat_skp[0][pejabat_penilai]" 
-                        :value="old('riwayat_skp.0.pejabat_penilai', $skp1->pejabat_penilai ?? '')" 
-                        placeholder="Nama / NIP Pejabat Penilai..." 
-                    />
-                </x-enterprise.form-group>
-            </x-enterprise.forms.field>
-        </x-enterprise.forms.row>
-
-        <x-enterprise.forms.row cols="2">
-            <x-enterprise.forms.field>
-                <x-enterprise.form-group label="Upload 1. Rencana SKP (PDF/Gambar)">
-                    <x-enterprise.file-upload name="riwayat_skp[0][file_rencana_skp]" accept=".pdf,.jpg,.jpeg,.png"/>
-                    @if(isset($skp1) && $skp1->file_rencana_skp && $skp1->file_rencana_skp !== '-')
-                        <p class="text-xs text-blue-700 mt-1 flex items-center gap-1 font-semibold">
-                            <span>📄 Rencana SKP saat ini:</span>
-                            <a href="{{ route('document.preview', ['path' => $skp1->file_rencana_skp]) }}" target="_blank" class="underline hover:text-blue-900">Lihat Rencana SKP {{ $skp1->tahun }}</a>
-                        </p>
-                    @endif
-                </x-enterprise.form-group>
-            </x-enterprise.forms.field>
-
-            <x-enterprise.forms.field>
-                <x-enterprise.form-group label="Upload 2. Evaluasi SKP (PDF/Gambar)">
-                    <x-enterprise.file-upload name="riwayat_skp[0][file_evaluasi_skp]" accept=".pdf,.jpg,.jpeg,.png"/>
-                    @if(isset($skp1) && $skp1->file_evaluasi_skp && $skp1->file_evaluasi_skp !== '-')
-                        <p class="text-xs text-emerald-700 mt-1 flex items-center gap-1 font-semibold">
-                            <span>📑 Evaluasi SKP saat ini:</span>
-                            <a href="{{ route('document.preview', ['path' => $skp1->file_evaluasi_skp]) }}" target="_blank" class="underline hover:text-emerald-900">Lihat Evaluasi SKP {{ $skp1->tahun }}</a>
-                        </p>
-                    @endif
-                </x-enterprise.form-group>
-            </x-enterprise.forms.field>
-        </x-enterprise.forms.row>
-    </div>
-
-    {{-- ========================================================================= --}}
-    {{-- 2. PENILAIAN SKP PERIODE II (TAHUN SEBELUMNYA / N-2)                      --}}
-    {{-- ========================================================================= --}}
-    <div class="p-4 bg-slate-50/70 rounded-xl border border-slate-200 mb-4 space-y-3">
-        <div class="flex items-center justify-between">
-            <span class="font-bold text-slate-800 text-xs uppercase tracking-wider flex items-center gap-2">
-                <span class="w-5 h-5 rounded-full bg-blue-600 text-white flex items-center justify-center text-[10px] font-bold">2</span>
-                Penilaian Kinerja / SKP Periode II (Tahun {{ $skp2->tahun ?? $duaTahunLalu }})
-            </span>
-            <span class="text-[11px] text-slate-500 font-medium">Tahun Evaluasi: {{ $skp2->tahun ?? $duaTahunLalu }}</span>
-        </div>
-
-        <input type="hidden" name="riwayat_skp[1][id]" value="{{ $skp2->id ?? '' }}">
-
-        <x-enterprise.forms.row cols="3">
-            <x-enterprise.forms.field>
-                <x-enterprise.form-group label="Tahun SKP">
-                    <x-enterprise.input
-                        type="number"
-                        name="riwayat_skp[1][tahun]"
-                        :value="old('riwayat_skp.1.tahun', $skp2->tahun ?? $duaTahunLalu)"
-                        placeholder="{{ $duaTahunLalu }}"
-                    />
-                </x-enterprise.form-group>
-            </x-enterprise.forms.field>
-
-            <x-enterprise.forms.field>
-                <x-enterprise.form-group label="Predikat Kinerja SKP">
-                    <x-enterprise.select name="riwayat_skp[1][predikat_kinerja]">
-                        <option value="">-- Pilih Predikat Kinerja --</option>
-                        @foreach(['Sangat Baik', 'Baik', 'Butuh Perbaikan', 'Kurang', 'Sangat Kurang'] as $predikat)
-                            <option value="{{ $predikat }}" @selected(old('riwayat_skp.1.predikat_kinerja', $skp2->predikat_kinerja ?? '') == $predikat)>
-                                {{ $predikat }}
-                            </option>
-                        @endforeach
-                    </x-enterprise.select>
-                </x-enterprise.form-group>
-            </x-enterprise.forms.field>
-
-            <x-enterprise.forms.field>
-                <x-enterprise.form-group label="Pejabat Penilai Kinerja">
-                    <x-enterprise.input 
-                        name="riwayat_skp[1][pejabat_penilai]" 
-                        :value="old('riwayat_skp.1.pejabat_penilai', $skp2->pejabat_penilai ?? '')" 
-                        placeholder="Nama / NIP Pejabat Penilai..." 
-                    />
-                </x-enterprise.form-group>
-            </x-enterprise.forms.field>
-        </x-enterprise.forms.row>
-
-        <x-enterprise.forms.row cols="2">
-            <x-enterprise.forms.field>
-                <x-enterprise.form-group label="Upload 1. Rencana SKP (PDF/Gambar)">
-                    <x-enterprise.file-upload name="riwayat_skp[1][file_rencana_skp]" accept=".pdf,.jpg,.jpeg,.png"/>
-                    @if(isset($skp2) && $skp2->file_rencana_skp && $skp2->file_rencana_skp !== '-')
-                        <p class="text-xs text-blue-700 mt-1 flex items-center gap-1 font-semibold">
-                            <span>📄 Rencana SKP saat ini:</span>
-                            <a href="{{ route('document.preview', ['path' => $skp2->file_rencana_skp]) }}" target="_blank" class="underline hover:text-blue-900">Lihat Rencana SKP {{ $skp2->tahun }}</a>
-                        </p>
-                    @endif
-                </x-enterprise.form-group>
-            </x-enterprise.forms.field>
-
-            <x-enterprise.forms.field>
-                <x-enterprise.form-group label="Upload 2. Evaluasi SKP (PDF/Gambar)">
-                    <x-enterprise.file-upload name="riwayat_skp[1][file_evaluasi_skp]" accept=".pdf,.jpg,.jpeg,.png"/>
-                    @if(isset($skp2) && $skp2->file_evaluasi_skp && $skp2->file_evaluasi_skp !== '-')
-                        <p class="text-xs text-emerald-700 mt-1 flex items-center gap-1 font-semibold">
-                            <span>📑 Evaluasi SKP saat ini:</span>
-                            <a href="{{ route('document.preview', ['path' => $skp2->file_evaluasi_skp]) }}" target="_blank" class="underline hover:text-emerald-900">Lihat Evaluasi SKP {{ $skp2->tahun }}</a>
-                        </p>
-                    @endif
-                </x-enterprise.form-group>
-            </x-enterprise.forms.field>
-        </x-enterprise.forms.row>
-    </div>
+    @endforeach
         </fieldset>
     </div>
 

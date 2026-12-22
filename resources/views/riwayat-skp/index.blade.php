@@ -41,15 +41,16 @@
                     icon="file-text"
                 />
 
+                @php $skpNowYear = \App\Support\SkpPeriodResolver::currentYear(); @endphp
                 <x-enterprise.stat-card
-                    :title="'SKP Tahun Ini (' . now()->year . ')'"
+                    :title="'SKP Tahun Ini (' . $skpNowYear . ')'"
                     :value="$statistics['tahun_n'] ?? 0"
                     color="blue"
                     icon="calendar-check"
                 />
 
                 <x-enterprise.stat-card
-                    :title="'SKP 1 Thn Lalu (' . (now()->year - 1) . ')'"
+                    :title="'SKP 1 Thn Lalu (' . ($skpNowYear - 1) . ')'"
                     :value="$statistics['tahun_n1'] ?? 0"
                     color="indigo"
                     icon="history"

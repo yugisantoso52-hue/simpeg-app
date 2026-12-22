@@ -357,19 +357,13 @@ class PengajuanKarirController extends Controller
         if (empty($data['file_sk_kgb_terakhir'])) {
             $data['file_sk_kgb_terakhir'] = $pegawai->file_sk_kgb_terakhir;
         }
+        $resolvedSkp = \App\Support\SkpPeriodResolver::resolveTwoEvaluatedRecords($pegawai);
         if (empty($data['file_skp_1'])) {
-            $baseYear = (int)date('Y');
-            $skpN1 = $pegawai->riwayatSkp()->where('tahun', $baseYear - 1)->first()
-                ?: $pegawai->riwayatSkp()->latest('tahun')->first();
+            $skpN1 = $resolvedSkp[0];
             $data['file_skp_1'] = $skpN1?->file_evaluasi_skp ?: $skpN1?->file_rencana_skp;
         }
         if (empty($data['file_skp_2'])) {
-            $baseYear = (int)date('Y');
-            $skpN2 = $pegawai->riwayatSkp()->where('tahun', $baseYear - 2)->first();
-            if (!$skpN2) {
-                $skpList = $pegawai->riwayatSkp()->orderByDesc('tahun')->get();
-                $skpN2 = $skpList->count() > 1 ? $skpList[1] : null;
-            }
+            $skpN2 = $resolvedSkp[1];
             $data['file_skp_2'] = $skpN2?->file_evaluasi_skp ?: $skpN2?->file_rencana_skp;
         }
         if (empty($data['file_karpeg'])) {

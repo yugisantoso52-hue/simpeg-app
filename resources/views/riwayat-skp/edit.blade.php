@@ -31,24 +31,44 @@
                     </div>
                 @endif
 
-                <form action="{{ route('riwayat-skp.update', $data->id) }}" method="POST" enctype="multipart/form-data" class="space-y-6">
+                @php
+                    $penilaiOptions = $penilaiOptions ?? \App\Support\SkpPeriodResolver::pejabatPenilaiOptions((int) $data->pegawai_id);
+                    $penilaiPimpinan = $penilaiOptions->where('is_pimpinan', true)->values();
+                    $penilaiLainnya = $penilaiOptions->where('is_pimpinan', false)->values();
+                    $defaultPenilaiNama = $defaultPenilaiNama ?? \App\Support\SkpPeriodResolver::resolveDefaultPejabatPenilai($data->pegawai);
+                    $matchedPenilai = \App\Support\SkpPeriodResolver::matchPejabatPenilaiOption((string) old('pejabat_penilai', $data->pejabat_penilai ?? ''), $penilaiOptions);
+                @endphp
+
+                <form action="{{ route('riwayat-skp.update', $data->id) }}" method="POST" enctype="multipart/form-data" class="space-y-6"
+                      x-data="{
+                          penilaiSelect: @js($matchedPenilai['selected']),
+                          penilaiManual: @js($matchedPenilai['manual']),
+                          defaultPenilai: @js($defaultPenilaiNama),
+                          get effectivePenilai() {
+                              return this.penilaiSelect === '__manual__' ? this.penilaiManual : this.penilaiSelect;
+                          }
+                      }">
                     @csrf
                     @method('PUT')
 
                     {{-- Pegawai --}}
-                    <div>
-                        <label for="pegawai_id" class="block text-sm font-semibold text-gray-700 mb-1">
-                            Pilih Pegawai <span class="text-red-500">*</span>
-                        </label>
-                        <select name="pegawai_id" id="pegawai_id" required
-                                class="w-full rounded-lg border-gray-300 text-sm focus:ring-blue-500 focus:border-blue-500">
-                            @foreach($pegawai as $p)
-                                <option value="{{ $p->id }}" @selected(old('pegawai_id', $data->pegawai_id) == $p->id)>
-                                    {{ $p->nama_lengkap ?? $p->nama }} (NIP: {{ $p->nip ?? '-' }}) - {{ $p->jabatan?->nama_jabatan ?? '-' }}
-                                </option>
-                            @endforeach
-                        </select>
-                    </div>
+                    @if(auth()->user()->hasRole('pegawai') && !auth()->user()->canAccessExecutiveKepegawaianMenus())
+                        <input type="hidden" name="pegawai_id" value="{{ $data->pegawai_id }}">
+                    @else
+                        <div>
+                            <label for="pegawai_id" class="block text-sm font-semibold text-gray-700 mb-1">
+                                Pilih Pegawai <span class="text-red-500">*</span>
+                            </label>
+                            <select name="pegawai_id" id="pegawai_id" required
+                                    class="w-full rounded-lg border-gray-300 text-sm focus:ring-blue-500 focus:border-blue-500">
+                                @foreach($pegawai as $p)
+                                    <option value="{{ $p->id }}" @selected(old('pegawai_id', $data->pegawai_id) == $p->id)>
+                                        {{ $p->nama_lengkap ?? $p->nama }} (NIP: {{ $p->nip ?? '-' }}) - {{ $p->jabatan?->nama_jabatan ?? '-' }}
+                                    </option>
+                                @endforeach
+                            </select>
+                        </div>
+                    @endif
 
                     {{-- Tahun SKP & Predikat Kinerja --}}
                     <div class="grid grid-cols-1 md:grid-cols-2 gap-6">
@@ -78,12 +98,43 @@
 
                     {{-- Pejabat Penilai --}}
                     <div>
-                        <label for="pejabat_penilai" class="block text-sm font-semibold text-gray-700 mb-1">
-                            Nama Pejabat Penilai Kinerja / Atasan Langsung
-                        </label>
-                        <input type="text" name="pejabat_penilai" id="pejabat_penilai" value="{{ old('pejabat_penilai', $data->pejabat_penilai) }}"
-                               placeholder="Contoh: Dekan Fakultas Keperawatan / Wakil Dekan II / KTU"
-                               class="w-full rounded-lg border-gray-300 text-sm focus:ring-blue-500 focus:border-blue-500">
+                        <div class="flex items-center justify-between gap-2 mb-1">
+                            <label for="pejabat_penilai_select" class="block text-sm font-semibold text-gray-700">
+                                Nama Pejabat Penilai Kinerja / Atasan Langsung
+                            </label>
+                            @if($defaultPenilaiNama !== '')
+                                <button type="button"
+                                        @click="penilaiSelect = defaultPenilai; penilaiManual = ''"
+                                        class="text-xs font-semibold text-blue-600 hover:underline">
+                                    ✨ Sesuai Pejabat Penilai di Profil
+                                </button>
+                            @endif
+                        </div>
+                        <input type="hidden" name="pejabat_penilai" x-bind:value="effectivePenilai">
+                        <select id="pejabat_penilai_select" x-model="penilaiSelect"
+                                class="w-full rounded-lg border-gray-300 text-sm focus:ring-blue-500 focus:border-blue-500">
+                            <option value="">-- Pilih Pejabat Penilai Kinerja --</option>
+                            @if($penilaiPimpinan->isNotEmpty())
+                                <optgroup label="🏛️ Pimpinan / Pejabat Struktural FKp UNRI">
+                                    @foreach($penilaiPimpinan as $opt)
+                                        <option value="{{ $opt['value'] }}">{{ $opt['label'] }}</option>
+                                    @endforeach
+                                </optgroup>
+                            @endif
+                            @if($penilaiLainnya->isNotEmpty())
+                                <optgroup label="👤 Pegawai Aktif Lainnya">
+                                    @foreach($penilaiLainnya as $opt)
+                                        <option value="{{ $opt['value'] }}">{{ $opt['label'] }}</option>
+                                    @endforeach
+                                </optgroup>
+                            @endif
+                            <option value="__manual__">✍️ Pejabat Lainnya / Terdahulu (Ketik Manual)...</option>
+                        </select>
+                        <div x-show="penilaiSelect === '__manual__'" x-cloak class="mt-2">
+                            <input type="text" x-model="penilaiManual"
+                                   placeholder="Ketik Nama &amp; Gelar Pejabat Penilai terdahulu/eksternal..."
+                                   class="w-full rounded-lg border-amber-300 bg-amber-50/40 text-sm focus:ring-blue-500 focus:border-blue-500">
+                        </div>
                     </div>
 
                     {{-- AREA UPLOAD 2 BERKAS UTAMA --}}

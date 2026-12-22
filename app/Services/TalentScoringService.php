@@ -219,9 +219,12 @@ class TalentScoringService
      */
     public function calculateSumbuKinerja(Pegawai $pegawai, int $year): array
     {
-        // Ambil SKP Tahun N dan Tahun N-1
-        $skpN = $pegawai->riwayatSkp()->where('tahun', $year)->first();
-        $skpNMinus1 = $pegawai->riwayatSkp()->where('tahun', $year - 1)->first();
+        // Ambil 2 tahun evaluasi SKP resmi (PermenPAN-RB No. 6/2022):
+        // - Jika SKP Tahun N sudah dievaluasi final -> pakai N (60%) & N-1 (40%).
+        // - Jika SKP Tahun N belum final -> otomatis pakai N-1 (60%) & N-2 (40%).
+        $skpWindow = \App\Support\SkpPeriodResolver::resolveWindow($pegawai, $year);
+        $skpN = $skpWindow['skp_periode_1'];
+        $skpNMinus1 = $skpWindow['skp_periode_2'];
 
         $valSkpN = $this->convertSkpScore($skpN);
         $valSkpNMinus1 = $this->convertSkpScore($skpNMinus1);
